@@ -11,8 +11,8 @@
     background-color: var(--md-sys-color-background);
     color: var(--md-sys-color-on-background);
     font-family: var(--font-body);
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: 16px;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard),
       color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
@@ -49,24 +49,55 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* M3 Surface Containers */
+/* M3 Borderless Tonal Surface Containers (zero outlined boxes) */
 .m3-surface-card {
   background-color: var(--md-sys-color-surface-container-lowest);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-large);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  box-shadow: var(--md-sys-elevation-level1);
+}
+
+.dark .m3-surface-card {
+  background-color: var(--md-sys-color-surface-container);
+  box-shadow: none;
 }
 
 .m3-surface-tonal {
+  background-color: var(--md-sys-color-surface-container);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+}
+
+.dark .m3-surface-tonal {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+/* M3 Filled Input Container (borderless until focused) */
+.m3-filled-input {
   background-color: var(--md-sys-color-surface-container-low);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 2px solid transparent;
   border-radius: var(--md-sys-shape-corner-large);
+  color: var(--md-sys-color-on-surface);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.dark .m3-filled-input {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.m3-filled-input:focus {
+  outline: none;
+  border-color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-surface-container-lowest);
+}
+
+.dark .m3-filled-input:focus {
+  background-color: var(--md-sys-color-surface-container-highest);
 }
 
 /* M3 Snackbar Styling */
 .mat-mdc-snack-bar-container.mp-snackbar .mdc-snackbar__surface {
   background-color: var(--md-sys-color-on-surface) !important;
   color: var(--md-sys-color-surface-container-lowest) !important;
-  border-radius: var(--md-sys-shape-corner-medium) !important;
+  border-radius: var(--md-sys-shape-corner-large) !important;
   font-family: var(--font-body) !important;
 }
 
