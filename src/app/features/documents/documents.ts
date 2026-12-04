@@ -5,296 +5,235 @@ import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
 import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
 
-type DocTypeFilter = 'all' | 'trip_pack' | 'contract_receipt';
-
 @Component({
   selector: 'app-documents-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatIconModule, MatRippleModule],
   template: `
-    <div class="space-y-6">
+    <div class="space-y-8">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h2 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
-            Документы по турам
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+            Документы
           </h2>
-          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-            Ваучеры, электронные билеты, страховые полисы, договоры и квитанции — в один клик
+          <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] mt-1">
+            Ваучеры, электронные авиабилеты, полисы и квитанции
           </p>
         </div>
 
-        <div class="text-xs font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
-          Готово к скачиванию: <strong class="text-[var(--md-sys-color-on-surface)]">{{ store.readyDocumentsCount() }}</strong> из {{ store.documents().length }}
+        <div class="text-sm font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+          Готово: <strong class="text-base text-[var(--md-sys-color-on-surface)]">{{ store.readyDocumentsCount() }}</strong> из {{ store.documents().length }}
         </div>
       </div>
 
-      <!-- Search & Filter Controls -->
-      <div class="m3-surface-card p-4 sm:p-5 space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <!-- M3 Search Bar -->
-          <div class="md:col-span-6 relative">
-            <mat-icon
-              class="!text-[20px] !w-5 !h-5 text-[var(--md-sys-color-on-surface-variant)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            >
-              search
-            </mat-icon>
-            <input
-              type="search"
-              [formControl]="searchControl"
-              placeholder="Поиск по названию, номеру договора или рейсу..."
-              aria-label="Поиск документов"
-              class="w-full min-h-[44px] pl-11 pr-4 py-2 rounded-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-sm text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] focus:border-[var(--md-sys-color-primary)] focus:outline-none transition-colors"
-            />
-          </div>
-
-          <!-- Type Segmented Filter -->
-          <div class="md:col-span-6 flex flex-wrap items-center justify-start md:justify-end gap-2">
-            <div
-              role="group"
-              aria-label="Тип документа"
-              class="inline-flex items-center p-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
-            >
-              <button
-                type="button"
-                (click)="typeFilter.set('all')"
-                class="min-h-[36px] px-3.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                [class]="
-                  typeFilter() === 'all'
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                "
-              >
-                Все типы
-              </button>
-              <button
-                type="button"
-                (click)="typeFilter.set('trip_pack')"
-                class="min-h-[36px] px-3.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                [class]="
-                  typeFilter() === 'trip_pack'
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                "
-              >
-                В дорогу
-              </button>
-              <button
-                type="button"
-                (click)="typeFilter.set('contract_receipt')"
-                class="min-h-[36px] px-3.5 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                [class]="
-                  typeFilter() === 'contract_receipt'
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                    : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-                "
-              >
-                Договоры и чеки
-              </button>
-            </div>
-          </div>
+      <!-- Single Streamlined Search & Tour Filter Row (Zero Outlined Boxes) -->
+      <div class="flex flex-col lg:flex-row lg:items-center gap-4">
+        <div class="relative flex-1 max-w-xl">
+          <mat-icon
+            class="!text-[22px] !w-[22px] !h-[22px] text-[var(--md-sys-color-on-surface-variant)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+          >
+            search
+          </mat-icon>
+          <input
+            type="search"
+            [formControl]="searchControl"
+            placeholder="Найти ваучер, билет или договор..."
+            aria-label="Поиск документов"
+            class="m3-filled-input w-full min-h-[54px] pl-12 pr-5 py-3 !rounded-full text-[15px] placeholder:text-[var(--md-sys-color-on-surface-variant)]"
+          />
         </div>
 
-        <!-- Interactive Tour Filter Buttons -->
-        <div class="flex flex-wrap items-center gap-2 pt-1">
+        <div
+          role="group"
+          aria-label="Фильтр по туру"
+          class="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0"
+        >
           <button
             type="button"
+            matRipple
             (click)="tourFilter.set('all')"
-            class="min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer"
+            class="min-h-[46px] px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             [class]="
               tourFilter() === 'all'
-                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]'
-                : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
             "
           >
-            Все договоры
+            Все туры
           </button>
           @for (tour of store.tours(); track tour.id) {
             <button
               type="button"
+              matRipple
               (click)="tourFilter.set(tour.id)"
-              class="min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer"
+              class="min-h-[46px] px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               [class]="
                 tourFilter() === tour.id
-                  ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]'
-                  : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                  ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                  : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
               "
             >
-              {{ tour.title }} ({{ tour.contractNumber }})
+              {{ tour.country }}
             </button>
           }
         </div>
       </div>
 
-      <!-- Document List + Inline Preview Split -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section class="lg:col-span-7 m3-surface-card overflow-hidden">
+      <!-- Spacious Master-Detail Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <!-- Document List (Large Tactile Tonal Cards) -->
+        <section class="lg:col-span-7 space-y-3">
           @if (filteredDocuments().length === 0) {
-            <div class="p-10 text-center">
-              <mat-icon class="!text-[36px] !w-9 !h-9 text-[var(--md-sys-color-on-surface-variant)]">
+            <div class="m3-surface-card p-12 text-center space-y-4">
+              <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">
                 folder_off
               </mat-icon>
-              <h3 class="mt-3 font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                Документы по заданному фильтру не найдены
+              <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                Документы не найдены
               </h3>
-              <p class="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                Попробуйте очистить строку поиска или выбрать все договоры.
+              <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)]">
+                Попробуйте изменить запрос или показать все туры.
               </p>
               <button
                 type="button"
+                matRipple
                 (click)="resetFilters()"
-                class="mt-4 min-h-[42px] px-5 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold cursor-pointer"
+                class="min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
               >
                 Сбросить фильтры
               </button>
             </div>
           } @else {
-            <div class="divide-y divide-[var(--md-sys-color-outline-variant)]">
-              @for (doc of filteredDocuments(); track doc.id) {
-                <div
-                  class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
-                  [class]="
-                    activeDoc()?.id === doc.id
-                      ? 'bg-[var(--md-sys-color-surface-container-low)]'
-                      : 'hover:bg-[var(--md-sys-color-surface-container-low)]/60'
-                  "
+            @for (doc of filteredDocuments(); track doc.id) {
+              <div
+                class="p-5 sm:p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+                [class]="
+                  activeDoc()?.id === doc.id
+                    ? 'bg-[var(--md-sys-color-primary-container)]/55 dark:bg-[var(--md-sys-color-primary-container)]/40'
+                    : 'm3-surface-card hover:bg-[var(--md-sys-color-surface-container-low)] dark:hover:bg-[var(--md-sys-color-surface-container-high)]'
+                "
+              >
+                <button
+                  type="button"
+                  (click)="selectedDocId.set(doc.id)"
+                  class="flex items-center gap-4 text-left min-w-0 flex-1 cursor-pointer"
                 >
-                  <button
-                    type="button"
-                    (click)="selectedDocId.set(doc.id)"
-                    class="flex items-start gap-3.5 text-left min-w-0 flex-1 cursor-pointer"
+                  <div
+                    class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+                    [class]="
+                      doc.status === 'ready'
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                    "
                   >
-                    <div
-                      class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-                      [class]="
-                        doc.status === 'ready'
-                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                      "
-                    >
-                      <mat-icon class="!text-[20px] !w-5 !h-5">{{ iconForDoc(doc.type) }}</mat-icon>
+                    <mat-icon class="!text-[24px] !w-6 !h-6">{{ iconForDoc(doc.type) }}</mat-icon>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
+                      {{ doc.title }}
                     </div>
-                    <div class="min-w-0">
-                      <div class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                        {{ doc.title }}
-                      </div>
-                      <div class="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span>{{ doc.tourTitle }}</span>
-                        <span aria-hidden="true">·</span>
-                        <span class="font-mono-num">{{ doc.contractNumber }}</span>
-                        <span aria-hidden="true">·</span>
-                        <span class="font-mono-num">{{ doc.fileFormat }} {{ doc.fileSize }}</span>
-                      </div>
-                      <div class="mt-1 flex items-center gap-1.5 text-xs font-medium">
-                        @if (doc.status === 'ready') {
-                          <mat-icon class="!text-[14px] !w-3.5 !h-3.5 text-[var(--md-sys-color-success)]">check_circle</mat-icon>
-                          <span class="text-[var(--md-sys-color-success)]">Готов · {{ doc.updatedAt }}</span>
-                        } @else {
-                          <mat-icon class="!text-[14px] !w-3.5 !h-3.5 text-[var(--md-sys-color-warning)]">schedule</mat-icon>
-                          <span class="text-[var(--md-sys-color-warning)]">{{ doc.updatedAt }}</span>
-                        }
-                      </div>
+                    <div class="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-2">
+                      <span>{{ doc.tourTitle }}</span>
+                      <span aria-hidden="true">·</span>
+                      <span class="font-mono-num">{{ doc.fileFormat }} {{ doc.fileSize }}</span>
                     </div>
-                  </button>
+                  </div>
+                </button>
 
-                  <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <div class="flex items-center justify-end shrink-0">
+                  @if (doc.status === 'ready') {
                     <button
                       type="button"
-                      (click)="selectedDocId.set(doc.id)"
-                      class="min-h-[40px] px-3.5 py-2 rounded-full border border-[var(--md-sys-color-outline-variant)] text-xs font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors whitespace-nowrap cursor-pointer"
+                      matRipple
+                      (click)="store.downloadDocument(doc)"
+                      class="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
                     >
-                      Детали
+                      <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
+                      <span>Скачать</span>
                     </button>
-                    @if (doc.status === 'ready') {
-                      <button
-                        type="button"
-                        matRipple
-                        (click)="store.downloadDocument(doc)"
-                        class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
-                      >
-                        <mat-icon class="!text-[16px] !w-4 !h-4">download</mat-icon>
-                        <span>Скачать</span>
-                      </button>
-                    }
-                  </div>
+                  } @else {
+                    <span class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[var(--md-sys-color-warning)]">
+                      <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">schedule</mat-icon>
+                      <span>Ожидается</span>
+                    </span>
+                  }
                 </div>
-              }
-            </div>
+              </div>
+            }
           }
         </section>
 
-        <!-- Document Preview Panel -->
-        <aside class="lg:col-span-5 m3-surface-card p-6 lg:sticky lg:top-20">
+        <!-- Clean Large Preview Surface (No Outlines) -->
+        <aside class="lg:col-span-5 m3-surface-tonal p-7 sm:p-8 lg:sticky lg:top-24 space-y-6">
           @if (activeDoc(); as doc) {
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <div class="text-xs font-semibold text-[var(--md-sys-color-tertiary)]">
+            <div class="flex items-start gap-4">
+              <div class="w-14 h-14 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                <mat-icon class="!text-[28px] !w-7 !h-7">{{ iconForDoc(doc.type) }}</mat-icon>
+              </div>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-[var(--md-sys-color-tertiary)]">
                   {{ doc.typeLabel }}
                 </div>
-                <h3 class="mt-1 font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+                <h3 class="mt-1 font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
                   {{ doc.title }}
                 </h3>
               </div>
-              <div class="w-10 h-10 rounded-xl bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-primary)] flex items-center justify-center shrink-0">
-                <mat-icon class="!text-[20px] !w-5 !h-5">{{ iconForDoc(doc.type) }}</mat-icon>
-              </div>
             </div>
 
-            <p class="mt-3 text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+            <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
               {{ doc.summary }}
             </p>
 
-            <dl class="mt-5 divide-y divide-[var(--md-sys-color-outline-variant)] border-y border-[var(--md-sys-color-outline-variant)] text-sm">
-              <div class="py-3 flex justify-between gap-4">
+            <dl class="space-y-3.5 text-[15px]">
+              <div class="flex justify-between gap-4">
                 <dt class="text-[var(--md-sys-color-on-surface-variant)]">Договор</dt>
-                <dd class="font-mono-num font-semibold text-[var(--md-sys-color-on-surface)] text-right">{{ doc.contractNumber }}</dd>
-              </div>
-              <div class="py-3 flex justify-between gap-4">
-                <dt class="text-[var(--md-sys-color-on-surface-variant)]">Тур</dt>
-                <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ doc.tourTitle }}</dd>
+                <dd class="font-mono-num font-bold text-[var(--md-sys-color-on-surface)] text-right">{{ doc.contractNumber }}</dd>
               </div>
               @for (item of doc.details; track item.label) {
-                <div class="py-3 flex justify-between gap-4">
+                <div class="flex justify-between gap-4">
                   <dt class="text-[var(--md-sys-color-on-surface-variant)]">{{ item.label }}</dt>
-                  <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ item.value }}</dd>
+                  <dd class="font-semibold text-[var(--md-sys-color-on-surface)] text-right">{{ item.value }}</dd>
                 </div>
               }
             </dl>
 
-            <div class="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div class="pt-2 flex flex-col gap-3">
               @if (doc.status === 'ready') {
                 <button
                   type="button"
                   matRipple
                   (click)="store.downloadDocument(doc)"
-                  class="flex-1 inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                  class="w-full inline-flex items-center justify-center gap-2.5 min-h-[54px] px-6 py-3.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
                 >
-                  <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">download</mat-icon>
-                  <span>Скачать документ</span>
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">download</mat-icon>
+                  <span>Скачать файл ({{ doc.fileFormat }})</span>
                 </button>
               } @else {
                 <button
                   type="button"
                   matRipple
                   (click)="store.navigate('payments', doc.tourId)"
-                  class="flex-1 inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                  class="w-full inline-flex items-center justify-center gap-2.5 min-h-[54px] px-6 py-3.5 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
                 >
-                  <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">credit_card</mat-icon>
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">credit_card</mat-icon>
                   <span>Перейти к оплате тура</span>
                 </button>
               }
+
               <button
                 type="button"
+                matRipple
                 (click)="store.navigate('chat', doc.tourId)"
-                class="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-4 py-2.5 rounded-full border border-[var(--md-sys-color-outline-variant)] text-sm font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors whitespace-nowrap cursor-pointer"
+                class="w-full inline-flex items-center justify-center gap-2 min-h-[50px] px-5 py-3 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
-                <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">help_outline</mat-icon>
-                <span>Вопрос</span>
+                <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
+                <span>Задать вопрос менеджеру</span>
               </button>
             </div>
           } @else {
-            <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-              Выберите любой документ из списка слева, чтобы посмотреть реквизиты и скачать файл.
+            <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)]">
+              Выберите любой документ из списка, чтобы увидеть реквизиты и скачать файл.
             </p>
           }
         </aside>
@@ -307,7 +246,6 @@ export class DocumentsView {
 
   readonly searchControl = new FormControl('', {nonNullable: true});
   readonly searchQuery = signal('');
-  readonly typeFilter = signal<DocTypeFilter>('all');
   readonly tourFilter = signal<string>('all');
   readonly selectedDocId = signal<string | null>(null);
 
@@ -316,10 +254,8 @@ export class DocumentsView {
       this.searchQuery.set(value.trim().toLowerCase());
     });
 
-    // If navigated from a specific tour, pre-focus that tour's documents
     const focusId = this.store.selectedTourId();
     if (focusId && this.store.activeSection() === 'documents') {
-      // Keep 'all' unless user explicitly filtered, or keep all visible with first doc selected
       const matching = this.store.documents().find((d) => d.tourId === focusId);
       if (matching) {
         this.selectedDocId.set(matching.id);
@@ -329,33 +265,15 @@ export class DocumentsView {
 
   readonly filteredDocuments = computed<TravelDocument[]>(() => {
     const query = this.searchQuery();
-    const typeMode = this.typeFilter();
     const tourId = this.tourFilter();
 
     return this.store.documents().filter((doc) => {
       if (tourId !== 'all' && doc.tourId !== tourId) return false;
-
-      if (typeMode === 'trip_pack') {
-        if (
-          doc.type !== 'voucher' &&
-          doc.type !== 'flight_ticket' &&
-          doc.type !== 'insurance' &&
-          doc.type !== 'memo'
-        ) {
-          return false;
-        }
-      } else if (typeMode === 'contract_receipt') {
-        if (doc.type !== 'contract' && doc.type !== 'receipt') {
-          return false;
-        }
-      }
-
       if (query) {
         const haystack =
           `${doc.title} ${doc.typeLabel} ${doc.tourTitle} ${doc.contractNumber} ${doc.summary}`.toLowerCase();
         if (!haystack.includes(query)) return false;
       }
-
       return true;
     });
   });
@@ -373,7 +291,6 @@ export class DocumentsView {
   resetFilters(): void {
     this.searchControl.setValue('');
     this.searchQuery.set('');
-    this.typeFilter.set('all');
     this.tourFilter.set('all');
   }
 

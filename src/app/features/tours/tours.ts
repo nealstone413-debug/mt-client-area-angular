@@ -5,95 +5,82 @@ import {PortalStore} from '../../core/portal-store';
 import {RubPipe} from '../../shared/rub-pipe';
 import type {TourBooking} from '../../../shared/portal.models';
 
-type TourFilter = 'all' | 'upcoming' | 'completed';
+type TourFilter = 'upcoming' | 'completed';
 
 @Component({
   selector: 'app-tours-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule, MatRippleModule, RubPipe],
   template: `
-    <div class="space-y-6">
-      <!-- Filter Bar -->
+    <div class="space-y-8">
+      <!-- Spacious Header + Clean 2-Way Tonal Filter -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
-            Мои туры и статусы бронирований
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+            Мои туры
           </h2>
-          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-            Актуальные этапы сделок, перелёты и услуги напрямую из Bitrix24 CRM
+          <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] mt-1">
+            Статусы бронирований, рейсы и состав услуг из Bitrix24
           </p>
         </div>
 
-        <!-- M3 Segmented Button Group -->
         <div
           role="group"
           aria-label="Фильтр туров"
-          class="inline-flex items-center p-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)] self-start sm:self-auto"
+          class="inline-flex items-center p-1.5 rounded-full bg-[var(--md-sys-color-surface-container)] self-start sm:self-auto"
         >
           <button
             type="button"
-            (click)="filter.set('all')"
-            class="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-            [class]="
-              filter() === 'all'
-                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-            "
-          >
-            Все ({{ store.tours().length }})
-          </button>
-          <button
-            type="button"
+            matRipple
             (click)="filter.set('upcoming')"
-            class="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            class="min-h-[44px] px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
             [class]="
               filter() === 'upcoming'
                 ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
             "
           >
-            Предстоящие
+            Предстоящие ({{ upcomingCount() }})
           </button>
           <button
             type="button"
+            matRipple
             (click)="filter.set('completed')"
-            class="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            class="min-h-[44px] px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
             [class]="
               filter() === 'completed'
                 ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
                 : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
             "
           >
-            Архив
+            Архив ({{ completedCount() }})
           </button>
         </div>
       </div>
 
-      <!-- Tour Cards List -->
+      <!-- Large Focused Tour Surfaces -->
       @if (filteredTours().length === 0) {
-        <div class="m3-surface-card p-10 text-center">
-          <mat-icon class="!text-[36px] !w-9 !h-9 text-[var(--md-sys-color-on-surface-variant)]">luggage</mat-icon>
-          <h3 class="mt-3 font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
-            Туров в этой категории пока нет
+        <div class="m3-surface-card p-12 text-center space-y-4">
+          <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">luggage</mat-icon>
+          <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+            Туров в этом разделе нет
           </h3>
-          <p class="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Переключите фильтр или напишите менеджеру для подбора новой поездки.
-          </p>
           <button
             type="button"
-            (click)="filter.set('all')"
-            class="mt-4 min-h-[44px] px-5 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
+            matRipple
+            (click)="filter.set('upcoming')"
+            class="min-h-[50px] px-6 py-3 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
           >
-            Показать все туры
+            Показать предстоящие
           </button>
         </div>
       } @else {
-        <div class="space-y-6">
+        <div class="space-y-8">
           @for (tour of filteredTours(); track tour.id) {
             <article class="m3-surface-card overflow-hidden">
-              <!-- Top Summary Band -->
               <div class="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                <div class="relative lg:col-span-4 min-h-[210px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f]">
+                <!-- Media -->
+                <div class="relative lg:col-span-4 min-h-[240px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f]">
                   <img
                     [src]="tour.imageUrl"
                     [alt]="tour.hotelName"
@@ -104,58 +91,59 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
                     class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
                     aria-hidden="true"
                   ></div>
-                  <div class="absolute inset-x-0 bottom-0 p-5 text-white">
-                    <div class="text-xs font-mono-num text-white/85">
-                      {{ tour.contractNumber }} · Bitrix24 {{ tour.bitrixDealId }}
+                  <div class="absolute inset-x-0 bottom-0 p-6 text-white">
+                    <div class="text-sm font-mono-num text-white/85">
+                      {{ tour.contractNumber }}
                     </div>
-                    <h3 class="mt-1 font-display text-xl font-bold text-white">
+                    <h3 class="mt-1 font-display text-2xl font-extrabold text-white">
                       {{ tour.title }}
                     </h3>
-                    <p class="text-xs text-white/90 mt-0.5">
+                    <p class="text-sm text-white/90 mt-1">
                       {{ tour.hotelName }} {{ tour.hotelStars }}★
                     </p>
                   </div>
                 </div>
 
-                <div class="lg:col-span-8 p-6 flex flex-col justify-between gap-5">
-                  <div>
+                <!-- Main Details -->
+                <div class="lg:col-span-8 p-7 sm:p-8 flex flex-col justify-between gap-7">
+                  <div class="space-y-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                       <div
-                        class="inline-flex items-center gap-2 text-sm font-semibold"
+                        class="inline-flex items-center gap-2 text-base font-bold"
                         [class]="stageColorClass(tour)"
                       >
-                        <mat-icon class="!text-[20px] !w-5 !h-5">{{ stageIcon(tour) }}</mat-icon>
+                        <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(tour) }}</mat-icon>
                         <span>{{ tour.stageLabel }}</span>
                       </div>
-                      <div class="text-xs font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+                      <div class="text-sm font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
                         {{ formatDateRange(tour.startDate, tour.endDate) }} · {{ tour.nights }} ночей
                       </div>
                     </div>
 
-                    <div class="mt-3 text-sm text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap gap-x-3 gap-y-1">
-                      <span>{{ tour.roomType }}</span>
+                    <div class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap gap-x-3 gap-y-1">
+                      <span class="font-medium text-[var(--md-sys-color-on-surface)]">{{ tour.roomType }}</span>
                       <span aria-hidden="true">·</span>
                       <span>{{ tour.mealPlan }}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Гости: {{ tour.tourists.length }}</span>
+                      <span>{{ tour.tourists.length }} чел.</span>
                     </div>
 
-                    <!-- Stage Timeline -->
-                    <ol class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[var(--md-sys-color-outline-variant)]">
+                    <!-- 4-Step Progress -->
+                    <ol class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
                       @for (step of tour.statusSteps; track step.key) {
-                        <li class="flex flex-col gap-1">
+                        <li class="flex flex-col gap-1.5">
                           <div class="flex items-center gap-2">
                             <span
-                              class="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                              class="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
                               [class]="
                                 step.completed
                                   ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
                                   : step.current
                                     ? 'bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
-                                    : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                                    : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
                               "
                             >
-                              <mat-icon class="!text-[12px] !w-3 !h-3">
+                              <mat-icon class="!text-[16px] !w-4 !h-4">
                                 {{ step.completed ? 'check' : step.current ? 'more_horiz' : 'remove' }}
                               </mat-icon>
                             </span>
@@ -163,7 +151,7 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
                               {{ step.dateLabel }}
                             </span>
                           </div>
-                          <span class="text-xs font-medium text-[var(--md-sys-color-on-surface)]">
+                          <span class="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
                             {{ step.label }}
                           </span>
                         </li>
@@ -171,37 +159,31 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
                     </ol>
                   </div>
 
-                  <!-- Financial Summary & Actions -->
-                  <div class="pt-4 border-t border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                      <div>
-                        <span class="text-xs text-[var(--md-sys-color-on-surface-variant)]">Стоимость: </span>
-                        <span class="font-mono-num text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                          {{ tour.totalAmount | rub }}
-                        </span>
+                  <!-- Cost & Spacious Tonal Action Buttons -->
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+                    <div class="space-y-0.5">
+                      <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                        Стоимость: <strong class="font-mono-num text-base text-[var(--md-sys-color-on-surface)]">{{ tour.totalAmount | rub }}</strong>
                       </div>
                       @if (tour.totalAmount > tour.paidAmount) {
-                        <div>
-                          <span class="text-xs text-[var(--md-sys-color-on-surface-variant)]">Остаток: </span>
-                          <span class="font-mono-num text-sm font-bold text-[var(--md-sys-color-tertiary)]">
-                            {{ tour.totalAmount - tour.paidAmount | rub }}
-                          </span>
+                        <div class="text-sm font-semibold text-[var(--md-sys-color-tertiary)] font-mono-num">
+                          К доплате: {{ tour.totalAmount - tour.paidAmount | rub }}
                         </div>
                       } @else {
-                        <span class="text-xs font-semibold text-[var(--md-sys-color-success)]">
-                          Оплачено 100%
-                        </span>
+                        <div class="text-sm font-semibold text-[var(--md-sys-color-success)]">
+                          Оплачено полностью
+                        </div>
                       }
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         matRipple
                         (click)="store.navigate('documents', tour.id)"
-                        class="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                        class="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                       >
-                        <mat-icon class="!text-[16px] !w-4 !h-4">folder_open</mat-icon>
+                        <mat-icon class="!text-[20px] !w-5 !h-5">folder_open</mat-icon>
                         <span>Документы ({{ docsCountForTour(tour.id) }})</span>
                       </button>
 
@@ -210,21 +192,22 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
                           type="button"
                           matRipple
                           (click)="store.navigate('payments', tour.id)"
-                          class="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                          class="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
                         >
-                          <mat-icon class="!text-[16px] !w-4 !h-4">credit_card</mat-icon>
+                          <mat-icon class="!text-[20px] !w-5 !h-5">credit_card</mat-icon>
                           <span>Доплатить</span>
                         </button>
                       }
 
                       <button
                         type="button"
+                        matRipple
                         (click)="toggleDetails(tour.id)"
                         [attr.aria-expanded]="isExpanded(tour.id)"
-                        class="inline-flex items-center gap-1 min-h-[42px] px-3.5 py-2 rounded-full border border-[var(--md-sys-color-outline-variant)] text-xs font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors whitespace-nowrap cursor-pointer"
+                        class="inline-flex items-center gap-1.5 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)] text-sm font-semibold text-[var(--md-sys-color-on-surface)] hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                       >
-                        <span>{{ isExpanded(tour.id) ? 'Свернуть' : 'Перелёты и состав' }}</span>
-                        <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">
+                        <span>{{ isExpanded(tour.id) ? 'Свернуть' : 'Перелёты и услуги' }}</span>
+                        <mat-icon class="!text-[20px] !w-5 !h-5">
                           {{ isExpanded(tour.id) ? 'expand_less' : 'expand_more' }}
                         </mat-icon>
                       </button>
@@ -233,63 +216,57 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
                 </div>
               </div>
 
-              <!-- Expandable Flights, Transfer, Insurance & Tourists -->
+              <!-- Borderless Tonal Expandable Itinerary Panel -->
               @if (isExpanded(tour.id)) {
-                <div class="p-6 bg-[var(--md-sys-color-surface-container-low)] border-t border-[var(--md-sys-color-outline-variant)] grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <!-- Flights -->
-                  <div class="lg:col-span-7 space-y-3">
-                    <h4 class="font-display text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                <div class="p-7 sm:p-8 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] grid grid-cols-1 lg:grid-cols-12 gap-8">
+                  <div class="lg:col-span-7 space-y-4">
+                    <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
                       Авиаперелёт
                     </h4>
-                    <div class="divide-y divide-[var(--md-sys-color-outline-variant)] border border-[var(--md-sys-color-outline-variant)] rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] overflow-hidden">
+                    <div class="space-y-3">
                       @for (flight of tour.flights; track flight.flightNumber) {
-                        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <div class="text-xs font-medium text-[var(--md-sys-color-primary)]">
+                        <div class="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div class="space-y-1">
+                            <div class="text-sm font-semibold text-[var(--md-sys-color-primary)]">
                               {{ flight.direction === 'outbound' ? 'Туда' : 'Обратно' }} · {{ flight.airline }} {{ flight.flightNumber }}
                             </div>
-                            <div class="mt-1 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
                               {{ flight.departureCity }} ({{ flight.departureAirport }}) → {{ flight.arrivalCity }} ({{ flight.arrivalAirport }})
                             </div>
-                            <div class="mt-0.5 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                            <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
                               Багаж: {{ flight.baggage }}
                             </div>
                           </div>
-                          <div class="text-left sm:text-right font-mono-num text-xs text-[var(--md-sys-color-on-surface)] shrink-0">
+                          <div class="text-left sm:text-right font-mono-num text-sm text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
                             <div>Вылет: <strong>{{ flight.departureDateTime }}</strong></div>
-                            <div class="text-[var(--md-sys-color-on-surface-variant)] mt-0.5">Прилёт: {{ flight.arrivalDateTime }}</div>
+                            <div class="text-[var(--md-sys-color-on-surface-variant)]">Прилёт: {{ flight.arrivalDateTime }}</div>
                           </div>
                         </div>
                       }
                     </div>
                   </div>
 
-                  <!-- Services & Tourists -->
-                  <div class="lg:col-span-5 space-y-4">
-                    <div>
-                      <h4 class="font-display text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                        Трансфер и страховка
+                  <div class="lg:col-span-5 space-y-6">
+                    <div class="space-y-3">
+                      <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                        Трансфер и страхование
                       </h4>
-                      <dl class="mt-2 space-y-2 text-sm">
-                        <div>
-                          <dt class="text-xs text-[var(--md-sys-color-on-surface-variant)]">Трансфер</dt>
-                          <dd class="text-[var(--md-sys-color-on-surface)]">{{ tour.transferInfo }}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-xs text-[var(--md-sys-color-on-surface-variant)]">Страхование</dt>
-                          <dd class="text-[var(--md-sys-color-on-surface)]">{{ tour.insuranceSummary }}</dd>
-                        </div>
-                      </dl>
+                      <p class="text-[15px] text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                        {{ tour.transferInfo }}
+                      </p>
+                      <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                        {{ tour.insuranceSummary }}
+                      </p>
                     </div>
 
-                    <div class="pt-3 border-t border-[var(--md-sys-color-outline-variant)]">
-                      <h4 class="font-display text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                    <div class="space-y-2.5">
+                      <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
                         Туристы по договору
                       </h4>
-                      <ul class="mt-2 space-y-1 text-sm text-[var(--md-sys-color-on-surface)]">
+                      <ul class="space-y-1.5 text-[15px] text-[var(--md-sys-color-on-surface)]">
                         @for (person of tour.tourists; track person) {
-                          <li class="flex items-center gap-2">
-                            <mat-icon class="!text-[16px] !w-4 !h-4 text-[var(--md-sys-color-on-surface-variant)]">person</mat-icon>
+                          <li class="flex items-center gap-2.5">
+                            <mat-icon class="!text-[20px] !w-5 !h-5 text-[var(--md-sys-color-primary)]">person</mat-icon>
                             <span>{{ person }}</span>
                           </li>
                         }
@@ -298,11 +275,12 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
 
                     <button
                       type="button"
+                      matRipple
                       (click)="store.navigate('chat', tour.id)"
-                      class="inline-flex items-center gap-2 min-h-[40px] text-sm font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
+                      class="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                     >
-                      <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">chat</mat-icon>
-                      <span>Задать вопрос менеджеру по этому туру</span>
+                      <mat-icon class="!text-[20px] !w-5 !h-5">chat</mat-icon>
+                      <span>Спросить менеджера по этому туру</span>
                     </button>
                   </div>
                 </div>
@@ -317,19 +295,23 @@ type TourFilter = 'all' | 'upcoming' | 'completed';
 export class ToursView {
   readonly store = inject(PortalStore);
 
-  readonly filter = signal<TourFilter>('all');
+  readonly filter = signal<TourFilter>('upcoming');
   readonly expandedIds = signal<Set<string>>(new Set(['tour-maldives-4812']));
+
+  readonly upcomingCount = computed(
+    () => this.store.tours().filter((t) => t.stage !== 'completed').length,
+  );
+
+  readonly completedCount = computed(
+    () => this.store.tours().filter((t) => t.stage === 'completed').length,
+  );
 
   readonly filteredTours = computed<TourBooking[]>(() => {
     const all = this.store.tours();
-    const mode = this.filter();
-    if (mode === 'upcoming') {
+    if (this.filter() === 'upcoming') {
       return all.filter((t) => t.stage !== 'completed');
     }
-    if (mode === 'completed') {
-      return all.filter((t) => t.stage === 'completed');
-    }
-    return all;
+    return all.filter((t) => t.stage === 'completed');
   });
 
   isExpanded(id: string): boolean {

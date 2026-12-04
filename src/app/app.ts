@@ -10,7 +10,7 @@ import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalSection, PortalStore} from './core/portal-store';
-import {ThemePreference, ThemeStore} from './core/theme-store';
+import {ThemeStore} from './core/theme-store';
 import {ChatView} from './features/chat/chat';
 import {DocumentsView} from './features/documents/documents';
 import {OverviewView} from './features/overview/overview';
@@ -52,12 +52,6 @@ export class App implements OnInit {
   readonly showDesignSystemModal = signal(false);
   readonly accountSubmitting = signal(false);
   readonly accountError = signal<string | null>(null);
-
-  readonly themeOptions: {id: ThemePreference; label: string; icon: string}[] = [
-    {id: 'light', label: 'Светлая', icon: 'light_mode'},
-    {id: 'dark', label: 'Тёмная', icon: 'dark_mode'},
-    {id: 'system', label: 'Авто', icon: 'contrast'},
-  ];
 
   readonly accountForm = new FormGroup({
     contractCode: new FormControl('MPT-2026-4812', {

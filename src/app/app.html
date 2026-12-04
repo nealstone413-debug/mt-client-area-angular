@@ -1,47 +1,47 @@
 <div class="min-h-dvh flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
-  <!-- Desktop Material Design 3 Navigation Drawer (264px) -->
+  <!-- Desktop Material Design 3 Tonal Navigation Drawer (Borderless, 284px) -->
   <aside
     aria-label="Основная навигация"
-    class="hidden lg:flex lg:flex-col w-[264px] shrink-0 sticky top-0 h-dvh bg-[var(--md-sys-color-surface-container-lowest)] border-r border-[var(--md-sys-color-outline-variant)]"
+    class="hidden lg:flex lg:flex-col w-[284px] shrink-0 sticky top-0 h-dvh bg-[var(--md-sys-color-surface-container-low)]"
   >
     <!-- Brand Zone -->
-    <div class="h-16 px-5 flex items-center border-b border-[var(--md-sys-color-outline-variant)]">
+    <div class="h-20 px-6 flex items-center">
       <button
         type="button"
         (click)="selectNav('overview')"
         aria-label="Megapolus Tours — на главную"
-        class="text-left cursor-pointer focus-visible:rounded-lg"
+        class="text-left cursor-pointer focus-visible:rounded-xl"
       >
-        <app-megapolus-logo [height]="32" />
+        <app-megapolus-logo [height]="36" />
       </button>
     </div>
 
-    <!-- M3 Navigation Destinations -->
-    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Разделы кабинета">
+    <!-- Spacious M3 Navigation Destinations -->
+    <nav class="flex-1 px-4 py-3 space-y-1.5 overflow-y-auto" aria-label="Разделы кабинета">
       @for (item of navItems; track item.id) {
         <button
           type="button"
           matRipple
           (click)="selectNav(item.id)"
           [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
-          class="w-full min-h-[48px] px-4 py-2.5 rounded-full flex items-center justify-between gap-3 text-sm transition-colors cursor-pointer whitespace-nowrap"
+          class="w-full min-h-[54px] px-5 py-3 rounded-full flex items-center justify-between gap-3 text-[15px] transition-colors cursor-pointer whitespace-nowrap"
           [class]="
             store.activeSection() === item.id
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
-              : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] font-medium'
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-bold'
+              : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)] font-medium'
           "
         >
-          <span class="flex items-center gap-3 min-w-0">
-            <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">{{ item.icon }}</mat-icon>
+          <span class="flex items-center gap-3.5 min-w-0">
+            <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">{{ item.icon }}</mat-icon>
             <span class="truncate">{{ item.label }}</span>
           </span>
 
           @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
-            <span class="font-mono-num text-xs font-bold text-[var(--md-sys-color-tertiary)]">
+            <span class="font-mono-num text-sm font-bold text-[var(--md-sys-color-tertiary)]">
               {{ store.unreadMessagesCount() }}
             </span>
           } @else if (item.id === 'payments' && store.totalRemainingBalance() > 0) {
-            <mat-icon class="!text-[16px] !w-4 !h-4 text-[var(--md-sys-color-tertiary)]">
+            <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-[var(--md-sys-color-tertiary)]">
               schedule
             </mat-icon>
           }
@@ -49,87 +49,50 @@
       }
     </nav>
 
-    <!-- Bottom Utility Controls: Bitrix24 Sync, Theme & Client Switch -->
-    <div class="p-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-1.5">
-      <button
-        type="button"
-        matRipple
-        (click)="store.syncWithBitrix()"
-        [disabled]="store.syncingBitrix()"
-        class="w-full min-h-[42px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
-      >
-        <span class="flex items-center gap-2 min-w-0">
-          <mat-icon
-            class="!text-[18px] !w-[18px] !h-[18px] shrink-0"
-            [class.animate-spin]="store.syncingBitrix()"
-          >
-            sync
+    <!-- Streamlined Bottom Controls (2 Large Tonal Actions + Profile) -->
+    <div class="p-4 space-y-2.5">
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          matRipple
+          (click)="theme.toggle()"
+          class="flex-1 min-h-[48px] px-4 py-2.5 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <mat-icon class="!text-[20px] !w-5 !h-5">
+            {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
           </mat-icon>
-          <span class="truncate">{{ store.bitrix()?.portalLabel ?? 'Обновить из Bitrix24' }}</span>
-        </span>
-      </button>
+          <span>{{ theme.isDark() ? 'Светлая' : 'Тёмная' }}</span>
+        </button>
 
-      <!-- Material 3 Segmented Theme Switcher (Light / Dark / Auto) -->
-      <div
-        role="group"
-        aria-label="Переключение цветовой темы"
-        class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
-      >
-        @for (opt of themeOptions; track opt.id) {
-          <button
-            type="button"
-            matRipple
-            (click)="theme.setPreference(opt.id)"
-            [attr.aria-pressed]="theme.preference() === opt.id"
-            class="min-h-[34px] px-2 py-1 rounded-lg flex items-center justify-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            [class]="
-              theme.preference() === opt.id
-                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
-            "
-          >
-            <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">{{ opt.icon }}</mat-icon>
-            <span>{{ opt.label }}</span>
-          </button>
-        }
+        <button
+          type="button"
+          matRipple
+          (click)="showDesignSystemModal.set(true)"
+          aria-label="Дизайн-система и палитра Material Design 3"
+          class="min-h-[48px] min-w-[48px] rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-primary)] transition-colors cursor-pointer shrink-0"
+        >
+          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">palette</mat-icon>
+        </button>
       </div>
-
-      <button
-        type="button"
-        matRipple
-        (click)="showDesignSystemModal.set(true)"
-        class="w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
-      >
-        <span class="flex items-center gap-2">
-          <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-[var(--md-sys-color-brand-accent)]">
-            palette
-          </mat-icon>
-          <span>Токены и тема M3</span>
-        </span>
-        <mat-icon class="!text-[16px] !w-4 !h-4">open_in_new</mat-icon>
-      </button>
 
       @if (store.client(); as client) {
         <button
           type="button"
           matRipple
           (click)="openAccountModal()"
-          class="w-full min-h-[52px] px-3 py-2 rounded-2xl flex items-center gap-3 hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors text-left cursor-pointer"
+          class="w-full min-h-[60px] px-4 py-3 rounded-3xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] hover:opacity-90 flex items-center gap-3.5 transition-opacity text-left cursor-pointer"
         >
-          <span class="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xs font-bold flex items-center justify-center shrink-0">
+          <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-sm font-bold flex items-center justify-center shrink-0">
             {{ clientInitials() }}
           </span>
           <span class="min-w-0 flex-1">
-            <span class="block text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+            <span class="block text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
               {{ client.shortName }}
             </span>
-            <span class="block text-[11px] font-mono-num text-[var(--md-sys-color-on-surface-variant)] truncate">
+            <span class="block text-xs font-mono-num text-[var(--md-sys-color-on-surface-variant)] truncate">
               {{ client.contractCode }}
             </span>
           </span>
-          <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-            swap_horiz
-          </mat-icon>
         </button>
       }
     </div>
@@ -137,9 +100,8 @@
 
   <!-- Main Content Shell -->
   <div class="flex-1 flex flex-col min-w-0">
-    <!-- Compact Top App Bar (56px mobile / 64px desktop) -->
-    <header class="sticky top-0 z-30 h-14 lg:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-[var(--md-sys-color-surface-container-lowest)]/90 backdrop-blur-md border-b border-[var(--md-sys-color-outline-variant)]">
-      <!-- Left: Mobile Logo or Desktop Contextual Breadcrumb -->
+    <!-- Airy Borderless Top App Bar -->
+    <header class="sticky top-0 z-30 h-16 lg:h-20 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4 bg-[var(--md-sys-color-background)]/90 backdrop-blur-md">
       <div class="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -147,27 +109,26 @@
           class="lg:hidden cursor-pointer"
           aria-label="Megapolus Tours"
         >
-          <app-megapolus-logo [height]="26" [compact]="true" />
+          <app-megapolus-logo [height]="28" [compact]="true" />
         </button>
-        <div class="hidden lg:flex items-center gap-2 text-sm min-w-0">
+        <div class="hidden lg:flex items-center gap-2.5 text-base min-w-0">
           <span class="text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap">Личный кабинет</span>
           <span class="text-[var(--md-sys-color-outline)]" aria-hidden="true">/</span>
-          <h1 class="font-display font-bold text-[var(--md-sys-color-on-surface)] truncate">
+          <h1 class="font-display font-extrabold text-[var(--md-sys-color-on-surface)] truncate">
             {{ currentTitle() }}
           </h1>
         </div>
       </div>
 
-      <!-- Right: Contextual Primary Action + Mobile Controls -->
-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div class="flex items-center gap-3 shrink-0">
         @if (store.totalRemainingBalance() > 0 && store.activeSection() !== 'payments') {
           <button
             type="button"
             matRipple
             (click)="selectNav('payments')"
-            class="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+            class="hidden sm:inline-flex items-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <mat-icon class="!text-[16px] !w-4 !h-4">credit_card</mat-icon>
+            <mat-icon class="!text-[20px] !w-5 !h-5">credit_card</mat-icon>
             <span>Оплатить тур</span>
           </button>
         } @else if (store.activeSection() !== 'documents') {
@@ -175,9 +136,9 @@
             type="button"
             matRipple
             (click)="selectNav('documents')"
-            class="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+            class="hidden sm:inline-flex items-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <mat-icon class="!text-[16px] !w-4 !h-4">folder_open</mat-icon>
+            <mat-icon class="!text-[20px] !w-5 !h-5">folder_open</mat-icon>
             <span>Документы</span>
           </button>
         }
@@ -188,52 +149,49 @@
           matRipple
           (click)="theme.toggle()"
           [attr.aria-label]="theme.isDark() ? 'Включить светлую тему' : 'Включить тёмную тему'"
-          class="lg:hidden min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer"
+          class="lg:hidden min-h-[46px] min-w-[46px] rounded-full bg-[var(--md-sys-color-surface-container)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer"
         >
-          <mat-icon class="!text-[20px] !w-5 !h-5">
+          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">
             {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
           </mat-icon>
         </button>
 
-        <!-- Mobile Client Avatar -->
+        <!-- Mobile Profile Trigger -->
         <button
           type="button"
           (click)="openAccountModal()"
-          aria-label="Профиль клиента и смена договора"
-          class="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+          aria-label="Профиль клиента"
+          class="lg:hidden min-h-[46px] min-w-[46px] flex items-center justify-center cursor-pointer"
         >
-          <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xs font-bold flex items-center justify-center">
+          <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-sm font-bold flex items-center justify-center">
             {{ clientInitials() }}
           </span>
         </button>
       </div>
     </header>
 
-    <!-- Main Viewport -->
-    <main class="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
+    <!-- Main Viewport (Generous Whitespace) -->
+    <main class="flex-1 w-full max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-28 lg:pb-12">
       @if (store.loading()) {
-        <!-- M3 Skeleton Loading State -->
-        <div class="space-y-6 animate-pulse" aria-busy="true" aria-label="Загрузка личного кабинета">
-          <div class="h-[300px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
-            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
-            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
-            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+        <div class="space-y-8 animate-pulse" aria-busy="true" aria-label="Загрузка личного кабинета">
+          <div class="h-[380px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="h-[260px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
+            <div class="h-[260px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
           </div>
         </div>
       } @else if (store.error(); as errorText) {
-        <!-- Error State -->
-        <div role="alert" class="m3-surface-card p-8 max-w-lg mx-auto text-center space-y-4">
-          <mat-icon class="!text-[40px] !w-10 !h-10 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
-          <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+        <div role="alert" class="m3-surface-card p-10 max-w-lg mx-auto text-center space-y-5">
+          <mat-icon class="!text-[48px] !w-12 !h-12 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
+          <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
             Не удалось загрузить данные
           </h2>
-          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">{{ errorText }}</p>
+          <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)]">{{ errorText }}</p>
           <button
             type="button"
+            matRipple
             (click)="store.initialize()"
-            class="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
+            class="min-h-[52px] px-7 py-3 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
           >
             Повторить попытку
           </button>
@@ -260,10 +218,10 @@
     </main>
   </div>
 
-  <!-- Mobile Material Design 3 Bottom Navigation Bar (64px height) -->
+  <!-- Mobile Material Design 3 Tonal Bottom Navigation Bar (Borderless) -->
   <nav
     aria-label="Мобильная навигация"
-    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[var(--md-sys-color-surface-container-lowest)]/95 backdrop-blur-md border-t border-[var(--md-sys-color-outline-variant)] grid grid-cols-5 items-center px-1"
+    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-[68px] bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-md grid grid-cols-5 items-center px-1"
   >
     @for (item of navItems; track item.id) {
       <button
@@ -271,28 +229,28 @@
         matRipple
         (click)="selectNav(item.id)"
         [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
-        class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+        class="min-h-[52px] flex flex-col items-center justify-center gap-1 cursor-pointer"
       >
         <span
-          class="relative w-12 h-7 rounded-full flex items-center justify-center transition-colors"
+          class="relative w-14 h-8 rounded-full flex items-center justify-center transition-colors"
           [class]="
             store.activeSection() === item.id
               ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
               : 'text-[var(--md-sys-color-on-surface-variant)]'
           "
         >
-          <mat-icon class="!text-[20px] !w-5 !h-5">{{ item.icon }}</mat-icon>
+          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ item.icon }}</mat-icon>
           @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
-            <span class="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] font-mono-num text-[10px] font-bold flex items-center justify-center">
+            <span class="absolute -top-0.5 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] font-mono-num text-[11px] font-bold flex items-center justify-center">
               {{ store.unreadMessagesCount() }}
             </span>
           }
         </span>
         <span
-          class="text-[11px] leading-tight truncate max-w-full"
+          class="text-xs leading-tight truncate max-w-full"
           [class]="
             store.activeSection() === item.id
-              ? 'font-semibold text-[var(--md-sys-color-on-surface)]'
+              ? 'font-bold text-[var(--md-sys-color-on-surface)]'
               : 'font-medium text-[var(--md-sys-color-on-surface-variant)]'
           "
         >
@@ -302,7 +260,7 @@
     }
   </nav>
 
-  <!-- Account & Contract Switcher Modal (M3 Dialog) -->
+  <!-- Borderless M3 Account & Bitrix24 Sync Dialog -->
   @if (showAccountModal()) {
     <div
       class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
@@ -310,84 +268,98 @@
       aria-modal="true"
       aria-labelledby="account-modal-title"
     >
-      <div class="w-full max-w-md rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-xl p-6 space-y-5">
+      <div class="w-full max-w-md rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-7 space-y-6">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <h2 id="account-modal-title" class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+            <h2 id="account-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
               Профиль клиента
             </h2>
-            <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-              Данные из CRM Bitrix24 · Вход по номеру договора
+            <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1">
+              {{ store.bitrix()?.portalLabel ?? 'Bitrix24 CRM' }}
             </p>
           </div>
           <button
             type="button"
             (click)="closeAccountModal()"
             aria-label="Закрыть окно"
-            class="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
+            class="min-h-[44px] min-w-[44px] rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer"
           >
-            <mat-icon class="!text-[20px] !w-5 !h-5">close</mat-icon>
+            <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">close</mat-icon>
           </button>
         </div>
 
         @if (store.client(); as client) {
-          <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] text-sm space-y-1">
-            <div class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ client.fullName }}</div>
-            <div class="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+          <div class="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-1.5">
+            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ client.fullName }}</div>
+            <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
               {{ client.loyaltyLevel }} · {{ client.phone }}
             </div>
-            <div class="text-xs font-mono-num text-[var(--md-sys-color-primary)]">
-              Договор {{ client.contractCode }} · Bitrix24 ID {{ client.bitrixContactId }}
+            <div class="pt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                matRipple
+                (click)="store.syncWithBitrix()"
+                [disabled]="store.syncingBitrix()"
+                class="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold cursor-pointer"
+              >
+                <mat-icon
+                  class="!text-[18px] !w-[18px] !h-[18px]"
+                  [class.animate-spin]="store.syncingBitrix()"
+                >
+                  sync
+                </mat-icon>
+                <span>Синхронизировать Bitrix24</span>
+              </button>
             </div>
           </div>
         }
 
-        <form [formGroup]="accountForm" (ngSubmit)="onSwitchAccount()" class="space-y-3.5">
+        <form [formGroup]="accountForm" (ngSubmit)="onSwitchAccount()" class="space-y-4">
           <div>
-            <label for="contract-code-input" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1">
+            <label for="contract-code-input" class="block text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
               Номер договора
             </label>
             <input
               id="contract-code-input"
               type="text"
               formControlName="contractCode"
-              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] font-mono-num text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
+              class="m3-filled-input w-full min-h-[50px] px-4 py-3 font-mono-num text-[15px]"
             />
           </div>
 
           <div>
-            <label for="contract-email-input" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1">
+            <label for="contract-email-input" class="block text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
               E-mail из договора
             </label>
             <input
               id="contract-email-input"
               type="email"
               formControlName="email"
-              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
+              class="m3-filled-input w-full min-h-[50px] px-4 py-3 text-[15px]"
             />
           </div>
 
           @if (accountError()) {
-            <p role="alert" class="text-xs font-medium text-[var(--md-sys-color-error)]">
+            <p role="alert" class="text-sm font-medium text-[var(--md-sys-color-error)]">
               {{ accountError() }}
             </p>
           }
 
-          <div class="pt-2 flex items-center justify-end gap-2.5">
+          <div class="pt-2 flex items-center justify-end gap-3">
             <button
               type="button"
               (click)="closeAccountModal()"
-              class="min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
+              class="min-h-[48px] px-5 py-2.5 rounded-full text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
             >
-              Отмена
+              Закрыть
             </button>
             <button
               type="submit"
               matRipple
               [disabled]="accountSubmitting() || accountForm.invalid"
-              class="min-h-[42px] px-5 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              class="min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer"
             >
-              {{ accountSubmitting() ? 'Проверяем...' : 'Обновить сессию' }}
+              {{ accountSubmitting() ? 'Проверяем...' : 'Войти по договору' }}
             </button>
           </div>
         </form>
