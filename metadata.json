@@ -1,0 +1,6 @@
+{
+  "name": "Megapolus Tours — Личный кабинет клиента",
+  "description": "Личный кабинет клиента туристического агентства Megapolus Tours с доступом к документам, статусам туров, онлайн-оплатой и чатом с менеджером на базе Bitrix24.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

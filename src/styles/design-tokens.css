@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Megapolus Tours — Material Design 3 Design System Tokens
+   Brand Seeds from official logo (/assets/aistudio/logo_mt_a8371a2f.png):
+     • Turquoise Lagoon (Helm & Waves): #33BDB5
+     • Deep Marine ("MEGAPOLUS"):       #164D55
+     • Sun Gold ("tours"):              #FBC226
+   ========================================================================== */
+
+:root {
+  /* 1. Brand Seed Reference Tokens (Immutable) */
+  --mp-brand-turquoise: #33bdb5;
+  --mp-brand-marine: #164d55;
+  --mp-brand-gold: #fbc226;
+
+  /* 2. Typography Tokens */
+  --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --md-sys-typescale-display-small: 700 2rem/1.2 var(--font-display);
+  --md-sys-typescale-headline-medium: 700 1.5rem/1.25 var(--font-display);
+  --md-sys-typescale-headline-small: 700 1.25rem/1.3 var(--font-display);
+  --md-sys-typescale-title-large: 700 1.125rem/1.35 var(--font-display);
+  --md-sys-typescale-title-medium: 600 1rem/1.4 var(--font-display);
+  --md-sys-typescale-body-large: 400 0.9375rem/1.55 var(--font-body);
+  --md-sys-typescale-body-medium: 400 0.875rem/1.5 var(--font-body);
+  --md-sys-typescale-label-large: 600 0.875rem/1.25 var(--font-body);
+  --md-sys-typescale-label-medium: 500 0.75rem/1.25 var(--font-body);
+
+  /* 3. Shape Corner Tokens (Material Design 3) */
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 24px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* 4. Motion Easing & Duration Tokens (Material Design 3) */
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-duration-short2: 150ms;
+  --md-sys-motion-duration-medium1: 250ms;
+
+  /* 5. Elevation Tokens */
+  --md-sys-elevation-level1: 0 1px 2px rgba(22, 77, 85, 0.06), 0 1px 3px 1px rgba(22, 77, 85, 0.04);
+  --md-sys-elevation-level2: 0 2px 6px 2px rgba(22, 77, 85, 0.08), 0 1px 2px rgba(22, 77, 85, 0.05);
+  --md-sys-elevation-level3: 0 4px 12px 3px rgba(22, 77, 85, 0.12), 0 1px 3px rgba(22, 77, 85, 0.06);
+
+  /* 6. M3 Semantic Color Roles — Light Theme (Synced with Angular Material) */
+  --md-sys-color-primary: var(--mat-sys-primary, #0e6d6a);
+  --md-sys-color-on-primary: var(--mat-sys-on-primary, #ffffff);
+  --md-sys-color-primary-container: var(--mat-sys-primary-container, #c4f3ef);
+  --md-sys-color-on-primary-container: var(--mat-sys-on-primary-container, #002022);
+
+  --md-sys-color-secondary: var(--mat-sys-secondary, #164d55);
+  --md-sys-color-on-secondary: var(--mat-sys-on-secondary, #ffffff);
+  --md-sys-color-secondary-container: var(--mat-sys-secondary-container, #c4eaf0);
+  --md-sys-color-on-secondary-container: var(--mat-sys-on-secondary-container, #082024);
+
+  --md-sys-color-tertiary: var(--mat-sys-tertiary, #8a5e00);
+  --md-sys-color-on-tertiary: var(--mat-sys-on-tertiary, #ffffff);
+  --md-sys-color-tertiary-container: var(--mat-sys-tertiary-container, #ffeaab);
+  --md-sys-color-on-tertiary-container: var(--mat-sys-on-tertiary-container, #2b1b00);
+
+  --md-sys-color-background: var(--mat-sys-surface, #f4f9f9);
+  --md-sys-color-on-background: var(--mat-sys-on-surface, #0f1a1d);
+  --md-sys-color-surface: var(--mat-sys-surface, #f4f9f9);
+  --md-sys-color-on-surface: var(--mat-sys-on-surface, #0f1a1d);
+  --md-sys-color-on-surface-variant: var(--mat-sys-on-surface-variant, #3c4c50);
+
+  --md-sys-color-surface-container-lowest: var(--mat-sys-surface-container-lowest, #ffffff);
+  --md-sys-color-surface-container-low: var(--mat-sys-surface-container-low, #eef6f7);
+  --md-sys-color-surface-container: var(--mat-sys-surface-container, #e7f1f2);
+  --md-sys-color-surface-container-high: var(--mat-sys-surface-container-high, #e0ecee);
+  --md-sys-color-surface-container-highest: var(--mat-sys-surface-container-highest, #d9e6e8);
+
+  --md-sys-color-outline: var(--mat-sys-outline, #6c7d81);
+  --md-sys-color-outline-variant: var(--mat-sys-outline-variant, #cadadd);
+
+  /* Brand Highlight & Semantic Status Roles */
+  --md-sys-color-brand-accent: #33bdb5;
+  --md-sys-color-brand-gold: #fbc226;
+  --md-sys-color-success: #0e7454;
+  --md-sys-color-success-container: #d2f5e7;
+  --md-sys-color-on-success-container: #033324;
+  --md-sys-color-warning: #9a6400;
+  --md-sys-color-warning-container: #ffefbf;
+  --md-sys-color-on-warning-container: #382300;
+  --md-sys-color-error: var(--mat-sys-error, #ba1a1a);
+  --md-sys-color-error-container: var(--mat-sys-error-container, #ffdad6);
+  --md-sys-color-on-error-container: var(--mat-sys-on-error-container, #410002);
+}
+
+.dark {
+  /* M3 Semantic Color Roles — Dark Theme (Synced with Angular Material dark color-scheme) */
+  --md-sys-elevation-level1: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --md-sys-elevation-level2: 0 3px 8px rgba(0, 0, 0, 0.42);
+  --md-sys-elevation-level3: 0 6px 18px rgba(0, 0, 0, 0.5);
+
+  --md-sys-color-primary: var(--mat-sys-primary, #5cdad2);
+  --md-sys-color-on-primary: var(--mat-sys-on-primary, #00373a);
+  --md-sys-color-primary-container: var(--mat-sys-primary-container, #164d55);
+  --md-sys-color-on-primary-container: var(--mat-sys-on-primary-container, #c4f3ef);
+
+  --md-sys-color-secondary: var(--mat-sys-secondary, #99cdd6);
+  --md-sys-color-on-secondary: var(--mat-sys-on-secondary, #16363c);
+  --md-sys-color-secondary-container: var(--mat-sys-secondary-container, #1b4148);
+  --md-sys-color-on-secondary-container: var(--mat-sys-on-secondary-container, #c4eaf0);
+
+  --md-sys-color-tertiary: var(--mat-sys-tertiary, #fbc226);
+  --md-sys-color-on-tertiary: var(--mat-sys-on-tertiary, #3a2400);
+  --md-sys-color-tertiary-container: var(--mat-sys-tertiary-container, #5e3f00);
+  --md-sys-color-on-tertiary-container: var(--mat-sys-on-tertiary-container, #ffeaab);
+
+  --md-sys-color-background: var(--mat-sys-surface, #0b1416);
+  --md-sys-color-on-background: var(--mat-sys-on-surface, #e2eff0);
+  --md-sys-color-surface: var(--mat-sys-surface, #0b1416);
+  --md-sys-color-on-surface: var(--mat-sys-on-surface, #e2eff0);
+  --md-sys-color-on-surface-variant: var(--mat-sys-on-surface-variant, #9db4b8);
+
+  --md-sys-color-surface-container-lowest: var(--mat-sys-surface-container-lowest, #0f1a1d);
+  --md-sys-color-surface-container-low: var(--mat-sys-surface-container-low, #132124);
+  --md-sys-color-surface-container: var(--mat-sys-surface-container, #17272b);
+  --md-sys-color-surface-container-high: var(--mat-sys-surface-container-high, #1e3136);
+  --md-sys-color-surface-container-highest: var(--mat-sys-surface-container-highest, #263c42);
+
+  --md-sys-color-outline: var(--mat-sys-outline, #7e979c);
+  --md-sys-color-outline-variant: var(--mat-sys-outline-variant, #293e44);
+
+  --md-sys-color-brand-accent: #5cdad2;
+  --md-sys-color-brand-gold: #fbc226;
+  --md-sys-color-success: #56dba8;
+  --md-sys-color-success-container: #093b2a;
+  --md-sys-color-on-success-container: #b7f5dc;
+  --md-sys-color-warning: #fbc226;
+  --md-sys-color-warning-container: #4a3100;
+  --md-sys-color-on-warning-container: #ffeaab;
+  --md-sys-color-error: var(--mat-sys-error, #ffb4ab);
+  --md-sys-color-error-container: var(--mat-sys-error-container, #690005);
+  --md-sys-color-on-error-container: var(--mat-sys-on-error-container, #ffdad6);
+}

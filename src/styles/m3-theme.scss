@@ -1,0 +1,157 @@
+@use '@angular/material' as mat;
+
+// ============================================================================
+// Megapolus Tours — Angular Material 21 (Material Design 3) Custom Theme
+// Exact brand seed colors sampled from /public/assets/aistudio/logo_mt_a8371a2f.png:
+//   • Turquoise Lagoon (Helm & Waves): #33BDB5
+//   • Deep Marine ("MEGAPOLUS"):       #164D55
+//   • Sun Gold ("tours"):              #FBC226
+// ============================================================================
+
+$megapolus-primary-palette: (
+  0: #000000,
+  10: #002022,
+  20: #00373a,
+  25: #084348,
+  30: #164d55, // Brand Deep Marine ("MEGAPOLUS")
+  35: #0e5c5e,
+  40: #0e6d6a, // Accessible Light Primary (contrast > 5.8:1 with #FFFFFF)
+  50: #178983,
+  60: #24a49c,
+  70: #33bdb5, // Brand Turquoise Lagoon (Helm & Waves)
+  80: #5cdad2, // Accessible Dark Primary (contrast > 10.5:1 with #00373A)
+  90: #c4f3ef,
+  95: #e2faf8,
+  98: #f2fdfc,
+  99: #f8fffe,
+  100: #ffffff,
+  secondary: (
+    0: #000000,
+    10: #082024,
+    20: #16363c,
+    25: #1b4148,
+    30: #164d55, // Brand Deep Marine
+    35: #245760,
+    40: #2f646d,
+    50: #487d86,
+    60: #6297a0,
+    70: #7db2bb,
+    80: #99cdd6,
+    90: #c4eaf0,
+    95: #e1f6f9,
+    98: #f2fbfc,
+    99: #f8feff,
+    100: #ffffff,
+  ),
+  neutral: (
+    0: #000000,
+    4: #091113,
+    6: #0b1416, // Dark canvas background
+    10: #0f1a1d, // Dark surface-container-lowest
+    12: #132124, // Dark surface-container-low
+    17: #17272b, // Dark surface-container
+    20: #1b2c31,
+    22: #1e3136, // Dark surface-container-high
+    24: #24383e, // Dark surface-container-highest
+    25: #283d43,
+    30: #344a50,
+    35: #40565d,
+    40: #4d636a,
+    50: #667c83,
+    60: #80969d,
+    70: #9ab0b7,
+    80: #b6cbd2,
+    87: #d1e0e3, // Light surface-dim
+    90: #d9e6e8, // Light surface-container-highest
+    92: #e0ecee, // Light surface-container-high
+    94: #e7f1f2, // Light surface-container
+    95: #ebf4f5,
+    96: #eef6f7, // Light surface-container-low
+    98: #f4f9f9, // Light canvas background
+    99: #fafdfd,
+    100: #ffffff, // Light surface-container-lowest
+  ),
+  neutral-variant: (
+    0: #000000,
+    10: #122023,
+    20: #263539,
+    25: #314044,
+    30: #3c4c50,
+    35: #47585c,
+    40: #536468,
+    50: #6c7d81,
+    60: #85979b,
+    70: #a0b2b6,
+    80: #bbcdcf,
+    90: #d7e6e8,
+    95: #e8f3f4,
+    98: #f4fafb,
+    99: #f9fdfd,
+    100: #ffffff,
+  ),
+  error: (
+    0: #000000,
+    10: #410002,
+    20: #690005,
+    25: #7e0007,
+    30: #93000a,
+    35: #a80710,
+    40: #ba1a1a,
+    50: #de3730,
+    60: #ff5449,
+    70: #ff897d,
+    80: #ffb4ab,
+    90: #ffdad6,
+    95: #ffedea,
+    98: #fff8f7,
+    99: #fffbff,
+    100: #ffffff,
+  ),
+);
+
+$megapolus-tertiary-palette: (
+  0: #000000,
+  10: #2b1b00,
+  20: #482f00,
+  25: #573a00,
+  30: #674500,
+  35: #775000,
+  40: #8a5e00, // Accessible Light Tertiary (contrast > 5.3:1 with #FFFFFF)
+  50: #ab7600,
+  60: #cc8f00,
+  70: #e9ab14,
+  80: #fbc226, // Brand Sun Gold ("tours") — Accessible Dark Tertiary
+  90: #ffeaab,
+  95: #fff5d6,
+  98: #fffbf0,
+  99: #fffdf7,
+  100: #ffffff,
+);
+
+html {
+  color-scheme: light;
+
+  @include mat.theme((
+    color: (
+      primary: $megapolus-primary-palette,
+      tertiary: $megapolus-tertiary-palette,
+      theme-type: color-scheme,
+    ),
+    typography: (
+      plain-family: ('IBM Plex Sans', system-ui, -apple-system, sans-serif),
+      brand-family: ('Manrope', system-ui, -apple-system, sans-serif),
+      bold-weight: 700,
+      medium-weight: 600,
+      regular-weight: 400,
+    ),
+    density: 0,
+  ));
+}
+
+html.light {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}

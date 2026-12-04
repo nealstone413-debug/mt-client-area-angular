@@ -1,0 +1,402 @@
+<div class="min-h-dvh flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+  <!-- Desktop Material Design 3 Navigation Drawer (264px) -->
+  <aside
+    aria-label="Основная навигация"
+    class="hidden lg:flex lg:flex-col w-[264px] shrink-0 sticky top-0 h-dvh bg-[var(--md-sys-color-surface-container-lowest)] border-r border-[var(--md-sys-color-outline-variant)]"
+  >
+    <!-- Brand Zone -->
+    <div class="h-16 px-5 flex items-center border-b border-[var(--md-sys-color-outline-variant)]">
+      <button
+        type="button"
+        (click)="selectNav('overview')"
+        aria-label="Megapolus Tours — на главную"
+        class="text-left cursor-pointer focus-visible:rounded-lg"
+      >
+        <app-megapolus-logo [height]="32" />
+      </button>
+    </div>
+
+    <!-- M3 Navigation Destinations -->
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Разделы кабинета">
+      @for (item of navItems; track item.id) {
+        <button
+          type="button"
+          matRipple
+          (click)="selectNav(item.id)"
+          [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
+          class="w-full min-h-[48px] px-4 py-2.5 rounded-full flex items-center justify-between gap-3 text-sm transition-colors cursor-pointer whitespace-nowrap"
+          [class]="
+            store.activeSection() === item.id
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
+              : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] font-medium'
+          "
+        >
+          <span class="flex items-center gap-3 min-w-0">
+            <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">{{ item.icon }}</mat-icon>
+            <span class="truncate">{{ item.label }}</span>
+          </span>
+
+          @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
+            <span class="font-mono-num text-xs font-bold text-[var(--md-sys-color-tertiary)]">
+              {{ store.unreadMessagesCount() }}
+            </span>
+          } @else if (item.id === 'payments' && store.totalRemainingBalance() > 0) {
+            <mat-icon class="!text-[16px] !w-4 !h-4 text-[var(--md-sys-color-tertiary)]">
+              schedule
+            </mat-icon>
+          }
+        </button>
+      }
+    </nav>
+
+    <!-- Bottom Utility Controls: Bitrix24 Sync, Theme & Client Switch -->
+    <div class="p-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-1.5">
+      <button
+        type="button"
+        matRipple
+        (click)="store.syncWithBitrix()"
+        [disabled]="store.syncingBitrix()"
+        class="w-full min-h-[42px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
+      >
+        <span class="flex items-center gap-2 min-w-0">
+          <mat-icon
+            class="!text-[18px] !w-[18px] !h-[18px] shrink-0"
+            [class.animate-spin]="store.syncingBitrix()"
+          >
+            sync
+          </mat-icon>
+          <span class="truncate">{{ store.bitrix()?.portalLabel ?? 'Обновить из Bitrix24' }}</span>
+        </span>
+      </button>
+
+      <!-- Material 3 Segmented Theme Switcher (Light / Dark / Auto) -->
+      <div
+        role="group"
+        aria-label="Переключение цветовой темы"
+        class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]"
+      >
+        @for (opt of themeOptions; track opt.id) {
+          <button
+            type="button"
+            matRipple
+            (click)="theme.setPreference(opt.id)"
+            [attr.aria-pressed]="theme.preference() === opt.id"
+            class="min-h-[34px] px-2 py-1 rounded-lg flex items-center justify-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            [class]="
+              theme.preference() === opt.id
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+            "
+          >
+            <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">{{ opt.icon }}</mat-icon>
+            <span>{{ opt.label }}</span>
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        matRipple
+        (click)="showDesignSystemModal.set(true)"
+        class="w-full min-h-[40px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer"
+      >
+        <span class="flex items-center gap-2">
+          <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-[var(--md-sys-color-brand-accent)]">
+            palette
+          </mat-icon>
+          <span>Токены и тема M3</span>
+        </span>
+        <mat-icon class="!text-[16px] !w-4 !h-4">open_in_new</mat-icon>
+      </button>
+
+      @if (store.client(); as client) {
+        <button
+          type="button"
+          matRipple
+          (click)="openAccountModal()"
+          class="w-full min-h-[52px] px-3 py-2 rounded-2xl flex items-center gap-3 hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors text-left cursor-pointer"
+        >
+          <span class="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xs font-bold flex items-center justify-center shrink-0">
+            {{ clientInitials() }}
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
+              {{ client.shortName }}
+            </span>
+            <span class="block text-[11px] font-mono-num text-[var(--md-sys-color-on-surface-variant)] truncate">
+              {{ client.contractCode }}
+            </span>
+          </span>
+          <mat-icon class="!text-[18px] !w-[18px] !h-[18px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+            swap_horiz
+          </mat-icon>
+        </button>
+      }
+    </div>
+  </aside>
+
+  <!-- Main Content Shell -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Compact Top App Bar (56px mobile / 64px desktop) -->
+    <header class="sticky top-0 z-30 h-14 lg:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-[var(--md-sys-color-surface-container-lowest)]/90 backdrop-blur-md border-b border-[var(--md-sys-color-outline-variant)]">
+      <!-- Left: Mobile Logo or Desktop Contextual Breadcrumb -->
+      <div class="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          (click)="selectNav('overview')"
+          class="lg:hidden cursor-pointer"
+          aria-label="Megapolus Tours"
+        >
+          <app-megapolus-logo [height]="26" [compact]="true" />
+        </button>
+        <div class="hidden lg:flex items-center gap-2 text-sm min-w-0">
+          <span class="text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap">Личный кабинет</span>
+          <span class="text-[var(--md-sys-color-outline)]" aria-hidden="true">/</span>
+          <h1 class="font-display font-bold text-[var(--md-sys-color-on-surface)] truncate">
+            {{ currentTitle() }}
+          </h1>
+        </div>
+      </div>
+
+      <!-- Right: Contextual Primary Action + Mobile Controls -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        @if (store.totalRemainingBalance() > 0 && store.activeSection() !== 'payments') {
+          <button
+            type="button"
+            matRipple
+            (click)="selectNav('payments')"
+            class="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <mat-icon class="!text-[16px] !w-4 !h-4">credit_card</mat-icon>
+            <span>Оплатить тур</span>
+          </button>
+        } @else if (store.activeSection() !== 'documents') {
+          <button
+            type="button"
+            matRipple
+            (click)="selectNav('documents')"
+            class="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <mat-icon class="!text-[16px] !w-4 !h-4">folder_open</mat-icon>
+            <span>Документы</span>
+          </button>
+        }
+
+        <!-- Mobile Theme Toggle -->
+        <button
+          type="button"
+          matRipple
+          (click)="theme.toggle()"
+          [attr.aria-label]="theme.isDark() ? 'Включить светлую тему' : 'Включить тёмную тему'"
+          class="lg:hidden min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer"
+        >
+          <mat-icon class="!text-[20px] !w-5 !h-5">
+            {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
+          </mat-icon>
+        </button>
+
+        <!-- Mobile Client Avatar -->
+        <button
+          type="button"
+          (click)="openAccountModal()"
+          aria-label="Профиль клиента и смена договора"
+          class="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+        >
+          <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xs font-bold flex items-center justify-center">
+            {{ clientInitials() }}
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Viewport -->
+    <main class="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
+      @if (store.loading()) {
+        <!-- M3 Skeleton Loading State -->
+        <div class="space-y-6 animate-pulse" aria-busy="true" aria-label="Загрузка личного кабинета">
+          <div class="h-[300px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+            <div class="h-[116px] rounded-[20px] bg-[var(--md-sys-color-surface-container)]"></div>
+          </div>
+        </div>
+      } @else if (store.error(); as errorText) {
+        <!-- Error State -->
+        <div role="alert" class="m3-surface-card p-8 max-w-lg mx-auto text-center space-y-4">
+          <mat-icon class="!text-[40px] !w-10 !h-10 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
+          <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+            Не удалось загрузить данные
+          </h2>
+          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">{{ errorText }}</p>
+          <button
+            type="button"
+            (click)="store.initialize()"
+            class="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
+          >
+            Повторить попытку
+          </button>
+        </div>
+      } @else {
+        @switch (store.activeSection()) {
+          @case ('overview') {
+            <app-overview-view />
+          }
+          @case ('tours') {
+            <app-tours-view />
+          }
+          @case ('documents') {
+            <app-documents-view />
+          }
+          @case ('payments') {
+            <app-payments-view />
+          }
+          @case ('chat') {
+            <app-chat-view />
+          }
+        }
+      }
+    </main>
+  </div>
+
+  <!-- Mobile Material Design 3 Bottom Navigation Bar (64px height) -->
+  <nav
+    aria-label="Мобильная навигация"
+    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[var(--md-sys-color-surface-container-lowest)]/95 backdrop-blur-md border-t border-[var(--md-sys-color-outline-variant)] grid grid-cols-5 items-center px-1"
+  >
+    @for (item of navItems; track item.id) {
+      <button
+        type="button"
+        matRipple
+        (click)="selectNav(item.id)"
+        [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
+        class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+      >
+        <span
+          class="relative w-12 h-7 rounded-full flex items-center justify-center transition-colors"
+          [class]="
+            store.activeSection() === item.id
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+              : 'text-[var(--md-sys-color-on-surface-variant)]'
+          "
+        >
+          <mat-icon class="!text-[20px] !w-5 !h-5">{{ item.icon }}</mat-icon>
+          @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
+            <span class="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] font-mono-num text-[10px] font-bold flex items-center justify-center">
+              {{ store.unreadMessagesCount() }}
+            </span>
+          }
+        </span>
+        <span
+          class="text-[11px] leading-tight truncate max-w-full"
+          [class]="
+            store.activeSection() === item.id
+              ? 'font-semibold text-[var(--md-sys-color-on-surface)]'
+              : 'font-medium text-[var(--md-sys-color-on-surface-variant)]'
+          "
+        >
+          {{ item.shortLabel }}
+        </span>
+      </button>
+    }
+  </nav>
+
+  <!-- Account & Contract Switcher Modal (M3 Dialog) -->
+  @if (showAccountModal()) {
+    <div
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-modal-title"
+    >
+      <div class="w-full max-w-md rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-xl p-6 space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="account-modal-title" class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+              Профиль клиента
+            </h2>
+            <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+              Данные из CRM Bitrix24 · Вход по номеру договора
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="closeAccountModal()"
+            aria-label="Закрыть окно"
+            class="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
+          >
+            <mat-icon class="!text-[20px] !w-5 !h-5">close</mat-icon>
+          </button>
+        </div>
+
+        @if (store.client(); as client) {
+          <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] text-sm space-y-1">
+            <div class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ client.fullName }}</div>
+            <div class="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              {{ client.loyaltyLevel }} · {{ client.phone }}
+            </div>
+            <div class="text-xs font-mono-num text-[var(--md-sys-color-primary)]">
+              Договор {{ client.contractCode }} · Bitrix24 ID {{ client.bitrixContactId }}
+            </div>
+          </div>
+        }
+
+        <form [formGroup]="accountForm" (ngSubmit)="onSwitchAccount()" class="space-y-3.5">
+          <div>
+            <label for="contract-code-input" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1">
+              Номер договора
+            </label>
+            <input
+              id="contract-code-input"
+              type="text"
+              formControlName="contractCode"
+              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] font-mono-num text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="contract-email-input" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1">
+              E-mail из договора
+            </label>
+            <input
+              id="contract-email-input"
+              type="email"
+              formControlName="email"
+              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
+            />
+          </div>
+
+          @if (accountError()) {
+            <p role="alert" class="text-xs font-medium text-[var(--md-sys-color-error)]">
+              {{ accountError() }}
+            </p>
+          }
+
+          <div class="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              (click)="closeAccountModal()"
+              class="min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              matRipple
+              [disabled]="accountSubmitting() || accountForm.invalid"
+              class="min-h-[42px] px-5 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer"
+            >
+              {{ accountSubmitting() ? 'Проверяем...' : 'Обновить сессию' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Material Design 3 Design System & Theme Sheet -->
+  @if (showDesignSystemModal()) {
+    <app-design-system-sheet (closed)="showDesignSystemModal.set(false)" />
+  }
+</div>
