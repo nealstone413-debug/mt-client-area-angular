@@ -31,7 +31,7 @@ function getValidatedBaseUrl(): string {
   }
 }
 
-function getVibeCodeApiKey(): string | null {
+export function getVibeCodeApiKey(): string | null {
   const key = process.env['VIBECODE_API_KEY']?.trim();
   if (!key || key === 'YOUR_VIBECODE_API_KEY') {
     return null;
@@ -45,8 +45,39 @@ export interface VibeCodeMeResult {
   rawDomain?: string;
 }
 
+function buildVibeCodeHeaders(
+  apiKey: string,
+  extra: Record<string, string> = {},
+): Record<string, string> {
+  return {
+    'X-Api-Key': apiKey,
+    Accept: 'application/json',
+    ...extra,
+  };
+}
+
+function extractPortalDomain(data: Record<string, unknown>): string {
+  const candidates = [
+    data['domain'],
+    data['portal'],
+    data['portal_domain'],
+    typeof data['portal_url'] === 'string'
+      ? data['portal_url'].replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+      : undefined,
+    typeof data['account'] === 'object' && data['account'] !== null
+      ? (data['account'] as Record<string, unknown>)['domain']
+      : undefined,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return 'megapolus-tours.bitrix24.ru';
+}
+
 /**
- * Checks connectivity to Bitrix24 VibeCode gateway (/v1/me) using server-side secret only.
+ * Checks connectivity to Bitrix24 VibeCode gateway (/v1/me) using server-side X-Api-Key header only.
  */
 export async function probeVibeCodeGateway(): Promise<VibeCodeMeResult> {
   const apiKey = getVibeCodeApiKey();
@@ -64,10 +95,7 @@ export async function probeVibeCodeGateway(): Promise<VibeCodeMeResult> {
     const timeout = setTimeout(() => controller.abort(), 4500);
     const response = await fetch(`${baseUrl}/v1/me`, {
       method: 'GET',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        Accept: 'application/json',
-      },
+      headers: buildVibeCodeHeaders(apiKey),
       signal: controller.signal,
     });
     clearTimeout(timeout);
@@ -80,12 +108,7 @@ export async function probeVibeCodeGateway(): Promise<VibeCodeMeResult> {
     }
 
     const data = (await response.json()) as Record<string, unknown>;
-    const domain =
-      typeof data['domain'] === 'string'
-        ? data['domain']
-        : typeof data['portal'] === 'string'
-          ? data['portal']
-          : 'megapolus-tours.bitrix24.ru';
+    const domain = extractPortalDomain(data);
 
     return {
       connected: true,
@@ -101,7 +124,7 @@ export async function probeVibeCodeGateway(): Promise<VibeCodeMeResult> {
 }
 
 /**
- * Proxies a Bitrix24 REST API call through VibeCode POST /v1/call when server API key is configured.
+ * Proxies a Bitrix24 REST API call through VibeCode POST /v1/call using server-side X-Api-Key header.
  */
 export async function callBitrixMethod(
   method: string,
@@ -118,11 +141,9 @@ export async function callBitrixMethod(
     const timeout = setTimeout(() => controller.abort(), 5000);
     const response = await fetch(`${baseUrl}/v1/call`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
+      headers: buildVibeCodeHeaders(apiKey, {
         'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      }),
       body: JSON.stringify({method, params}),
       signal: controller.signal,
     });

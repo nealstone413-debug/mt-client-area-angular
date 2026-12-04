@@ -10,6 +10,7 @@ import {join} from 'node:path';
 import {
   callBitrixMethod,
   createInitialPortalStore,
+  getVibeCodeApiKey,
   probeVibeCodeGateway,
 } from './server/bitrix-vibecode';
 import type {
@@ -32,10 +33,19 @@ const angularApp = new AngularNodeAppEngine();
 
 app.use(express.json({limit: '64kb'}));
 
-// Ephemeral HMAC secret fallback when PORTAL_SESSION_SECRET is not configured
-const SESSION_SECRET =
-  process.env['PORTAL_SESSION_SECRET']?.trim() ||
-  crypto.randomBytes(32).toString('hex');
+// Derive internal client-session HMAC key automatically (no extra PORTAL_SESSION_SECRET required)
+const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
+
+function getSessionSigningKey(): Buffer {
+  const vibeCodeKey = getVibeCodeApiKey();
+  if (vibeCodeKey) {
+    return crypto
+      .createHash('sha256')
+      .update(`megapolus-portal-session-v1:${vibeCodeKey}`)
+      .digest();
+  }
+  return EPHEMERAL_FALLBACK_KEY;
+}
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
@@ -56,7 +66,7 @@ function signSessionToken(clientId: string): {token: string; expiresAt: string} 
     'base64url',
   );
   const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSigningKey())
     .update(payload)
     .digest('base64url');
   return {
@@ -72,7 +82,7 @@ function verifySessionToken(token: string): VerifiedSession | null {
   if (!payload || !signature) return null;
 
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSigningKey())
     .update(payload)
     .digest('base64url');
 
