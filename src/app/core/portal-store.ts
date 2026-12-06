@@ -23,12 +23,7 @@ import type {
 } from './models/bitrix.models';
 import {Bitrix24Service} from './services/bitrix24.service';
 
-export type PortalSection =
-  | 'overview'
-  | 'tours'
-  | 'documents'
-  | 'payments'
-  | 'chat';
+export type PortalSection = 'overview' | 'tours' | 'payments' | 'chat';
 
 @Injectable({providedIn: 'root'})
 export class PortalStore {
@@ -228,7 +223,7 @@ export class PortalStore {
       this.documents.update((list) => [response.receiptDocument, ...list]);
 
       this.notify(
-        `Платёж ${new Intl.NumberFormat('ru-RU').format(response.transaction.amount)} ₽ зачислен. Чек ${response.transaction.receiptNumber} добавлен в «Документы».`,
+        `Платёж ${new Intl.NumberFormat('ru-RU').format(response.transaction.amount)} ₽ зачислен. Чек ${response.transaction.receiptNumber} добавлен в детали тура.`,
       );
       return {ok: true, response};
     } catch (err: unknown) {

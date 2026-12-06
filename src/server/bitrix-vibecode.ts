@@ -979,7 +979,7 @@ export function createInitialPortalStore(): PortalStoreData {
       clientId,
       sender: 'manager',
       senderName: 'Елена Смирнова',
-      text: 'Александр, добрый день! Все документы по вашей поездке на Мальдивы (Vakkaru Maldives) уже загружены в раздел «Документы»: ваучер, билеты Аэрофлот, полис и памятка по декларации IMUGA.',
+      text: 'Александр, добрый день! Все документы по вашей поездке на Мальдивы (Vakkaru Maldives) уже загружены в карточку тура: ваучер, билеты Аэрофлот, полис и памятка по декларации IMUGA.',
       timestamp: '03 дек, 15:18',
       tourRef: 'MPT-2026-4812',
       read: true,

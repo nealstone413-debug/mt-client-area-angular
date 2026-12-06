@@ -151,15 +151,15 @@
             <mat-icon class="!text-[20px] !w-5 !h-5">credit_card</mat-icon>
             <span>Оплатить тур</span>
           </button>
-        } @else if (store.activeSection() !== 'documents') {
+        } @else if (store.activeSection() !== 'tours') {
           <button
             type="button"
             matRipple
-            (click)="selectNav('documents')"
+            (click)="selectNav('tours')"
             class="hidden sm:inline-flex items-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <mat-icon class="!text-[20px] !w-5 !h-5">folder_open</mat-icon>
-            <span>Документы</span>
+            <mat-icon class="!text-[20px] !w-5 !h-5">luggage</mat-icon>
+            <span>Мои туры</span>
           </button>
         }
 
@@ -275,9 +275,6 @@
           @case ('tours') {
             <app-tours-view />
           }
-          @case ('documents') {
-            <app-documents-view />
-          }
           @case ('payments') {
             <app-payments-view />
           }
@@ -292,7 +289,7 @@
   <!-- Mobile M3 Navigation Bar (64dp height, canonical 64x32dp active indicator pill, 4dp label gap) -->
   <nav
     aria-label="Мобильная навигация"
-    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-md grid grid-cols-5 items-center px-2"
+    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[var(--md-sys-color-surface-container-low)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2"
   >
     @for (item of navItems; track item.id) {
       <button

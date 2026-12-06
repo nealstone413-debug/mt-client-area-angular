@@ -13,7 +13,6 @@ import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
 import {ChatView} from './features/chat/chat';
-import {DocumentsView} from './features/documents/documents';
 import {OverviewView} from './features/overview/overview';
 import {PaymentsView} from './features/payments/payments';
 import {ToursView} from './features/tours/tours';
@@ -41,7 +40,6 @@ interface NavDestination {
     DesignSystemSheet,
     OverviewView,
     ToursView,
-    DocumentsView,
     PaymentsView,
     ChatView,
   ],
@@ -71,7 +69,6 @@ export class App implements OnInit {
   readonly navItems: NavDestination[] = [
     {id: 'overview', label: 'Обзор', shortLabel: 'Обзор', icon: 'home'},
     {id: 'tours', label: 'Мои туры', shortLabel: 'Туры', icon: 'luggage'},
-    {id: 'documents', label: 'Документы', shortLabel: 'Документы', icon: 'description'},
     {id: 'payments', label: 'Оплата', shortLabel: 'Оплата', icon: 'payments'},
     {id: 'chat', label: 'Чат с менеджером', shortLabel: 'Чат', icon: 'forum'},
   ];
