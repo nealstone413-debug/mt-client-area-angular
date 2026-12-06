@@ -70,7 +70,7 @@ export class App implements OnInit {
     {id: 'overview', label: 'Обзор', shortLabel: 'Обзор', icon: 'home'},
     {id: 'tours', label: 'Мои туры', shortLabel: 'Туры', icon: 'luggage'},
     {id: 'payments', label: 'Оплата', shortLabel: 'Оплата', icon: 'payments'},
-    {id: 'chat', label: 'Чат с менеджером', shortLabel: 'Чат', icon: 'forum'},
+    {id: 'chat', label: 'Чат', shortLabel: 'Чат', icon: 'forum'},
   ];
 
   readonly currentTitle = computed(() => {

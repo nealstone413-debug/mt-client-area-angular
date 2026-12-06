@@ -19,13 +19,13 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             type="button"
             matRipple
             (click)="store.closeTourDetails()"
-            class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-sm font-semibold text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap cursor-pointer"
+            class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-base font-semibold text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap cursor-pointer"
           >
             <mat-icon class="!text-[20px] !w-5 !h-5">arrow_back</mat-icon>
             <span>К списку туров</span>
           </button>
 
-          <span class="text-sm font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+          <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
             Bitrix24 {{ t.bitrixDealId }}
           </span>
         </div>
@@ -44,7 +44,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               aria-hidden="true"
             ></div>
             <div class="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white">
-              <div class="text-sm font-mono-num text-white/85">
+              <div class="text-base font-mono-num text-white/85">
                 Договор {{ t.contractNumber }}
               </div>
               <h2 class="mt-2 font-display text-3xl font-extrabold text-white">
@@ -66,7 +66,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                   <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(t) }}</mat-icon>
                   <span>{{ t.stageLabel }}</span>
                 </div>
-                <span class="text-sm font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+                <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
                   {{ formatDateRange(t.startDate, t.endDate) }} · {{ t.nights }} ночей
                 </span>
               </div>
@@ -94,7 +94,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                         {{ step.dateLabel }}
                       </span>
                     </div>
-                    <span class="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+                    <span class="text-base font-medium text-[var(--md-sys-color-on-surface)]">
                       {{ step.label }}
                     </span>
                   </li>
@@ -106,14 +106,14 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             <div class="space-y-4">
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex flex-wrap items-center justify-between gap-4">
                 <div class="space-y-1">
-                  <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Стоимость по договору</div>
+                  <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Стоимость по договору</div>
                   <div class="font-display font-mono-num text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
                     {{ t.totalAmount | rub }}
                   </div>
                 </div>
                 <div class="text-left sm:text-right space-y-1">
                   @if (t.totalAmount > t.paidAmount) {
-                    <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                    <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">
                       Внесено {{ t.paidAmount | rub }} · срок до {{ t.paymentDueDate }}
                     </div>
                     <div class="font-display font-mono-num text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">
@@ -128,26 +128,26 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                 </div>
               </div>
 
-              <div class="flex flex-wrap items-center gap-3">
+              <div class="flex flex-nowrap items-center gap-2">
                 @if (t.totalAmount > t.paidAmount) {
                   <button
                     type="button"
                     matRipple
                     (click)="store.navigate('payments', t.id)"
-                    class="inline-flex items-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-[15px] font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                    class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
                   >
-                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">credit_card</mat-icon>
-                    <span>Оплатить остаток</span>
+                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">credit_card</mat-icon>
+                    <span class="truncate">Оплатить</span>
                   </button>
                 }
                 <button
                   type="button"
                   matRipple
                   (click)="store.navigate('chat', t.id)"
-                  class="inline-flex items-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-[15px] font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                  class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
                 >
-                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">forum</mat-icon>
-                  <span>Написать менеджеру</span>
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">forum</mat-icon>
+                  <span class="truncate">Написать</span>
                 </button>
               </div>
             </div>
@@ -161,17 +161,17 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Документы по туру
               </h3>
-              <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1">
+              <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
                 Ваучеры, маршрутные квитанции, полисы и договор {{ t.contractNumber }}
               </p>
             </div>
-            <span class="text-sm font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+            <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
               Файлов: <strong class="text-[var(--md-sys-color-on-surface)]">{{ tourDocuments().length }}</strong>
             </span>
           </div>
 
           @if (tourDocuments().length === 0) {
-            <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)]">
+            <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
               Документы по этому туру появятся здесь после подтверждения и оплаты.
             </p>
           } @else {
@@ -190,10 +190,10 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       <mat-icon class="!text-[24px] !w-6 !h-6">{{ iconForDoc(doc.type) }}</mat-icon>
                     </div>
                     <div class="min-w-0">
-                      <div class="text-[15px] font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                      <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
                         {{ doc.title }}
                       </div>
-                      <div class="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-2">
+                      <div class="mt-1 text-base text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-2">
                         <span>{{ doc.typeLabel }}</span>
                         <span aria-hidden="true">·</span>
                         <span class="font-mono-num">{{ doc.fileFormat }} {{ doc.fileSize }}</span>
@@ -209,7 +209,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       [disabled]="store.isDownloadingDocument(doc.id)"
                       [attr.aria-busy]="store.isDownloadingDocument(doc.id)"
                       [attr.aria-label]="'Скачать ' + doc.title"
-                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-75 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       @if (store.isDownloadingDocument(doc.id)) {
                         <app-inline-loader [size]="18" label="Скачивание документа" />
@@ -220,7 +220,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       }
                     </button>
                   } @else {
-                    <span class="inline-flex items-center gap-1 text-sm font-semibold text-[var(--md-sys-color-warning)] shrink-0">
+                    <span class="inline-flex items-center gap-1 text-base font-semibold text-[var(--md-sys-color-warning)] shrink-0">
                       <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">schedule</mat-icon>
                       <span>Ожидается</span>
                     </span>
@@ -239,7 +239,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Услуги и перелёты
               </h3>
-              <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1">
+              <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
                 Проживание, питание, авиаперелёт, трансфер и страхование
               </p>
             </div>
@@ -247,11 +247,11 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             <!-- Accommodation Summary -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-1">
-                <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Номер и категория</div>
+                <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Номер и категория</div>
                 <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ t.roomType }}</div>
               </div>
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-1">
-                <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Питание</div>
+                <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Питание</div>
                 <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ t.mealPlan }}</div>
               </div>
             </div>
@@ -264,17 +264,17 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               @for (flight of t.flights; track flight.flightNumber) {
                 <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div class="space-y-1">
-                    <div class="text-sm font-semibold text-[var(--md-sys-color-primary)]">
+                    <div class="text-base font-semibold text-[var(--md-sys-color-primary)]">
                       {{ flight.direction === 'outbound' ? 'Туда' : 'Обратно' }} · {{ flight.airline }} {{ flight.flightNumber }}
                     </div>
                     <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
                       {{ flight.departureCity }} ({{ flight.departureAirport }}) → {{ flight.arrivalCity }} ({{ flight.arrivalAirport }})
                     </div>
-                    <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                    <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">
                       Багаж: {{ flight.baggage }}
                     </div>
                   </div>
-                  <div class="text-left sm:text-right font-mono-num text-sm text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
+                  <div class="text-left sm:text-right font-mono-num text-base text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
                     <div>Вылет: <strong>{{ flight.departureDateTime }}</strong></div>
                     <div class="text-[var(--md-sys-color-on-surface-variant)]">Прилёт: {{ flight.arrivalDateTime }}</div>
                   </div>
@@ -288,7 +288,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                 <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
                   Трансфер
                 </h4>
-                <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                <p class="text-base text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                   {{ t.transferInfo }}
                 </p>
               </div>
@@ -296,7 +296,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                 <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
                   Страхование
                 </h4>
-                <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                <p class="text-base text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
                   {{ t.insuranceSummary }}
                 </p>
               </div>
@@ -309,7 +309,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Туристы
               </h3>
-              <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1">
+              <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
                 Включены в договор {{ t.contractNumber }} ({{ t.tourists.length }} чел.)
               </p>
             </div>
@@ -317,11 +317,11 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             <ul class="space-y-2">
               @for (person of t.tourists; track person; let i = $index) {
                 <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-center gap-4">
-                  <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-display text-sm font-bold flex items-center justify-center shrink-0">
+                  <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-display text-base font-bold flex items-center justify-center shrink-0">
                     {{ i + 1 }}
                   </span>
                   <div class="min-w-0">
-                    <div class="text-[15px] font-bold text-[var(--md-sys-color-on-surface)]">
+                    <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
                       {{ person }}
                     </div>
                     <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">

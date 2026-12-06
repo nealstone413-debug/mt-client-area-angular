@@ -47,7 +47,7 @@ interface ColorRoleSwatch {
             <h2 id="ds-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
               Дизайн-система Material Design 3
             </h2>
-            <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
               Тональная система Angular Material 21 и каноническая 4/8dp сетка отступов
             </p>
           </div>
@@ -76,7 +76,7 @@ interface ColorRoleSwatch {
                 type="button"
                 matRipple
                 (click)="theme.setPreference(opt.id)"
-                class="h-12 px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                class="h-12 px-4 rounded-full text-base font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 [class]="
                   theme.preference() === opt.id
                     ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -103,10 +103,10 @@ interface ColorRoleSwatch {
                   [style.background-color]="seed.hex"
                 ></span>
                 <div class="min-w-0">
-                  <div class="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                  <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
                     {{ seed.name }}
                   </div>
-                  <div class="font-mono-num text-sm font-semibold text-[var(--md-sys-color-primary)] mt-1">
+                  <div class="font-mono-num text-base font-semibold text-[var(--md-sys-color-primary)] mt-1">
                     {{ seed.hex }}
                   </div>
                 </div>
@@ -127,7 +127,7 @@ interface ColorRoleSwatch {
                 [style.background-color]="'var(' + role.cssVar + ')'"
                 [style.color]="'var(' + role.onCssVar + ')'"
               >
-                <div class="text-sm font-bold">{{ role.name }}</div>
+                <div class="text-base font-bold">{{ role.name }}</div>
                 <div class="text-xs opacity-85 truncate">{{ role.description }}</div>
               </div>
             }

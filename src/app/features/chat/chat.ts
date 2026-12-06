@@ -40,7 +40,7 @@ import {InlineLoader} from '../../shared/inline-loader';
                 <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
                   {{ mgr.fullName }}
                 </h2>
-                <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] truncate">
+                <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
                   {{ mgr.role }} · Bitrix24
                 </p>
               </div>
@@ -49,7 +49,7 @@ import {InlineLoader} from '../../shared/inline-loader';
             <a
               [href]="'tel:' + mgr.phone"
               aria-label="Позвонить менеджеру"
-              class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state whitespace-nowrap shrink-0"
             >
               <mat-icon class="!text-[20px] !w-5 !h-5">call</mat-icon>
               <span class="hidden sm:inline">Позвонить</span>
@@ -76,7 +76,7 @@ import {InlineLoader} from '../../shared/inline-loader';
               </div>
 
               <div
-                class="px-5 py-3 text-[15px] leading-relaxed whitespace-pre-line"
+                class="px-5 py-3 text-base leading-relaxed whitespace-pre-line"
                 [class]="
                   msg.sender === 'client'
                     ? 'rounded-3xl rounded-tr-md bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -103,7 +103,7 @@ import {InlineLoader} from '../../shared/inline-loader';
                   <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] m3-typing-dot"></span>
                   <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] m3-typing-dot"></span>
                 </span>
-                <span class="text-sm font-medium">Отправляем сообщение и ждём ответ...</span>
+                <span class="text-base font-medium">Отправляем сообщение и ждём ответ...</span>
               </div>
             </div>
           }
@@ -119,7 +119,7 @@ import {InlineLoader} from '../../shared/inline-loader';
                 type="button"
                 matRipple
                 (click)="applyQuickPrompt(prompt)"
-                class="h-10 px-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] text-sm font-medium text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                class="h-10 px-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] text-base font-medium text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {{ prompt }}
               </button>
@@ -133,7 +133,7 @@ import {InlineLoader} from '../../shared/inline-loader';
               placeholder="Напишите сообщение менеджеру..."
               aria-label="Текст сообщения менеджеру"
               (keydown.enter)="onEnterKey($event)"
-              class="m3-filled-input !bg-[var(--md-sys-color-surface-container-lowest)] dark:!bg-[var(--md-sys-color-surface-container-high)] flex-1 min-h-[56px] max-h-[128px] px-4 py-3.5 text-[15px] placeholder:text-[var(--md-sys-color-on-surface-variant)] resize-none"
+              class="m3-filled-input !bg-[var(--md-sys-color-surface-container-lowest)] dark:!bg-[var(--md-sys-color-surface-container-high)] flex-1 min-h-[56px] max-h-[128px] px-4 py-3.5 text-base placeholder:text-[var(--md-sys-color-on-surface-variant)] resize-none"
             ></textarea>
             <button
               type="submit"
@@ -141,7 +141,7 @@ import {InlineLoader} from '../../shared/inline-loader';
               [disabled]="sending() || chatForm.invalid"
               [attr.aria-busy]="sending()"
               aria-label="Отправить сообщение"
-              class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60 transition-all shrink-0 cursor-pointer"
+              class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
             >
               @if (sending()) {
                 <app-inline-loader [size]="20" label="Отправка сообщения" />
