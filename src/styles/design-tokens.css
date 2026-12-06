@@ -41,7 +41,16 @@
   --md-sys-motion-duration-short2: 150ms;
   --md-sys-motion-duration-medium1: 250ms;
 
-  /* 5. Elevation Tokens */
+  /* 5. Canonical M3 Spatial Grid Tokens (4dp baseline / 8dp primary grid) */
+  --md-sys-spacing-1: 4px;   /* Tight icon/label, segmented track inset */
+  --md-sys-spacing-2: 8px;   /* Button icon gap, dialog action gap, label margin */
+  --md-sys-spacing-3: 12px;  /* Navigation drawer inset, list item gap, button group */
+  --md-sys-spacing-4: 16px;  /* Compact screen margin, list row padding, text field inset */
+  --md-sys-spacing-5: 20px;  /* Comfortable sub-container padding */
+  --md-sys-spacing-6: 24px;  /* Expanded margin, pane gutter, dialog/card/button padding */
+  --md-sys-spacing-8: 32px;  /* Large desktop margin, hero padding, major section rhythm */
+
+  /* 6. Elevation Tokens */
   --md-sys-elevation-level1: 0 1px 2px rgba(22, 77, 85, 0.06), 0 1px 3px 1px rgba(22, 77, 85, 0.04);
   --md-sys-elevation-level2: 0 2px 6px 2px rgba(22, 77, 85, 0.08), 0 1px 2px rgba(22, 77, 85, 0.05);
   --md-sys-elevation-level3: 0 4px 12px 3px rgba(22, 77, 85, 0.12), 0 1px 3px rgba(22, 77, 85, 0.06);

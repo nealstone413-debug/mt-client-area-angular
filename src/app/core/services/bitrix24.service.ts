@@ -1,0 +1,261 @@
+import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
+import {Injectable, computed, inject, signal} from '@angular/core';
+import {Observable, of, switchMap, tap} from 'rxjs';
+import type {
+  AuthSessionResponse,
+  BitrixConnectionStatus,
+  CreatePaymentRequest,
+  CreatePaymentResponse,
+  DashboardBookingData,
+  Payment,
+  PaymentFilterParams,
+  SendMessageRequest,
+  SendMessageResponse,
+  Tour,
+  TourFilterParams,
+  User,
+} from '../models/bitrix.models';
+
+export interface BitrixSessionCredentials {
+  contractCode?: string;
+  email?: string;
+}
+
+/**
+ * Angular service for connecting to the Bitrix24 CRM API via the authenticated server-side
+ * VibeCode proxy. Credentials (VIBECODE_API_KEY) remain strictly on the server; client
+ * requests authenticate with an in-memory server-signed Bearer session token.
+ */
+@Injectable({providedIn: 'root'})
+export class Bitrix24Service {
+  private readonly http = inject(HttpClient);
+
+  // Kept strictly in memory (never persisted to localStorage/sessionStorage)
+  private readonly sessionToken = signal<string | null>(null);
+
+  readonly connectionStatus = signal<BitrixConnectionStatus | null>(null);
+  readonly isAuthenticated = computed(() => this.sessionToken() !== null);
+
+  private buildAuthHeaders(token: string): HttpHeaders {
+    return new HttpHeaders({Authorization: `Bearer ${token}`});
+  }
+
+  /**
+   * Acquires a server-signed client session token (by contract code/email or default MVP client).
+   */
+  authenticateSession(
+    credentials: BitrixSessionCredentials = {},
+  ): Observable<AuthSessionResponse> {
+    return this.http
+      .post<AuthSessionResponse>('/api/auth/session', credentials)
+      .pipe(
+        tap((session) => {
+          this.sessionToken.set(session.token);
+        }),
+      );
+  }
+
+  /**
+   * Ensures a valid in-memory Bearer token is available before calling protected Bitrix24 endpoints.
+   */
+  ensureAuthenticated(): Observable<string> {
+    const existing = this.sessionToken();
+    if (existing) {
+      return of(existing);
+    }
+    return this.authenticateSession().pipe(
+      switchMap((session) => of(session.token)),
+    );
+  }
+
+  /**
+   * Clears the in-memory client session token.
+   */
+  clearSession(): void {
+    this.sessionToken.set(null);
+  }
+
+  /**
+   * Probes Bitrix24 VibeCode connectivity (/v1/me via server proxy).
+   */
+  getConnectionStatus(): Observable<BitrixConnectionStatus> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<BitrixConnectionStatus>('/api/bitrix/status', {
+          headers: this.buildAuthHeaders(token),
+        }),
+      ),
+      tap((status) => this.connectionStatus.set(status)),
+    );
+  }
+
+  /**
+   * Fetches aggregated current booking data (User, Tours, Payments, Documents, Summary, Bitrix status)
+   * for the client dashboard.
+   */
+  getDashboardBookingData(): Observable<DashboardBookingData> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<DashboardBookingData>('/api/bitrix/dashboard', {
+          headers: this.buildAuthHeaders(token),
+        }),
+      ),
+      tap((data) => this.connectionStatus.set(data.bitrix)),
+    );
+  }
+
+  /**
+   * Fetches the authenticated client User profile synchronized with Bitrix24 Contacts.
+   */
+  getCurrentUser(): Observable<User> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<User>('/api/bitrix/user', {
+          headers: this.buildAuthHeaders(token),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * Fetches current Tour bookings for the authenticated client with optional stage/active filters.
+   */
+  getCurrentTours(filters?: TourFilterParams): Observable<Tour[]> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) => {
+        let params = new HttpParams();
+        if (filters?.stage) {
+          params = params.set('stage', filters.stage);
+        }
+        if (filters?.activeOnly) {
+          params = params.set('activeOnly', 'true');
+        }
+        return this.http.get<Tour[]>('/api/bitrix/tours', {
+          headers: this.buildAuthHeaders(token),
+          params,
+        });
+      }),
+    );
+  }
+
+  /**
+   * Fetches a single Tour booking by ID for the authenticated client.
+   */
+  getTourById(tourId: string): Observable<Tour> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<Tour>(
+          `/api/bitrix/tours/${encodeURIComponent(tourId)}`,
+          {
+            headers: this.buildAuthHeaders(token),
+          },
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Fetches client Payment transactions with optional tourId or status filters.
+   */
+  getPayments(filters?: PaymentFilterParams): Observable<Payment[]> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) => {
+        let params = new HttpParams();
+        if (filters?.tourId) {
+          params = params.set('tourId', filters.tourId);
+        }
+        if (filters?.status) {
+          params = params.set('status', filters.status);
+        }
+        return this.http.get<Payment[]>('/api/bitrix/payments', {
+          headers: this.buildAuthHeaders(token),
+          params,
+        });
+      }),
+    );
+  }
+
+  /**
+   * Triggers an on-demand Bitrix24 CRM synchronization and returns refreshed dashboard booking data.
+   */
+  syncBookings(): Observable<DashboardBookingData> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.post<DashboardBookingData>(
+          '/api/bitrix/sync',
+          {},
+          {
+            headers: this.buildAuthHeaders(token),
+          },
+        ),
+      ),
+      tap((data) => this.connectionStatus.set(data.bitrix)),
+    );
+  }
+
+  /**
+   * Submits an online payment for an owned tour and records it in Bitrix24 CRM.
+   */
+  createPayment(
+    payload: CreatePaymentRequest,
+  ): Observable<CreatePaymentResponse> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.post<CreatePaymentResponse>('/api/portal/payments', payload, {
+          headers: this.buildAuthHeaders(token),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * Downloads an owned travel document as a Blob.
+   */
+  downloadDocumentBlob(documentId: string): Observable<Blob> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get(
+          `/api/portal/documents/${encodeURIComponent(documentId)}/download`,
+          {
+            headers: this.buildAuthHeaders(token),
+            responseType: 'blob',
+          },
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Sends a client chat message and logs it to the Bitrix24 deal timeline.
+   */
+  sendChatMessage(payload: SendMessageRequest): Observable<SendMessageResponse> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.post<SendMessageResponse>(
+          '/api/portal/chat/messages',
+          payload,
+          {
+            headers: this.buildAuthHeaders(token),
+          },
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Marks all manager chat messages as read.
+   */
+  markChatMessagesRead(): Observable<{ok: boolean}> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.post<{ok: boolean}>(
+          '/api/portal/chat/read',
+          {},
+          {
+            headers: this.buildAuthHeaders(token),
+          },
+        ),
+      ),
+    );
+  }
+}

@@ -8,21 +8,25 @@ import crypto from 'node:crypto';
 import express, {NextFunction, Request, Response} from 'express';
 import {join} from 'node:path';
 import {
+  buildDashboardBookingData,
   callBitrixMethod,
   createInitialPortalStore,
   getVibeCodeApiKey,
   probeVibeCodeGateway,
+  syncClientBookingsWithBitrix,
 } from './server/bitrix-vibecode';
 import type {
   AuthSessionResponse,
   ChatMessage,
   CreatePaymentRequest,
   CreatePaymentResponse,
+  Payment,
   PaymentMethod,
-  PaymentTransaction,
+  PaymentStatus,
   PortalSnapshot,
   SendMessageRequest,
   SendMessageResponse,
+  TourStage,
   TravelDocument,
 } from './shared/portal.models';
 
@@ -196,6 +200,189 @@ app.post('/api/auth/session', (req: Request, res: Response) => {
   res.json(response);
 });
 
+const VALID_TOUR_STAGES = new Set<TourStage>([
+  'booked',
+  'confirmed',
+  'awaiting_payment',
+  'documents_ready',
+  'completed',
+]);
+
+const VALID_PAYMENT_STATUSES = new Set<PaymentStatus>(['succeeded', 'pending']);
+
+/**
+ * GET /api/bitrix/status
+ * Checks Bitrix24 VibeCode gateway status using server-side VIBECODE_API_KEY.
+ */
+app.get(
+  '/api/bitrix/status',
+  requireClientSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    const probe = await probeVibeCodeGateway();
+    const clientTours = store.tours.filter((t) => t.clientId === clientId);
+
+    store.bitrix = {
+      connected: probe.connected,
+      mode: probe.connected ? 'live' : 'sandbox',
+      portalLabel: probe.portalLabel,
+      lastSyncedAt: new Date().toISOString(),
+      syncedDealsCount: Math.max(store.bitrix.syncedDealsCount, clientTours.length),
+    };
+
+    res.json(store.bitrix);
+  },
+);
+
+/**
+ * GET /api/bitrix/dashboard
+ * Returns current booking data (User, Tours, Payments, Documents, Summary, Bitrix status) for the client dashboard.
+ */
+app.get(
+  '/api/bitrix/dashboard',
+  requireClientSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    await syncClientBookingsWithBitrix(store, clientId);
+    const dashboard = buildDashboardBookingData(store, clientId);
+    if (!dashboard) {
+      res.status(404).json({error: 'Профиль клиента не найден.'});
+      return;
+    }
+    res.json(dashboard);
+  },
+);
+
+/**
+ * GET /api/bitrix/user
+ * Returns the authenticated client User profile synchronized with Bitrix24 CRM Contact.
+ */
+app.get(
+  '/api/bitrix/user',
+  requireClientSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    const user = store.clients.find((c) => c.id === clientId);
+    if (!user) {
+      res.status(404).json({error: 'Профиль клиента не найден.'});
+      return;
+    }
+    res.json(user);
+  },
+);
+
+/**
+ * GET /api/bitrix/tours
+ * Returns owned Tour bookings for the authenticated client with optional stage/active filters.
+ */
+app.get(
+  '/api/bitrix/tours',
+  requireClientSession,
+  (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    const rawStage =
+      typeof req.query['stage'] === 'string' ? req.query['stage'].trim() : '';
+    const activeOnly = req.query['activeOnly'] === 'true';
+
+    if (rawStage && !VALID_TOUR_STAGES.has(rawStage as TourStage)) {
+      res.status(400).json({error: 'Некорректный фильтр этапа бронирования.'});
+      return;
+    }
+
+    let tours = store.tours.filter((t) => t.clientId === clientId);
+    if (rawStage) {
+      tours = tours.filter((t) => t.stage === rawStage);
+    }
+    if (activeOnly) {
+      tours = tours.filter((t) => t.stage !== 'completed');
+    }
+
+    res.json(tours);
+  },
+);
+
+/**
+ * GET /api/bitrix/tours/:id
+ * Returns a single Tour booking owned by the authenticated client.
+ */
+app.get(
+  '/api/bitrix/tours/:id',
+  requireClientSession,
+  (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    const rawId = String(req.params['id'] ?? '');
+
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(rawId)) {
+      res.status(400).json({error: 'Некорректный идентификатор тура.'});
+      return;
+    }
+
+    const tour = store.tours.find(
+      (t) => t.id === rawId && t.clientId === clientId,
+    );
+    if (!tour) {
+      res.status(404).json({error: 'Бронирование не найдено.'});
+      return;
+    }
+
+    res.json(tour);
+  },
+);
+
+/**
+ * GET /api/bitrix/payments
+ * Returns owned Payment transactions for the authenticated client with optional tourId/status filters.
+ */
+app.get(
+  '/api/bitrix/payments',
+  requireClientSession,
+  (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    const rawTourId =
+      typeof req.query['tourId'] === 'string' ? req.query['tourId'].trim() : '';
+    const rawStatus =
+      typeof req.query['status'] === 'string' ? req.query['status'].trim() : '';
+
+    if (rawTourId && !/^[a-zA-Z0-9_-]{1,64}$/.test(rawTourId)) {
+      res.status(400).json({error: 'Некорректный идентификатор тура.'});
+      return;
+    }
+    if (rawStatus && !VALID_PAYMENT_STATUSES.has(rawStatus as PaymentStatus)) {
+      res.status(400).json({error: 'Некорректный фильтр статуса оплаты.'});
+      return;
+    }
+
+    let payments = store.payments.filter((p) => p.clientId === clientId);
+    if (rawTourId) {
+      payments = payments.filter((p) => p.tourId === rawTourId);
+    }
+    if (rawStatus) {
+      payments = payments.filter((p) => p.status === rawStatus);
+    }
+
+    res.json(payments);
+  },
+);
+
+/**
+ * POST /api/bitrix/sync
+ * Performs a live sync with Bitrix24 CRM via VibeCode and returns refreshed DashboardBookingData.
+ */
+app.post(
+  '/api/bitrix/sync',
+  requireClientSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const clientId = req.portalSession!.clientId;
+    await syncClientBookingsWithBitrix(store, clientId);
+    const dashboard = buildDashboardBookingData(store, clientId);
+    if (!dashboard) {
+      res.status(404).json({error: 'Профиль клиента не найден.'});
+      return;
+    }
+    res.json(dashboard);
+  },
+);
+
 /**
  * GET /api/portal/snapshot
  * Returns authenticated client portal data synchronized with Bitrix24 CRM / VibeCode status.
@@ -205,30 +392,21 @@ app.get(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    const client = store.clients.find((c) => c.id === clientId);
-    if (!client) {
+    await syncClientBookingsWithBitrix(store, clientId);
+    const dashboard = buildDashboardBookingData(store, clientId);
+    if (!dashboard) {
       res.status(404).json({error: 'Профиль клиента не найден.'});
       return;
     }
 
-    const probe = await probeVibeCodeGateway();
-    const clientTours = store.tours.filter((t) => t.clientId === clientId);
-    store.bitrix = {
-      connected: probe.connected,
-      mode: probe.connected ? 'live' : 'sandbox',
-      portalLabel: probe.portalLabel,
-      lastSyncedAt: new Date().toISOString(),
-      syncedDealsCount: clientTours.length,
-    };
-
     const snapshot: PortalSnapshot = {
-      client,
-      manager: store.manager,
-      tours: clientTours,
-      documents: store.documents.filter((d) => d.clientId === clientId),
-      payments: store.payments.filter((p) => p.clientId === clientId),
-      messages: store.messages.filter((m) => m.clientId === clientId),
-      bitrix: store.bitrix,
+      client: dashboard.user,
+      manager: dashboard.manager,
+      tours: dashboard.tours,
+      documents: dashboard.documents,
+      payments: dashboard.payments,
+      messages: dashboard.messages,
+      bitrix: dashboard.bitrix,
     };
     res.json(snapshot);
   },
@@ -243,27 +421,8 @@ app.post(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    const probe = await probeVibeCodeGateway();
-    let dealsCount = store.tours.filter((t) => t.clientId === clientId).length;
-
-    if (probe.connected) {
-      const dealsCall = await callBitrixMethod('crm.deal.list', {
-        select: ['ID', 'TITLE', 'STAGE_ID', 'OPPORTUNITY'],
-      });
-      if (dealsCall.ok && Array.isArray(dealsCall.result)) {
-        dealsCount = Math.max(dealsCount, dealsCall.result.length);
-      }
-    }
-
-    store.bitrix = {
-      connected: probe.connected,
-      mode: probe.connected ? 'live' : 'sandbox',
-      portalLabel: probe.portalLabel,
-      lastSyncedAt: new Date().toISOString(),
-      syncedDealsCount: dealsCount,
-    };
-
-    res.json(store.bitrix);
+    const status = await syncClientBookingsWithBitrix(store, clientId);
+    res.json(status);
   },
 );
 
@@ -381,7 +540,7 @@ app.post(
       }
     }
 
-    const transaction: PaymentTransaction = {
+    const transaction: Payment = {
       id: `pay-${Date.now()}`,
       clientId,
       tourId: tour.id,

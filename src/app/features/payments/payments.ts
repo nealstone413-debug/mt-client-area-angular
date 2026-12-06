@@ -11,7 +11,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatIconModule, MatRippleModule, RubPipe],
   template: `
-    <div class="space-y-8">
+    <div class="space-y-6 lg:space-y-8">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -31,13 +31,14 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- Left: Large Borderless M3 Payment Surface -->
-        <section class="lg:col-span-7 m3-surface-card p-7 sm:p-9 space-y-7">
+      <!-- Two-Pane Layout (24dp canonical pane gutter) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left: Payment Checkout Card (24dp / 32dp padding, 24dp section spacing) -->
+        <section class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6">
           @if (store.unpaidTours().length === 0) {
-            <div class="py-10 text-center space-y-4">
+            <div class="py-8 text-center space-y-4">
               <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] flex items-center justify-center">
-                <mat-icon class="!text-[34px] !w-8 !h-8">verified</mat-icon>
+                <mat-icon class="!text-[32px] !w-8 !h-8">verified</mat-icon>
               </div>
               <h3 class="font-display text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Все туры полностью оплачены
@@ -49,14 +50,13 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 type="button"
                 matRipple
                 (click)="store.navigate('documents')"
-                class="inline-flex items-center gap-2 min-h-[52px] px-7 py-3 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
+                class="inline-flex items-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
               >
                 <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">folder_open</mat-icon>
                 <span>Открыть чеки и документы</span>
               </button>
             </div>
           } @else {
-            <!-- Selected Tour Header & Progress -->
             @if (selectedPayTour(); as tour) {
               <div class="p-6 rounded-3xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-4">
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -77,7 +77,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                   <select
                     aria-label="Выбрать договор к оплате"
                     [formControl]="paymentForm.controls.tourId"
-                    class="m3-filled-input w-full min-h-[50px] px-4 py-2.5 text-[15px] font-medium"
+                    class="m3-filled-input w-full h-14 px-4 text-[15px] font-medium"
                   >
                     @for (item of store.unpaidTours(); track item.id) {
                       <option [value]="item.id">
@@ -106,8 +106,8 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
               </div>
             }
 
-            <form [formGroup]="paymentForm" (ngSubmit)="onSubmitPayment()" class="space-y-7">
-              <!-- Amount Field + 2 Large Tonal Presets -->
+            <form [formGroup]="paymentForm" (ngSubmit)="onSubmitPayment()" class="space-y-6">
+              <!-- Amount Field (56dp height, 16dp inset, 8dp label gap, 12dp preset gap) -->
               <div class="space-y-3">
                 <label for="payment-amount" class="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                   Сумма к оплате
@@ -120,9 +120,9 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                     [max]="remainingForSelected()"
                     step="100"
                     formControlName="amount"
-                    class="m3-filled-input w-full min-h-[58px] px-5 pr-14 py-3 font-mono-num text-2xl font-extrabold"
+                    class="m3-filled-input w-full h-14 px-4 pr-12 font-mono-num text-2xl font-extrabold"
                   />
-                  <span class="absolute right-5 top-1/2 -translate-y-1/2 font-mono-num text-lg font-bold text-[var(--md-sys-color-on-surface-variant)]">
+                  <span class="absolute right-4 top-1/2 -translate-y-1/2 font-mono-num text-lg font-bold text-[var(--md-sys-color-on-surface-variant)]">
                     ₽
                   </span>
                 </div>
@@ -132,7 +132,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                     type="button"
                     matRipple
                     (click)="setAmount(remainingForSelected())"
-                    class="min-h-[44px] px-5 py-2 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                    class="h-12 px-5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                   >
                     Весь остаток ({{ remainingForSelected() | rub }})
                   </button>
@@ -141,7 +141,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                       type="button"
                       matRipple
                       (click)="setAmount(halfRemaining())"
-                      class="min-h-[44px] px-5 py-2 rounded-full bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                      class="h-12 px-5 rounded-full bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                     >
                       Половина ({{ halfRemaining() | rub }})
                     </button>
@@ -149,27 +149,27 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 </div>
               </div>
 
-              <!-- 3 Large Borderless Tonal Payment Method Tiles -->
+              <!-- Payment Method Tiles (12dp gap, 20dp padding, 96dp height) -->
               <div class="space-y-3">
                 <span class="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                   Способ оплаты
                 </span>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
                     type="button"
                     matRipple
                     (click)="selectMethod('sbp')"
-                    class="p-5 rounded-3xl text-left transition-all cursor-pointer min-h-[92px] flex flex-col justify-between"
+                    class="p-5 rounded-3xl text-left transition-all cursor-pointer h-24 flex flex-col justify-between"
                     [class]="
                       method() === 'sbp'
                         ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                         : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:opacity-90'
                     "
                   >
-                    <mat-icon class="!text-[26px] !w-[26px] !h-[26px]">qr_code_2</mat-icon>
+                    <mat-icon class="!text-[24px] !w-6 !h-6">qr_code_2</mat-icon>
                     <div>
-                      <div class="text-base font-bold">СБП</div>
-                      <div class="text-xs opacity-80">По QR-коду</div>
+                      <div class="text-base font-bold leading-tight">СБП</div>
+                      <div class="text-xs opacity-80 mt-1">По QR-коду</div>
                     </div>
                   </button>
 
@@ -177,17 +177,17 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                     type="button"
                     matRipple
                     (click)="selectMethod('card')"
-                    class="p-5 rounded-3xl text-left transition-all cursor-pointer min-h-[92px] flex flex-col justify-between"
+                    class="p-5 rounded-3xl text-left transition-all cursor-pointer h-24 flex flex-col justify-between"
                     [class]="
                       method() === 'card'
                         ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                         : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:opacity-90'
                     "
                   >
-                    <mat-icon class="!text-[26px] !w-[26px] !h-[26px]">credit_card</mat-icon>
+                    <mat-icon class="!text-[24px] !w-6 !h-6">credit_card</mat-icon>
                     <div>
-                      <div class="text-base font-bold">Карта РФ</div>
-                      <div class="text-xs opacity-80">МИР, Visa, MC</div>
+                      <div class="text-base font-bold leading-tight">Карта РФ</div>
+                      <div class="text-xs opacity-80 mt-1">МИР, Visa, MC</div>
                     </div>
                   </button>
 
@@ -195,17 +195,17 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                     type="button"
                     matRipple
                     (click)="selectMethod('mir_pay')"
-                    class="p-5 rounded-3xl text-left transition-all cursor-pointer min-h-[92px] flex flex-col justify-between"
+                    class="p-5 rounded-3xl text-left transition-all cursor-pointer h-24 flex flex-col justify-between"
                     [class]="
                       method() === 'mir_pay'
                         ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                         : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:opacity-90'
                     "
                   >
-                    <mat-icon class="!text-[26px] !w-[26px] !h-[26px]">contactless</mat-icon>
+                    <mat-icon class="!text-[24px] !w-6 !h-6">contactless</mat-icon>
                     <div>
-                      <div class="text-base font-bold">Mir Pay</div>
-                      <div class="text-xs opacity-80">В одно касание</div>
+                      <div class="text-base font-bold leading-tight">Mir Pay</div>
+                      <div class="text-xs opacity-80 mt-1">В одно касание</div>
                     </div>
                   </button>
                 </div>
@@ -214,7 +214,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
               @if (method() === 'card') {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label for="card-last4" class="block text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
+                    <label for="card-last4" class="block text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">
                       Последние 4 цифры карты
                     </label>
                     <input
@@ -224,18 +224,18 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                       inputmode="numeric"
                       formControlName="cardLast4"
                       placeholder="4821"
-                      class="m3-filled-input w-full min-h-[52px] px-4 py-3 font-mono-num text-base"
+                      class="m3-filled-input w-full h-14 px-4 font-mono-num text-base"
                     />
                   </div>
                   <div>
-                    <label for="payer-email" class="block text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
+                    <label for="payer-email" class="block text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">
                       E-mail для чека
                     </label>
                     <input
                       id="payer-email"
                       type="email"
                       formControlName="payerEmail"
-                      class="m3-filled-input w-full min-h-[52px] px-4 py-3 text-base"
+                      class="m3-filled-input w-full h-14 px-4 text-base"
                     />
                   </div>
                 </div>
@@ -244,7 +244,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
               @if (submitError()) {
                 <div
                   role="alert"
-                  class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm font-medium flex items-center gap-2.5"
+                  class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm font-medium flex items-center gap-2"
                 >
                   <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
                   <span>{{ submitError() }}</span>
@@ -255,7 +255,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 type="submit"
                 matRipple
                 [disabled]="submitting() || paymentForm.invalid"
-                class="w-full inline-flex items-center justify-center gap-2.5 min-h-[58px] px-8 py-4 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold hover:opacity-95 disabled:opacity-50 active:scale-[0.99] transition-all cursor-pointer"
+                class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold hover:opacity-95 disabled:opacity-50 active:scale-[0.99] transition-all cursor-pointer"
               >
                 <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">
                   {{ submitting() ? 'hourglass_top' : 'payments' }}
@@ -268,8 +268,8 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
           }
         </section>
 
-        <!-- Right: Spacious Payment History Ledger -->
-        <section class="lg:col-span-5 m3-surface-tonal p-7 sm:p-8 space-y-6">
+        <!-- Right: Payment History Ledger (24dp / 32dp padding, 12dp item gap, 16dp item padding) -->
+        <section class="lg:col-span-5 m3-surface-tonal p-6 sm:p-8 space-y-6">
           <div>
             <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
               История платежей
@@ -281,7 +281,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
 
           <div class="space-y-3">
             @for (tx of store.payments(); track tx.id) {
-              <div class="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-start justify-between gap-4">
+              <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-start justify-between gap-4">
                 <div class="min-w-0 space-y-1">
                   <div class="text-[15px] font-bold text-[var(--md-sys-color-on-surface)] truncate">
                     {{ tx.tourTitle }}
