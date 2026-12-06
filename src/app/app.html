@@ -7,8 +7,8 @@
     aria-label="Основная навигация"
     class="hidden lg:flex lg:flex-col w-[280px] shrink-0 sticky top-0 h-dvh bg-[var(--md-sys-color-surface-container-low)]"
   >
-    <!-- Brand Zone (64dp height, 24dp inset) -->
-    <div class="h-16 px-6 flex items-center">
+    <!-- Brand Zone (64dp height, 8px inset) -->
+    <div class="h-16 px-2 flex items-center">
       <button
         type="button"
         (click)="selectNav('overview')"
@@ -19,8 +19,8 @@
       </button>
     </div>
 
-    <!-- M3 Navigation Destinations (px-3 = 12dp inset, h-14 = 56dp, px-4 = 16dp, gap-3 = 12dp) -->
-    <nav class="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Разделы кабинета">
+    <!-- M3 Navigation Destinations (px-2 = 8px inset, h-14 = 56dp, px-4 = 16dp, gap-3 = 12dp) -->
+    <nav class="flex-1 px-2 py-2 space-y-1 overflow-y-auto" aria-label="Разделы кабинета">
       @for (item of navItems; track item.id) {
         <button
           type="button"
@@ -52,8 +52,8 @@
       }
     </nav>
 
-    <!-- Bottom Controls (12dp inset, 8dp button gap, 12dp vertical stack) -->
-    <div class="p-3 space-y-3">
+    <!-- Bottom Controls (8px inset, 8px gap) -->
+    <div class="p-2 space-y-2">
       <div class="flex items-center gap-2">
         <button
           type="button"
@@ -106,8 +106,8 @@
     class="flex-1 flex flex-col min-w-0"
     [class]="store.activeSection() === 'chat' ? 'h-full min-h-0 overflow-hidden' : ''"
   >
-    <!-- M3 Top App Bar (56dp mobile / 64dp desktop; 16dp / 24dp / 32dp margins) -->
-    <header class="sticky top-0 z-30 shrink-0 h-14 lg:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-[var(--md-sys-color-background)]/90 backdrop-blur-md">
+    <!-- M3 Top App Bar (56dp mobile / 64dp desktop; 8px edge padding) -->
+    <header class="sticky top-0 z-30 shrink-0 h-14 lg:h-16 px-2 flex items-center justify-between gap-2 bg-[var(--md-sys-color-background)]/90 backdrop-blur-md">
       <div class="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -188,23 +188,67 @@
           </span>
         </button>
       </div>
+
+      @if (store.isBusy()) {
+        <div
+          class="absolute inset-x-0 bottom-0 pointer-events-none"
+          aria-label="Выполняется загрузка данных"
+        >
+          <mat-progress-bar mode="indeterminate" class="!h-[3px]" />
+        </div>
+      }
     </header>
 
-    <!-- Main Viewport (M3 Canonical Margins: 16dp mobile, 24dp tablet, 32dp desktop; edge-to-edge locked viewport for chat) -->
+    <!-- Main Viewport (8px max screen-edge margins; edge-to-edge locked viewport for chat) -->
     <main
       class="flex-1 w-full flex flex-col"
       [class]="
         store.activeSection() === 'chat'
           ? 'min-h-0 overflow-hidden pb-16 lg:pb-0'
-          : 'max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-12'
+          : 'px-2 py-2 pb-[72px] lg:pb-2'
       "
     >
       @if (store.loading()) {
-        <div class="space-y-6 animate-pulse" aria-busy="true" aria-label="Загрузка личного кабинета">
-          <div class="h-[384px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="h-[256px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
-            <div class="h-[256px] rounded-3xl bg-[var(--md-sys-color-surface-container)]"></div>
+        <div
+          class="space-y-2"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Загрузка личного кабинета"
+        >
+          <div class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            <div class="lg:col-span-5 min-h-[260px] lg:min-h-[384px] m3-skeleton"></div>
+            <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+              <div class="space-y-4">
+                <div class="flex items-center gap-3 text-sm font-semibold text-[var(--md-sys-color-primary)]">
+                  <app-inline-loader [size]="20" label="Загружаем данные из Bitrix24" />
+                  <span>Загружаем актуальные бронирования и документы...</span>
+                </div>
+                <div class="h-8 w-2/3 rounded-xl m3-skeleton"></div>
+                <div class="h-5 w-1/2 rounded-lg m3-skeleton"></div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                  <div class="h-14 rounded-2xl m3-skeleton"></div>
+                  <div class="h-14 rounded-2xl m3-skeleton"></div>
+                  <div class="h-14 rounded-2xl m3-skeleton"></div>
+                  <div class="h-14 rounded-2xl m3-skeleton"></div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-3">
+                <div class="h-14 w-48 rounded-full m3-skeleton"></div>
+                <div class="h-14 w-40 rounded-full m3-skeleton"></div>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+            <div class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-3">
+              <div class="h-6 w-48 rounded-lg m3-skeleton"></div>
+              <div class="h-20 rounded-2xl m3-skeleton"></div>
+              <div class="h-20 rounded-2xl m3-skeleton"></div>
+            </div>
+            <div class="lg:col-span-5 space-y-2">
+              <div class="h-[200px] rounded-3xl m3-skeleton"></div>
+              <div class="h-[148px] rounded-3xl m3-skeleton"></div>
+            </div>
           </div>
         </div>
       } @else if (store.error(); as errorText) {
@@ -290,7 +334,7 @@
   <!-- M3 Basic Dialog (24dp container padding, 24dp section spacing, 8dp action button gap) -->
   @if (showAccountModal()) {
     <div
-      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-6"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
@@ -327,15 +371,16 @@
                 matRipple
                 (click)="store.syncWithBitrix()"
                 [disabled]="store.syncingBitrix()"
-                class="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold cursor-pointer"
+                [attr.aria-busy]="store.syncingBitrix()"
+                class="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold disabled:opacity-75 transition-opacity cursor-pointer"
               >
-                <mat-icon
-                  class="!text-[18px] !w-[18px] !h-[18px]"
-                  [class.animate-spin]="store.syncingBitrix()"
-                >
-                  sync
-                </mat-icon>
-                <span>Синхронизировать Bitrix24</span>
+                @if (store.syncingBitrix()) {
+                  <app-inline-loader [size]="18" label="Синхронизация с Bitrix24" />
+                  <span>Синхронизируем...</span>
+                } @else {
+                  <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">sync</mat-icon>
+                  <span>Синхронизировать Bitrix24</span>
+                }
               </button>
             </div>
           </div>
@@ -384,9 +429,15 @@
               type="submit"
               matRipple
               [disabled]="accountSubmitting() || accountForm.invalid"
-              class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              [attr.aria-busy]="accountSubmitting()"
+              class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity cursor-pointer"
             >
-              {{ accountSubmitting() ? 'Проверяем...' : 'Войти по договору' }}
+              @if (accountSubmitting()) {
+                <app-inline-loader [size]="18" label="Проверка договора" />
+                <span>Проверяем...</span>
+              } @else {
+                <span>Войти по договору</span>
+              }
             </button>
           </div>
         </form>

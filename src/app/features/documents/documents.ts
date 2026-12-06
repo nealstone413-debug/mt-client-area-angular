@@ -3,14 +3,15 @@ import {FormControl, ReactiveFormsModule} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
+import {InlineLoader} from '../../shared/inline-loader';
 import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-documents-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule],
+  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule, InlineLoader],
   template: `
-    <div class="space-y-6 lg:space-y-8">
+    <div class="space-y-2">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -28,7 +29,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
       </div>
 
       <!-- M3 Search Bar (56dp height) & Tour Filter Chips (48dp height, 8dp gap) -->
-      <div class="flex flex-col lg:flex-row lg:items-center gap-4">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-2">
         <div class="relative flex-1 max-w-xl">
           <mat-icon
             class="!text-[24px] !w-6 !h-6 text-[var(--md-sys-color-on-surface-variant)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -80,10 +81,10 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
         </div>
       </div>
 
-      <!-- Master-Detail Two-Pane Layout (24dp canonical pane gutter) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Document List (12dp vertical gap, 20dp/24dp row padding) -->
-        <section class="lg:col-span-7 space-y-3">
+      <!-- Master-Detail Two-Pane Layout (8px gutter between cards) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
+        <!-- Document List (8px vertical gap between cards) -->
+        <section class="lg:col-span-7 space-y-2">
           @if (filteredDocuments().length === 0) {
             <div class="m3-surface-card p-8 sm:p-12 text-center space-y-4">
               <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">
@@ -147,10 +148,17 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                       type="button"
                       matRipple
                       (click)="store.downloadDocument(doc)"
-                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                      [disabled]="store.isDownloadingDocument(doc.id)"
+                      [attr.aria-busy]="store.isDownloadingDocument(doc.id)"
+                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-75 transition-opacity whitespace-nowrap cursor-pointer"
                     >
-                      <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
-                      <span>Скачать</span>
+                      @if (store.isDownloadingDocument(doc.id)) {
+                        <app-inline-loader [size]="18" label="Скачивание документа" />
+                        <span>Загрузка...</span>
+                      } @else {
+                        <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
+                        <span>Скачать</span>
+                      }
                     </button>
                   } @else {
                     <span class="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[var(--md-sys-color-warning)]">
@@ -204,10 +212,17 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                   type="button"
                   matRipple
                   (click)="store.downloadDocument(doc)"
-                  class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                  [disabled]="store.isDownloadingDocument(doc.id)"
+                  [attr.aria-busy]="store.isDownloadingDocument(doc.id)"
+                  class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold hover:opacity-95 disabled:opacity-75 transition-opacity cursor-pointer"
                 >
-                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">download</mat-icon>
-                  <span>Скачать файл ({{ doc.fileFormat }})</span>
+                  @if (store.isDownloadingDocument(doc.id)) {
+                    <app-inline-loader [size]="20" label="Скачивание файла" />
+                    <span>Подготавливаем файл...</span>
+                  } @else {
+                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">download</mat-icon>
+                    <span>Скачать файл ({{ doc.fileFormat }})</span>
+                  }
                 </button>
               } @else {
                 <button

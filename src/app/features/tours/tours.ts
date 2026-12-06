@@ -16,7 +16,7 @@ type TourFilter = 'upcoming' | 'completed';
     @if (store.detailTour(); as activeDetail) {
       <app-tour-detail-view [tour]="activeDetail" />
     } @else {
-      <div class="space-y-6 lg:space-y-8">
+      <div class="space-y-2">
         <!-- Header + M3 Segmented Filter -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -24,7 +24,7 @@ type TourFilter = 'upcoming' | 'completed';
               Мои туры
             </h2>
             <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] mt-1">
-              Выберите тур, чтобы открыть документы, услуги и список туристов
+              Сначала показаны туры, требующие внимания, затем ближайшие поездки
             </p>
           </div>
 
@@ -79,7 +79,7 @@ type TourFilter = 'upcoming' | 'completed';
             </button>
           </div>
         } @else {
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
             @for (tour of filteredTours(); track tour.id) {
               <article
                 class="m3-surface-card overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5"
@@ -183,11 +183,77 @@ export class ToursView {
 
   readonly filteredTours = computed<TourBooking[]>(() => {
     const all = this.store.tours();
-    if (this.filter() === 'upcoming') {
-      return all.filter((t) => t.stage !== 'completed');
-    }
-    return all.filter((t) => t.stage === 'completed');
+    const subset =
+      this.filter() === 'upcoming'
+        ? all.filter((t) => t.stage !== 'completed')
+        : all.filter((t) => t.stage === 'completed');
+
+    return [...subset].sort((a, b) => this.compareByAttentionPriority(a, b));
   });
+
+  private attentionScore(tour: TourBooking): number {
+    const hasRemainingBalance = tour.totalAmount > tour.paidAmount;
+    const isImminentDeparture =
+      tour.stage !== 'completed' &&
+      tour.daysUntilDeparture !== null &&
+      tour.daysUntilDeparture <= 7;
+
+    let baseScore = 0;
+    if (tour.stage === 'awaiting_payment' || hasRemainingBalance) {
+      baseScore = 400;
+    } else if (tour.stage === 'documents_ready') {
+      baseScore = 300;
+    } else if (tour.stage === 'confirmed') {
+      baseScore = 200;
+    } else if (tour.stage === 'booked') {
+      baseScore = 100;
+    }
+
+    return baseScore + (isImminentDeparture ? 150 : 0);
+  }
+
+  private parseTimestamp(isoDate: string, fallback: number): number {
+    const parsed = Date.parse(isoDate);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  private compareByAttentionPriority(a: TourBooking, b: TourBooking): number {
+    if (a.stage === 'completed' && b.stage === 'completed') {
+      return (
+        this.parseTimestamp(b.endDate, 0) - this.parseTimestamp(a.endDate, 0)
+      );
+    }
+
+    const scoreDiff = this.attentionScore(b) - this.attentionScore(a);
+    if (scoreDiff !== 0) {
+      return scoreDiff;
+    }
+
+    if (a.totalAmount > a.paidAmount && b.totalAmount > b.paidAmount) {
+      const dueDiff =
+        this.parseTimestamp(a.paymentDueDate, Number.MAX_SAFE_INTEGER) -
+        this.parseTimestamp(b.paymentDueDate, Number.MAX_SAFE_INTEGER);
+      if (dueDiff !== 0) {
+        return dueDiff;
+      }
+      const balanceDiff =
+        b.totalAmount - b.paidAmount - (a.totalAmount - a.paidAmount);
+      if (balanceDiff !== 0) {
+        return balanceDiff;
+      }
+    }
+
+    const aDays = a.daysUntilDeparture ?? Number.MAX_SAFE_INTEGER;
+    const bDays = b.daysUntilDeparture ?? Number.MAX_SAFE_INTEGER;
+    if (aDays !== bDays) {
+      return aDays - bDays;
+    }
+
+    return (
+      this.parseTimestamp(a.startDate, Number.MAX_SAFE_INTEGER) -
+      this.parseTimestamp(b.startDate, Number.MAX_SAFE_INTEGER)
+    );
+  }
 
   stageColorClass(tour: TourBooking): string {
     switch (tour.stage) {

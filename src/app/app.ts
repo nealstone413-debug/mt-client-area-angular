@@ -9,6 +9,7 @@ import {
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
 import {ChatView} from './features/chat/chat';
@@ -17,6 +18,7 @@ import {OverviewView} from './features/overview/overview';
 import {PaymentsView} from './features/payments/payments';
 import {ToursView} from './features/tours/tours';
 import {DesignSystemSheet} from './shared/design-system-sheet';
+import {InlineLoader} from './shared/inline-loader';
 import {MegapolusLogo} from './shared/megapolus-logo';
 
 interface NavDestination {
@@ -32,7 +34,9 @@ interface NavDestination {
   imports: [
     ReactiveFormsModule,
     MatIconModule,
+    MatProgressBarModule,
     MatRippleModule,
+    InlineLoader,
     MegapolusLogo,
     DesignSystemSheet,
     OverviewView,
