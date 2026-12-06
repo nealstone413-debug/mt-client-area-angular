@@ -1,11 +1,14 @@
 import type {
-  BitrixSyncState,
+  BitrixConnectionStatus,
   ChatMessage,
-  ClientProfile,
+  DashboardBookingData,
   ManagerProfile,
-  PaymentTransaction,
-  TourBooking,
+  Payment,
+  Tour,
+  TourStage,
+  TourStageStep,
   TravelDocument,
+  User,
 } from '../shared/portal.models';
 
 const ALLOWED_VIBECODE_HOSTS = new Set([
@@ -159,20 +162,314 @@ export async function callBitrixMethod(
   }
 }
 
+export interface BitrixDealRecord {
+  ID?: string | number;
+  TITLE?: string;
+  STAGE_ID?: string;
+  OPPORTUNITY?: string | number;
+  CURRENCY_ID?: string;
+  BEGINDATE?: string;
+  CLOSEDATE?: string;
+  CONTACT_ID?: string | number;
+}
+
+export interface BitrixContactRecord {
+  ID?: string | number;
+  NAME?: string;
+  SECOND_NAME?: string;
+  LAST_NAME?: string;
+  EMAIL?: {VALUE?: string}[];
+  PHONE?: {VALUE?: string}[];
+}
+
+function mapBitrixStageToTourStage(stageId: string | undefined): {
+  stage: TourStage;
+  stageLabel: string;
+} {
+  const normalized = (stageId ?? '').toUpperCase();
+  if (normalized.includes('WON') || normalized.includes('COMPLETE')) {
+    return {stage: 'completed', stageLabel: 'Поездка завершена'};
+  }
+  if (
+    normalized.includes('FINAL') ||
+    normalized.includes('DOC') ||
+    normalized.includes('EXECUTING')
+  ) {
+    return {stage: 'documents_ready', stageLabel: 'Документы готовы к вылету'};
+  }
+  if (normalized.includes('PREPAYMENT') || normalized.includes('INVOICE')) {
+    return {stage: 'awaiting_payment', stageLabel: 'Ожидает доплаты остатка'};
+  }
+  if (normalized.includes('PREPARATION') || normalized.includes('CONFIRM')) {
+    return {stage: 'confirmed', stageLabel: 'Подтверждено отелем'};
+  }
+  return {stage: 'booked', stageLabel: 'Бронирование создано'};
+}
+
+function buildStageSteps(
+  stage: TourStage,
+  startDateLabel?: string,
+): TourStageStep[] {
+  const order: TourStage[] = [
+    'booked',
+    'confirmed',
+    'awaiting_payment',
+    'documents_ready',
+  ];
+  const labels: Record<Exclude<TourStage, 'completed'>, string> = {
+    booked: 'Бронирование создано',
+    confirmed: 'Подтверждено отелем',
+    awaiting_payment: 'Оплата по договору',
+    documents_ready: 'Документы выпущены',
+  };
+  const currentIdx =
+    stage === 'completed' ? order.length : Math.max(0, order.indexOf(stage));
+
+  return order.map((key, idx) => ({
+    key,
+    label: labels[key as Exclude<TourStage, 'completed'>],
+    completed: idx < currentIdx || stage === 'completed' || (stage === 'documents_ready' && idx === currentIdx),
+    current: stage !== 'completed' && idx === currentIdx,
+    dateLabel: idx === 0 && startDateLabel ? startDateLabel : undefined,
+  }));
+}
+
+function toSafeIsoDate(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function computeDaysUntil(isoDate: string): number | null {
+  const target = Date.parse(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(target)) return null;
+  const diffDays = Math.ceil((target - Date.now()) / (1000 * 60 * 60 * 24));
+  return diffDays >= 0 ? diffDays : null;
+}
+
+/**
+ * Synchronizes client portal state with live Bitrix24 CRM via VibeCode (/v1/me, crm.deal.list, crm.contact.list).
+ * Gracefully preserves existing bookings when the gateway is in sandbox mode or has no matching CRM deals.
+ */
+export async function syncClientBookingsWithBitrix(
+  store: PortalStoreData,
+  clientId: string,
+): Promise<BitrixConnectionStatus> {
+  const client = store.clients.find((c) => c.id === clientId);
+  const clientTours = store.tours.filter((t) => t.clientId === clientId);
+  const probe = await probeVibeCodeGateway();
+
+  let syncedDealsCount = clientTours.length;
+
+  if (probe.connected && client) {
+    const [dealsCall, contactsCall] = await Promise.all([
+      callBitrixMethod('crm.deal.list', {
+        order: {DATE_MODIFY: 'DESC'},
+        select: [
+          'ID',
+          'TITLE',
+          'STAGE_ID',
+          'OPPORTUNITY',
+          'CURRENCY_ID',
+          'BEGINDATE',
+          'CLOSEDATE',
+          'CONTACT_ID',
+        ],
+      }),
+      callBitrixMethod('crm.contact.list', {
+        filter: {EMAIL: client.email},
+        select: ['ID', 'NAME', 'SECOND_NAME', 'LAST_NAME', 'EMAIL', 'PHONE'],
+      }),
+    ]);
+
+    if (contactsCall.ok && Array.isArray(contactsCall.result)) {
+      const contact = contactsCall.result[0] as BitrixContactRecord | undefined;
+      if (contact && contact.ID !== undefined) {
+        const numericId = String(contact.ID).replace(/[^a-zA-Z0-9_-]/g, '');
+        if (numericId) {
+          client.bitrixContactId = `C_${numericId}`;
+        }
+        const nameParts = [contact.NAME, contact.SECOND_NAME, contact.LAST_NAME]
+          .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          .map((p) => p.trim());
+        if (nameParts.length >= 2) {
+          client.fullName = nameParts.join(' ');
+          client.shortName = `${nameParts[0]} ${nameParts[nameParts.length - 1]}`;
+        }
+        const contactPhone = contact.PHONE?.[0]?.VALUE?.trim();
+        if (contactPhone && contactPhone.length <= 32) {
+          client.phone = contactPhone;
+        }
+      }
+    }
+
+    if (dealsCall.ok && Array.isArray(dealsCall.result)) {
+      const liveDeals = dealsCall.result as BitrixDealRecord[];
+      syncedDealsCount = Math.max(clientTours.length, liveDeals.length);
+
+      for (const rawDeal of liveDeals.slice(0, 10)) {
+        const rawId =
+          rawDeal.ID !== undefined
+            ? String(rawDeal.ID).replace(/[^a-zA-Z0-9_-]/g, '')
+            : '';
+        if (!rawId) continue;
+
+        const bitrixDealId = `D_${rawId}`;
+        const existing = store.tours.find(
+          (t) =>
+            t.clientId === clientId &&
+            (t.bitrixDealId === bitrixDealId ||
+              t.bitrixDealId.replace(/\D/g, '') === rawId),
+        );
+
+        const parsedAmount = Number(rawDeal.OPPORTUNITY);
+        const safeAmount =
+          Number.isFinite(parsedAmount) && parsedAmount > 0
+            ? Math.round(parsedAmount)
+            : undefined;
+        const mappedStage = mapBitrixStageToTourStage(rawDeal.STAGE_ID);
+
+        if (existing) {
+          if (typeof rawDeal.TITLE === 'string' && rawDeal.TITLE.trim()) {
+            existing.title = rawDeal.TITLE.trim().slice(0, 120);
+          }
+          if (safeAmount && safeAmount >= existing.paidAmount) {
+            existing.totalAmount = safeAmount;
+          }
+          if (rawDeal.STAGE_ID) {
+            existing.stage = mappedStage.stage;
+            existing.stageLabel = mappedStage.stageLabel;
+          }
+        } else if (
+          typeof rawDeal.TITLE === 'string' &&
+          rawDeal.TITLE.trim().length > 0 &&
+          rawDeal.CONTACT_ID !== undefined &&
+          `C_${String(rawDeal.CONTACT_ID).replace(/[^a-zA-Z0-9_-]/g, '')}` ===
+            client.bitrixContactId
+        ) {
+          const startDate = toSafeIsoDate(rawDeal.BEGINDATE, '2027-01-15');
+          const endDate = toSafeIsoDate(rawDeal.CLOSEDATE, '2027-01-22');
+          const totalAmount = safeAmount ?? 250000;
+          const paidAmount =
+            mappedStage.stage === 'completed' ||
+            mappedStage.stage === 'documents_ready'
+              ? totalAmount
+              : 0;
+
+          store.tours.push({
+            id: `tour-b24-${rawId}`,
+            clientId,
+            bitrixDealId,
+            contractNumber: `MPT-B24-${rawId}`,
+            title: rawDeal.TITLE.trim().slice(0, 120),
+            country: 'Bitrix24 CRM',
+            resort: 'Сделка из Bitrix24',
+            hotelName: rawDeal.TITLE.trim().slice(0, 120),
+            hotelStars: 5,
+            roomType: 'По условиям договора',
+            mealPlan: 'По программе тура',
+            startDate,
+            endDate,
+            nights: 7,
+            daysUntilDeparture: computeDaysUntil(startDate),
+            tourists: [client.fullName],
+            stage: mappedStage.stage,
+            stageLabel: mappedStage.stageLabel,
+            statusSteps: buildStageSteps(mappedStage.stage, startDate),
+            totalAmount,
+            paidAmount,
+            currency: 'RUB',
+            paymentDueDate: startDate,
+            imageUrl: '/assets/images/tour_maldives_hero_1796379992090.jpg',
+            transferInfo: 'Детали трансфера уточняются в CRM Bitrix24.',
+            insuranceSummary: 'Медицинский полис включён в договор.',
+            flights: [],
+          });
+        }
+      }
+    }
+  }
+
+  store.bitrix = {
+    connected: probe.connected,
+    mode: probe.connected ? 'live' : 'sandbox',
+    portalLabel: probe.portalLabel,
+    lastSyncedAt: new Date().toISOString(),
+    syncedDealsCount,
+  };
+
+  return store.bitrix;
+}
+
+/**
+ * Builds the scoped DashboardBookingData payload for the authenticated client.
+ */
+export function buildDashboardBookingData(
+  store: PortalStoreData,
+  clientId: string,
+): DashboardBookingData | null {
+  const user = store.clients.find((c) => c.id === clientId);
+  if (!user) return null;
+
+  const tours = store.tours.filter((t) => t.clientId === clientId);
+  const activeTours = tours.filter((t) => t.stage !== 'completed');
+  const upcomingTour =
+    tours.find((t) => t.stage === 'documents_ready') ??
+    activeTours[0] ??
+    tours[0] ??
+    null;
+
+  const documents = store.documents.filter((d) => d.clientId === clientId);
+  const payments = store.payments.filter((p) => p.clientId === clientId);
+  const messages = store.messages.filter((m) => m.clientId === clientId);
+
+  const totalPaidAmount = tours.reduce((sum, t) => sum + t.paidAmount, 0);
+  const totalRemainingBalance = tours.reduce(
+    (sum, t) => sum + Math.max(0, t.totalAmount - t.paidAmount),
+    0,
+  );
+  const readyDocumentsCount = documents.filter(
+    (d) => d.status === 'ready',
+  ).length;
+  const unreadMessagesCount = messages.filter(
+    (m) => m.sender === 'manager' && !m.read,
+  ).length;
+
+  return {
+    user,
+    manager: store.manager,
+    tours,
+    activeTours,
+    upcomingTour,
+    documents,
+    payments,
+    messages,
+    summary: {
+      totalToursCount: tours.length,
+      activeToursCount: activeTours.length,
+      totalPaidAmount,
+      totalRemainingBalance,
+      readyDocumentsCount,
+      unreadMessagesCount,
+    },
+    bitrix: store.bitrix,
+  };
+}
+
 export interface PortalStoreData {
-  clients: ClientProfile[];
+  clients: User[];
   manager: ManagerProfile;
-  tours: TourBooking[];
+  tours: Tour[];
   documents: TravelDocument[];
-  payments: PaymentTransaction[];
+  payments: Payment[];
   messages: ChatMessage[];
-  bitrix: BitrixSyncState;
+  bitrix: BitrixConnectionStatus;
 }
 
 export function createInitialPortalStore(): PortalStoreData {
   const clientId = 'client-1042';
 
-  const clients: ClientProfile[] = [
+  const clients: User[] = [
     {
       id: clientId,
       fullName: 'Александр Сергеевич Морозов',
@@ -199,7 +496,7 @@ export function createInitialPortalStore(): PortalStoreData {
     isOnline: true,
   };
 
-  const tours: TourBooking[] = [
+  const tours: Tour[] = [
     {
       id: 'tour-maldives-4812',
       clientId,
@@ -626,7 +923,7 @@ export function createInitialPortalStore(): PortalStoreData {
     },
   ];
 
-  const payments: PaymentTransaction[] = [
+  const payments: Payment[] = [
     {
       id: 'pay-9003',
       clientId,
@@ -723,7 +1020,7 @@ export function createInitialPortalStore(): PortalStoreData {
     },
   ];
 
-  const bitrix: BitrixSyncState = {
+  const bitrix: BitrixConnectionStatus = {
     connected: false,
     mode: 'sandbox',
     portalLabel: 'Bitrix24 CRM (демо-контур)',

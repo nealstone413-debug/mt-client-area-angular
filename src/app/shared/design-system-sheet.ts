@@ -33,12 +33,13 @@ interface ColorRoleSwatch {
   ],
   template: `
     <div
-      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ds-modal-title"
     >
-      <div class="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-7 sm:p-8 space-y-7">
+      <!-- M3 Dialog: 24dp padding, 24dp vertical rhythm -->
+      <div class="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6">
         <!-- Header -->
         <div class="flex items-start justify-between gap-4">
           <div class="space-y-2">
@@ -47,20 +48,20 @@ interface ColorRoleSwatch {
               Дизайн-система Material Design 3
             </h2>
             <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-              Тональная система Angular Material 21 на цветах логотипа Megapolus Tours
+              Тональная система Angular Material 21 и каноническая 4/8dp сетка отступов
             </p>
           </div>
           <button
             type="button"
             (click)="closed.emit()"
             aria-label="Закрыть окно дизайн-системы"
-            class="min-h-[44px] min-w-[44px] rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0"
+            class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0"
           >
-            <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">close</mat-icon>
+            <mat-icon class="!text-[24px] !w-6 !h-6">close</mat-icon>
           </button>
         </div>
 
-        <!-- Theme Switcher (Light / Dark / System) -->
+        <!-- Theme Switcher (4dp track padding, 4dp gap, 48dp buttons) -->
         <section class="space-y-3">
           <h3 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
             Тема оформления
@@ -68,14 +69,14 @@ interface ColorRoleSwatch {
           <div
             role="group"
             aria-label="Выбор темы оформления"
-            class="grid grid-cols-3 gap-2 p-1.5 rounded-full bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)]"
+            class="grid grid-cols-3 gap-1 p-1 rounded-full bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)]"
           >
             @for (opt of themeOptions; track opt.id) {
               <button
                 type="button"
                 matRipple
                 (click)="theme.setPreference(opt.id)"
-                class="min-h-[46px] px-4 py-2 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                class="h-12 px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 [class]="
                   theme.preference() === opt.id
                     ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -89,14 +90,14 @@ interface ColorRoleSwatch {
           </div>
         </section>
 
-        <!-- Exact Brand Seeds from Logo -->
+        <!-- Exact Brand Seeds from Logo (12dp grid gap, 16dp card padding) -->
         <section class="space-y-3">
           <h3 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
             Цвета логотипа
           </h3>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             @for (seed of brandSeeds; track seed.hex) {
-              <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center gap-3.5">
+              <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center gap-3">
                 <span
                   class="w-12 h-12 rounded-2xl shrink-0"
                   [style.background-color]="seed.hex"
@@ -105,7 +106,7 @@ interface ColorRoleSwatch {
                   <div class="text-sm font-bold text-[var(--md-sys-color-on-surface)] truncate">
                     {{ seed.name }}
                   </div>
-                  <div class="font-mono-num text-sm font-semibold text-[var(--md-sys-color-primary)]">
+                  <div class="font-mono-num text-sm font-semibold text-[var(--md-sys-color-primary)] mt-1">
                     {{ seed.hex }}
                   </div>
                 </div>
@@ -133,7 +134,7 @@ interface ColorRoleSwatch {
           </div>
         </section>
 
-        <!-- Live Angular Material M3 Controls (Filled & Tonal, Zero Outlined) -->
+        <!-- Live Angular Material M3 Controls -->
         <section class="space-y-4">
           <h3 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
             Компоненты Angular Material 3

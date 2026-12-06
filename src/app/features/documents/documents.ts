@@ -10,7 +10,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatIconModule, MatRippleModule],
   template: `
-    <div class="space-y-8">
+    <div class="space-y-6 lg:space-y-8">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -27,11 +27,11 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
         </div>
       </div>
 
-      <!-- Single Streamlined Search & Tour Filter Row (Zero Outlined Boxes) -->
+      <!-- M3 Search Bar (56dp height) & Tour Filter Chips (48dp height, 8dp gap) -->
       <div class="flex flex-col lg:flex-row lg:items-center gap-4">
         <div class="relative flex-1 max-w-xl">
           <mat-icon
-            class="!text-[22px] !w-[22px] !h-[22px] text-[var(--md-sys-color-on-surface-variant)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            class="!text-[24px] !w-6 !h-6 text-[var(--md-sys-color-on-surface-variant)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
           >
             search
           </mat-icon>
@@ -40,7 +40,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
             [formControl]="searchControl"
             placeholder="Найти ваучер, билет или договор..."
             aria-label="Поиск документов"
-            class="m3-filled-input w-full min-h-[54px] pl-12 pr-5 py-3 !rounded-full text-[15px] placeholder:text-[var(--md-sys-color-on-surface-variant)]"
+            class="m3-filled-input w-full h-14 pl-14 pr-4 !rounded-full text-[15px] placeholder:text-[var(--md-sys-color-on-surface-variant)]"
           />
         </div>
 
@@ -53,7 +53,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
             type="button"
             matRipple
             (click)="tourFilter.set('all')"
-            class="min-h-[46px] px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            class="h-12 px-5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             [class]="
               tourFilter() === 'all'
                 ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -67,7 +67,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
               type="button"
               matRipple
               (click)="tourFilter.set(tour.id)"
-              class="min-h-[46px] px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              class="h-12 px-5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               [class]="
                 tourFilter() === tour.id
                   ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -80,12 +80,12 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
         </div>
       </div>
 
-      <!-- Spacious Master-Detail Split -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- Document List (Large Tactile Tonal Cards) -->
+      <!-- Master-Detail Two-Pane Layout (24dp canonical pane gutter) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Document List (12dp vertical gap, 20dp/24dp row padding) -->
         <section class="lg:col-span-7 space-y-3">
           @if (filteredDocuments().length === 0) {
-            <div class="m3-surface-card p-12 text-center space-y-4">
+            <div class="m3-surface-card p-8 sm:p-12 text-center space-y-4">
               <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">
                 folder_off
               </mat-icon>
@@ -99,7 +99,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                 type="button"
                 matRipple
                 (click)="resetFilters()"
-                class="min-h-[48px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
+                class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold cursor-pointer"
               >
                 Сбросить фильтры
               </button>
@@ -107,7 +107,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
           } @else {
             @for (doc of filteredDocuments(); track doc.id) {
               <div
-                class="p-5 sm:p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+                class="p-4 sm:p-5 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
                 [class]="
                   activeDoc()?.id === doc.id
                     ? 'bg-[var(--md-sys-color-primary-container)]/55 dark:bg-[var(--md-sys-color-primary-container)]/40'
@@ -147,13 +147,13 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                       type="button"
                       matRipple
                       (click)="store.downloadDocument(doc)"
-                      class="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
+                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap cursor-pointer"
                     >
                       <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
                       <span>Скачать</span>
                     </button>
                   } @else {
-                    <span class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[var(--md-sys-color-warning)]">
+                    <span class="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[var(--md-sys-color-warning)]">
                       <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">schedule</mat-icon>
                       <span>Ожидается</span>
                     </span>
@@ -164,8 +164,8 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
           }
         </section>
 
-        <!-- Clean Large Preview Surface (No Outlines) -->
-        <aside class="lg:col-span-5 m3-surface-tonal p-7 sm:p-8 lg:sticky lg:top-24 space-y-6">
+        <!-- Preview Pane (24dp/32dp padding, 24dp section rhythm, 16dp details gap) -->
+        <aside class="lg:col-span-5 m3-surface-tonal p-6 sm:p-8 lg:sticky lg:top-24 space-y-6">
           @if (activeDoc(); as doc) {
             <div class="flex items-start gap-4">
               <div class="w-14 h-14 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
@@ -185,7 +185,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
               {{ doc.summary }}
             </p>
 
-            <dl class="space-y-3.5 text-[15px]">
+            <dl class="space-y-3 text-[15px]">
               <div class="flex justify-between gap-4">
                 <dt class="text-[var(--md-sys-color-on-surface-variant)]">Договор</dt>
                 <dd class="font-mono-num font-bold text-[var(--md-sys-color-on-surface)] text-right">{{ doc.contractNumber }}</dd>
@@ -198,13 +198,13 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
               }
             </dl>
 
-            <div class="pt-2 flex flex-col gap-3">
+            <div class="flex flex-col gap-3">
               @if (doc.status === 'ready') {
                 <button
                   type="button"
                   matRipple
                   (click)="store.downloadDocument(doc)"
-                  class="w-full inline-flex items-center justify-center gap-2.5 min-h-[54px] px-6 py-3.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                  class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
                 >
                   <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">download</mat-icon>
                   <span>Скачать файл ({{ doc.fileFormat }})</span>
@@ -214,7 +214,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                   type="button"
                   matRipple
                   (click)="store.navigate('payments', doc.tourId)"
-                  class="w-full inline-flex items-center justify-center gap-2.5 min-h-[54px] px-6 py-3.5 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                  class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-[15px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
                 >
                   <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">credit_card</mat-icon>
                   <span>Перейти к оплате тура</span>
@@ -225,7 +225,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                 type="button"
                 matRipple
                 (click)="store.navigate('chat', doc.tourId)"
-                class="w-full inline-flex items-center justify-center gap-2 min-h-[50px] px-5 py-3 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                class="w-full inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
                 <span>Задать вопрос менеджеру</span>

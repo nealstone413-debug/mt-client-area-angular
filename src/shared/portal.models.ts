@@ -15,7 +15,12 @@ export type DocumentType =
 
 export type PaymentMethod = 'card' | 'sbp' | 'mir_pay';
 
-export interface ClientProfile {
+export type PaymentStatus = 'succeeded' | 'pending';
+
+/**
+ * Client account model mapped from Bitrix24 Contact (`crm.contact`).
+ */
+export interface User {
   id: string;
   fullName: string;
   shortName: string;
@@ -26,6 +31,11 @@ export interface ClientProfile {
   bonusPoints: number;
   bitrixContactId: string;
 }
+
+/**
+ * Backward-compatible alias for User.
+ */
+export type ClientProfile = User;
 
 export interface ManagerProfile {
   id: string;
@@ -61,7 +71,10 @@ export interface FlightSegment {
   baggage: string;
 }
 
-export interface TourBooking {
+/**
+ * Tour booking model mapped from Bitrix24 Deal (`crm.deal`).
+ */
+export interface Tour {
   id: string;
   clientId: string;
   bitrixDealId: string;
@@ -91,6 +104,11 @@ export interface TourBooking {
   flights: FlightSegment[];
 }
 
+/**
+ * Backward-compatible alias for Tour.
+ */
+export type TourBooking = Tour;
+
 export interface TravelDocument {
   id: string;
   clientId: string;
@@ -108,7 +126,10 @@ export interface TravelDocument {
   details: {label: string; value: string}[];
 }
 
-export interface PaymentTransaction {
+/**
+ * Payment record model synchronized with Bitrix24 Deal payments & timeline.
+ */
+export interface Payment {
   id: string;
   clientId: string;
   tourId: string;
@@ -118,12 +139,17 @@ export interface PaymentTransaction {
   currency: 'RUB';
   method: PaymentMethod;
   methodLabel: string;
-  status: 'succeeded' | 'pending';
+  status: PaymentStatus;
   createdAt: string;
   receiptNumber: string;
   cardLast4?: string;
   bitrixSynced: boolean;
 }
+
+/**
+ * Backward-compatible alias for Payment.
+ */
+export type PaymentTransaction = Payment;
 
 export interface ChatMessage {
   id: string;
@@ -137,7 +163,7 @@ export interface ChatMessage {
   syncedToBitrix: boolean;
 }
 
-export interface BitrixSyncState {
+export interface BitrixConnectionStatus {
   connected: boolean;
   mode: 'live' | 'sandbox';
   portalLabel: string;
@@ -145,20 +171,60 @@ export interface BitrixSyncState {
   syncedDealsCount: number;
 }
 
-export interface PortalSnapshot {
-  client: ClientProfile;
+/**
+ * Backward-compatible alias for BitrixConnectionStatus.
+ */
+export type BitrixSyncState = BitrixConnectionStatus;
+
+export interface DashboardBookingSummary {
+  totalToursCount: number;
+  activeToursCount: number;
+  totalPaidAmount: number;
+  totalRemainingBalance: number;
+  readyDocumentsCount: number;
+  unreadMessagesCount: number;
+}
+
+/**
+ * Aggregated client dashboard payload returned by the Bitrix24 API connector.
+ */
+export interface DashboardBookingData {
+  user: User;
   manager: ManagerProfile;
-  tours: TourBooking[];
+  tours: Tour[];
+  activeTours: Tour[];
+  upcomingTour: Tour | null;
   documents: TravelDocument[];
-  payments: PaymentTransaction[];
+  payments: Payment[];
   messages: ChatMessage[];
-  bitrix: BitrixSyncState;
+  summary: DashboardBookingSummary;
+  bitrix: BitrixConnectionStatus;
+}
+
+export interface TourFilterParams {
+  stage?: TourStage;
+  activeOnly?: boolean;
+}
+
+export interface PaymentFilterParams {
+  tourId?: string;
+  status?: PaymentStatus;
+}
+
+export interface PortalSnapshot {
+  client: User;
+  manager: ManagerProfile;
+  tours: Tour[];
+  documents: TravelDocument[];
+  payments: Payment[];
+  messages: ChatMessage[];
+  bitrix: BitrixConnectionStatus;
 }
 
 export interface AuthSessionResponse {
   token: string;
   expiresAt: string;
-  client: ClientProfile;
+  client: User;
 }
 
 export interface CreatePaymentRequest {
@@ -170,9 +236,9 @@ export interface CreatePaymentRequest {
 }
 
 export interface CreatePaymentResponse {
-  transaction: PaymentTransaction;
+  transaction: Payment;
   receiptDocument: TravelDocument;
-  updatedTour: TourBooking;
+  updatedTour: Tour;
 }
 
 export interface SendMessageRequest {

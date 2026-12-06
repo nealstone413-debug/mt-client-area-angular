@@ -1,5 +1,4 @@
 import {isPlatformBrowser} from '@angular/common';
-import {HttpClient, HttpHeaders} from '@angular/common/http';
 import {
   Injectable,
   PLATFORM_ID,
@@ -10,20 +9,19 @@ import {
 import {MatSnackBar} from '@angular/material/snack-bar';
 import {firstValueFrom} from 'rxjs';
 import type {
-  AuthSessionResponse,
-  BitrixSyncState,
+  BitrixConnectionStatus,
   ChatMessage,
-  ClientProfile,
   CreatePaymentRequest,
   CreatePaymentResponse,
+  DashboardBookingData,
   ManagerProfile,
-  PaymentTransaction,
-  PortalSnapshot,
+  Payment,
   SendMessageRequest,
-  SendMessageResponse,
-  TourBooking,
+  Tour,
   TravelDocument,
-} from '../../shared/portal.models';
+  User,
+} from './models/bitrix.models';
+import {Bitrix24Service} from './services/bitrix24.service';
 
 export type PortalSection =
   | 'overview'
@@ -34,29 +32,27 @@ export type PortalSection =
 
 @Injectable({providedIn: 'root'})
 export class PortalStore {
-  private readonly http = inject(HttpClient);
+  private readonly bitrix24 = inject(Bitrix24Service);
   private readonly snackBar = inject(MatSnackBar);
   private readonly platformId = inject(PLATFORM_ID);
-
-  // Kept strictly in memory (never persisted to localStorage/sessionStorage)
-  private readonly authToken = signal<string | null>(null);
 
   readonly loading = signal<boolean>(true);
   readonly syncingBitrix = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly activeSection = signal<PortalSection>('overview');
   readonly selectedTourId = signal<string | null>(null);
+  readonly detailTourId = signal<string | null>(null);
   readonly paymentFocusTourId = signal<string | null>(null);
 
-  readonly client = signal<ClientProfile | null>(null);
+  readonly client = signal<User | null>(null);
   readonly manager = signal<ManagerProfile | null>(null);
-  readonly tours = signal<TourBooking[]>([]);
+  readonly tours = signal<Tour[]>([]);
   readonly documents = signal<TravelDocument[]>([]);
-  readonly payments = signal<PaymentTransaction[]>([]);
+  readonly payments = signal<Payment[]>([]);
   readonly messages = signal<ChatMessage[]>([]);
-  readonly bitrix = signal<BitrixSyncState | null>(null);
+  readonly bitrix = signal<BitrixConnectionStatus | null>(null);
 
-  readonly upcomingTour = computed<TourBooking | null>(() => {
+  readonly upcomingTour = computed<Tour | null>(() => {
     const all = this.tours();
     return (
       all.find((t) => t.stage === 'documents_ready') ??
@@ -66,7 +62,7 @@ export class PortalStore {
     );
   });
 
-  readonly unpaidTours = computed<TourBooking[]>(() =>
+  readonly unpaidTours = computed<Tour[]>(() =>
     this.tours().filter((t) => t.totalAmount > t.paidAmount),
   );
 
@@ -90,18 +86,31 @@ export class PortalStore {
       this.messages().filter((m) => m.sender === 'manager' && !m.read).length,
   );
 
-  readonly selectedTour = computed<TourBooking | null>(() => {
+  readonly selectedTour = computed<Tour | null>(() => {
     const id = this.selectedTourId();
     const list = this.tours();
     if (!id) return this.upcomingTour();
     return list.find((t) => t.id === id) ?? list[0] ?? null;
   });
 
-  private authHeaders(): HttpHeaders {
-    const token = this.authToken();
-    return token
-      ? new HttpHeaders({Authorization: `Bearer ${token}`})
-      : new HttpHeaders();
+  readonly detailTour = computed<Tour | null>(() => {
+    const id = this.detailTourId();
+    if (!id) return null;
+    return this.tours().find((t) => t.id === id) ?? null;
+  });
+
+  private applyDashboardData(data: DashboardBookingData): void {
+    this.client.set(data.user);
+    this.manager.set(data.manager);
+    this.tours.set(data.tours);
+    this.documents.set(data.documents);
+    this.payments.set(data.payments);
+    this.messages.set(data.messages);
+    this.bitrix.set(data.bitrix);
+
+    if (!this.selectedTourId() && data.tours.length > 0) {
+      this.selectedTourId.set(data.upcomingTour?.id ?? data.tours[0].id);
+    }
   }
 
   async initialize(): Promise<void> {
@@ -112,30 +121,10 @@ export class PortalStore {
     this.error.set(null);
 
     try {
-      if (!this.authToken()) {
-        const session = await firstValueFrom(
-          this.http.post<AuthSessionResponse>('/api/auth/session', {}),
-        );
-        this.authToken.set(session.token);
-      }
-
-      const snapshot = await firstValueFrom(
-        this.http.get<PortalSnapshot>('/api/portal/snapshot', {
-          headers: this.authHeaders(),
-        }),
+      const dashboard = await firstValueFrom(
+        this.bitrix24.getDashboardBookingData(),
       );
-
-      this.client.set(snapshot.client);
-      this.manager.set(snapshot.manager);
-      this.tours.set(snapshot.tours);
-      this.documents.set(snapshot.documents);
-      this.payments.set(snapshot.payments);
-      this.messages.set(snapshot.messages);
-      this.bitrix.set(snapshot.bitrix);
-
-      if (!this.selectedTourId() && snapshot.tours.length > 0) {
-        this.selectedTourId.set(snapshot.tours[0].id);
-      }
+      this.applyDashboardData(dashboard);
     } catch {
       this.error.set(
         'Не удалось загрузить данные личного кабинета. Проверьте подключение и повторите попытку.',
@@ -151,12 +140,8 @@ export class PortalStore {
   ): Promise<{ok: boolean; message?: string}> {
     try {
       const session = await firstValueFrom(
-        this.http.post<AuthSessionResponse>('/api/auth/session', {
-          contractCode,
-          email,
-        }),
+        this.bitrix24.authenticateSession({contractCode, email}),
       );
-      this.authToken.set(session.token);
       await this.initialize();
       this.notify(`Вы вошли по договору ${session.client.contractCode}`);
       return {ok: true};
@@ -174,6 +159,11 @@ export class PortalStore {
 
   navigate(section: PortalSection, tourId?: string): void {
     this.activeSection.set(section);
+    if (section === 'tours') {
+      this.detailTourId.set(tourId ?? null);
+    } else {
+      this.detailTourId.set(null);
+    }
     if (tourId) {
       this.selectedTourId.set(tourId);
       if (section === 'payments') {
@@ -185,21 +175,25 @@ export class PortalStore {
     }
   }
 
+  openTourDetails(tourId: string): void {
+    this.activeSection.set('tours');
+    this.selectedTourId.set(tourId);
+    this.detailTourId.set(tourId);
+  }
+
+  closeTourDetails(): void {
+    this.detailTourId.set(null);
+  }
+
   async syncWithBitrix(): Promise<void> {
     if (this.syncingBitrix()) return;
     this.syncingBitrix.set(true);
     try {
-      const updated = await firstValueFrom(
-        this.http.post<BitrixSyncState>(
-          '/api/portal/bitrix/sync',
-          {},
-          {headers: this.authHeaders()},
-        ),
-      );
-      this.bitrix.set(updated);
+      const refreshed = await firstValueFrom(this.bitrix24.syncBookings());
+      this.applyDashboardData(refreshed);
       this.notify(
-        updated.connected
-          ? `Синхронизировано с ${updated.portalLabel}`
+        refreshed.bitrix.connected
+          ? `Синхронизировано с ${refreshed.bitrix.portalLabel}`
           : 'Данные обновлены в демо-контуре Bitrix24',
       );
     } catch {
@@ -214,9 +208,7 @@ export class PortalStore {
   ): Promise<{ok: boolean; response?: CreatePaymentResponse; error?: string}> {
     try {
       const response = await firstValueFrom(
-        this.http.post<CreatePaymentResponse>('/api/portal/payments', payload, {
-          headers: this.authHeaders(),
-        }),
+        this.bitrix24.createPayment(payload),
       );
 
       this.tours.update((list) =>
@@ -252,10 +244,7 @@ export class PortalStore {
 
     try {
       const blob = await firstValueFrom(
-        this.http.get(`/api/portal/documents/${encodeURIComponent(doc.id)}/download`, {
-          headers: this.authHeaders(),
-          responseType: 'blob',
-        }),
+        this.bitrix24.downloadDocumentBlob(doc.id),
       );
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -276,9 +265,7 @@ export class PortalStore {
   ): Promise<{ok: boolean; error?: string}> {
     try {
       const response = await firstValueFrom(
-        this.http.post<SendMessageResponse>('/api/portal/chat/messages', payload, {
-          headers: this.authHeaders(),
-        }),
+        this.bitrix24.sendChatMessage(payload),
       );
       this.messages.update((list) => {
         const next = list.map((m) => ({...m, read: true}));
@@ -306,13 +293,7 @@ export class PortalStore {
       list.map((m) => (m.sender === 'manager' ? {...m, read: true} : m)),
     );
     try {
-      await firstValueFrom(
-        this.http.post(
-          '/api/portal/chat/read',
-          {},
-          {headers: this.authHeaders()},
-        ),
-      );
+      await firstValueFrom(this.bitrix24.markChatMessagesRead());
     } catch {
       // Non-blocking read receipt
     }
