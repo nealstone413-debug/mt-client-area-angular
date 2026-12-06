@@ -23,7 +23,7 @@ type TourFilter = 'upcoming' | 'completed';
             <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[var(--md-sys-color-on-surface)]">
               Мои туры
             </h2>
-            <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] mt-1">
+            <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
               Сначала показаны туры, требующие внимания, затем ближайшие поездки
             </p>
           </div>
@@ -37,7 +37,7 @@ type TourFilter = 'upcoming' | 'completed';
               type="button"
               matRipple
               (click)="filter.set('upcoming')"
-              class="h-12 px-5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              class="h-12 px-5 rounded-full text-base font-semibold transition-colors whitespace-nowrap cursor-pointer"
               [class]="
                 filter() === 'upcoming'
                   ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -50,7 +50,7 @@ type TourFilter = 'upcoming' | 'completed';
               type="button"
               matRipple
               (click)="filter.set('completed')"
-              class="h-12 px-5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              class="h-12 px-5 rounded-full text-base font-semibold transition-colors whitespace-nowrap cursor-pointer"
               [class]="
                 filter() === 'completed'
                   ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -73,7 +73,7 @@ type TourFilter = 'upcoming' | 'completed';
               type="button"
               matRipple
               (click)="filter.set('upcoming')"
-              class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
+              class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold cursor-pointer"
             >
               Показать предстоящие
             </button>
@@ -82,7 +82,7 @@ type TourFilter = 'upcoming' | 'completed';
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
             @for (tour of filteredTours(); track tour.id) {
               <article
-                class="m3-surface-card overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5"
+                class="m3-surface-card overflow-hidden flex flex-col justify-between m3-card-interactive"
               >
                 <!-- Clickable Cover Media -->
                 <button
@@ -100,14 +100,22 @@ type TourFilter = 'upcoming' | 'completed';
                     class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
                     aria-hidden="true"
                   ></div>
+                  <!-- M3 assist chip: tour status -->
+                  <span
+                    class="absolute top-3 left-3 inline-flex items-center gap-2 h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+                    [class]="stageChipClass(tour)"
+                  >
+                    <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">{{ stageIcon(tour) }}</mat-icon>
+                    <span>{{ tour.stageLabel }}</span>
+                  </span>
                   <div class="absolute inset-x-0 bottom-0 p-6 text-white">
-                    <div class="text-sm font-mono-num text-white/85">
+                    <div class="text-base font-mono-num text-white/85">
                       {{ tour.contractNumber }}
                     </div>
                     <h3 class="mt-1 font-display text-2xl font-extrabold text-white">
                       {{ tour.title }}
                     </h3>
-                    <p class="mt-1 text-sm text-white/90 truncate">
+                    <p class="mt-1 text-base text-white/90 truncate">
                       {{ tour.hotelName }} {{ tour.hotelStars }}★
                     </p>
                   </div>
@@ -116,15 +124,7 @@ type TourFilter = 'upcoming' | 'completed';
                 <!-- Concise Summary Body (Status, Dates, Cost, Single CTA) -->
                 <div class="p-6 flex-1 flex flex-col justify-between gap-6">
                   <div class="space-y-3">
-                    <div
-                      class="inline-flex items-center gap-2 text-base font-bold"
-                      [class]="stageColorClass(tour)"
-                    >
-                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(tour) }}</mat-icon>
-                      <span>{{ tour.stageLabel }}</span>
-                    </div>
-
-                    <div class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div class="text-base text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span class="font-mono-num text-[var(--md-sys-color-on-surface)] font-medium">
                         {{ formatDateRange(tour.startDate, tour.endDate) }}
                       </span>
@@ -139,11 +139,11 @@ type TourFilter = 'upcoming' | 'completed';
                         {{ tour.totalAmount | rub }}
                       </div>
                       @if (tour.totalAmount > tour.paidAmount) {
-                        <div class="text-sm font-semibold text-[var(--md-sys-color-tertiary)] font-mono-num">
+                        <div class="text-base font-semibold text-[var(--md-sys-color-tertiary)] font-mono-num">
                           К доплате {{ tour.totalAmount - tour.paidAmount | rub }}
                         </div>
                       } @else {
-                        <div class="text-sm font-semibold text-[var(--md-sys-color-success)]">
+                        <div class="text-base font-semibold text-[var(--md-sys-color-success)]">
                           Оплачено полностью
                         </div>
                       }
@@ -153,7 +153,7 @@ type TourFilter = 'upcoming' | 'completed';
                       type="button"
                       matRipple
                       (click)="store.openTourDetails(tour.id)"
-                      class="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+                      class="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <span>Подробнее</span>
                       <mat-icon class="!text-[20px] !w-5 !h-5">arrow_forward</mat-icon>
@@ -255,17 +255,17 @@ export class ToursView {
     );
   }
 
-  stageColorClass(tour: TourBooking): string {
+  stageChipClass(tour: TourBooking): string {
     switch (tour.stage) {
       case 'documents_ready':
       case 'confirmed':
-        return 'text-[var(--md-sys-color-success)]';
+        return 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]';
       case 'awaiting_payment':
-        return 'text-[var(--md-sys-color-warning)]';
+        return 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]';
       case 'completed':
-        return 'text-[var(--md-sys-color-on-surface-variant)]';
+        return 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
       default:
-        return 'text-[var(--md-sys-color-primary)]';
+        return 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
     }
   }
 

@@ -3,6 +3,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @import "./styles/design-tokens.css";
 
+/* Tailwind transition utilities use M3 standard motion (short4 + standard easing) */
+@theme {
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
 @layer base {
   html,
   body {
@@ -14,8 +20,8 @@
     font-size: 16px;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
-    transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard),
-      color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+    transition: background-color var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard),
+      color var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
   }
 
   .dark body {
@@ -76,7 +82,8 @@
   border: 2px solid transparent;
   border-radius: var(--md-sys-shape-corner-large);
   color: var(--md-sys-color-on-surface);
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard),
+    border-color var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
 }
 
 .dark .m3-filled-input {
@@ -91,6 +98,68 @@
 
 .dark .m3-filled-input:focus {
   background-color: var(--md-sys-color-surface-container-highest);
+}
+
+/* M3 State Layer (hover 8%, focus/pressed 10%) - replaces opacity hacks */
+.m3-state {
+  position: relative;
+}
+
+.m3-state::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
+}
+
+.m3-state:hover::before {
+  opacity: var(--md-sys-state-hover);
+}
+
+.m3-state:focus-visible::before,
+.m3-state:active::before {
+  opacity: var(--md-sys-state-pressed);
+}
+
+.m3-state:disabled::before {
+  opacity: 0;
+}
+
+/* M3 interactive card: elevation change (level1 -> level2), no movement */
+.m3-card-interactive {
+  transition: box-shadow var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
+}
+
+.m3-card-interactive:hover {
+  box-shadow: var(--md-sys-elevation-level2);
+}
+
+/* M3 Fade-through transition between top-level destinations */
+@keyframes m3-fade-through {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  30% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+app-overview-view,
+app-tours-view,
+app-payments-view,
+app-chat-view {
+  display: block;
+  animation: m3-fade-through var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
 }
 
 /* M3 Snackbar Styling */
@@ -134,7 +203,7 @@
 }
 
 .m3-spinner-arc {
-  animation: m3-spin-dash 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: m3-spin-dash 1.4s var(--md-sys-motion-easing-standard) infinite;
 }
 
 /* M3 Subtle Tonal Skeleton Shimmer */
@@ -155,7 +224,7 @@
     var(--md-sys-color-surface-container) 75%
   );
   background-size: 200% 100%;
-  animation: m3-shimmer 1.6s ease-in-out infinite;
+  animation: m3-shimmer 1.6s linear infinite;
 }
 
 /* M3 Chat Typing / Sending Dots */
@@ -173,7 +242,7 @@
 }
 
 .m3-typing-dot {
-  animation: m3-dot-bounce 1.2s ease-in-out infinite;
+  animation: m3-dot-bounce 1.2s var(--md-sys-motion-easing-standard) infinite;
 }
 
 .m3-typing-dot:nth-child(2) {
