@@ -33,7 +33,7 @@ interface ColorRoleSwatch {
   ],
   template: `
     <div
-      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-6"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ds-modal-title"
@@ -95,7 +95,7 @@ interface ColorRoleSwatch {
           <h3 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
             Цвета логотипа
           </h3>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             @for (seed of brandSeeds; track seed.hex) {
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center gap-3">
                 <span
@@ -120,7 +120,7 @@ interface ColorRoleSwatch {
           <h3 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
             Тональные роли M3
           </h3>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             @for (role of colorRoles; track role.cssVar) {
               <div
                 class="p-4 rounded-2xl flex flex-col justify-between min-h-[88px]"

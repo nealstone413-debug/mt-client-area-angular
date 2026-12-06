@@ -11,11 +11,12 @@ import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
+import {InlineLoader} from '../../shared/inline-loader';
 
 @Component({
   selector: 'app-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule],
+  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule, InlineLoader],
   host: {
     class: 'flex-1 flex flex-col min-h-0 h-full overflow-hidden',
   },
@@ -27,7 +28,7 @@ import {PortalStore} from '../../core/portal-store';
       <!-- Pinned Top Bar: Manager Info & Call Action -->
       @if (store.manager(); as mgr) {
         <header class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
-          <div class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 lg:py-4 flex items-center justify-between gap-4">
+          <div class="w-full px-2 py-2 flex items-center justify-between gap-2">
             <div class="flex items-center gap-4 min-w-0">
               <img
                 [src]="mgr.avatarUrl"
@@ -62,7 +63,7 @@ import {PortalStore} from '../../core/portal-store';
         #scrollContainer
         class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)]"
       >
-        <div class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+        <div class="w-full px-2 py-2 space-y-2">
           @for (msg of store.messages(); track msg.id) {
             <div
               class="flex flex-col max-w-[86%] sm:max-w-[70%]"
@@ -86,12 +87,32 @@ import {PortalStore} from '../../core/portal-store';
               </div>
             </div>
           }
+
+          @if (sending()) {
+            <div
+              role="status"
+              aria-live="polite"
+              class="flex flex-col max-w-[86%] sm:max-w-[70%] mr-auto items-start"
+            >
+              <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1 px-1">
+                {{ store.manager()?.fullName ?? 'Менеджер' }} · Bitrix24
+              </div>
+              <div class="px-5 py-3.5 rounded-3xl rounded-tl-md bg-[var(--md-sys-color-surface-container)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center gap-3">
+                <span class="inline-flex items-center gap-1.5" aria-hidden="true">
+                  <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] m3-typing-dot"></span>
+                  <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] m3-typing-dot"></span>
+                  <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] m3-typing-dot"></span>
+                </span>
+                <span class="text-sm font-medium">Отправляем сообщение и ждём ответ...</span>
+              </div>
+            </div>
+          }
         </div>
       </div>
 
       <!-- Pinned Bottom Bar: Message Input & Send Action -->
       <footer class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
-        <div class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 space-y-3">
+        <div class="w-full px-2 py-2 space-y-2">
           <div class="flex items-center gap-2 overflow-x-auto pb-1">
             @for (prompt of quickPrompts; track prompt) {
               <button
@@ -118,11 +139,17 @@ import {PortalStore} from '../../core/portal-store';
               type="submit"
               matRipple
               [disabled]="sending() || chatForm.invalid"
+              [attr.aria-busy]="sending()"
               aria-label="Отправить сообщение"
-              class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
+              class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60 transition-all shrink-0 cursor-pointer"
             >
-              <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ sending() ? 'hourglass_top' : 'send' }}</mat-icon>
-              <span class="hidden sm:inline">Отправить</span>
+              @if (sending()) {
+                <app-inline-loader [size]="20" label="Отправка сообщения" />
+                <span class="hidden sm:inline">Отправка...</span>
+              } @else {
+                <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">send</mat-icon>
+                <span class="hidden sm:inline">Отправить</span>
+              }
             </button>
           </form>
         </div>
@@ -155,8 +182,9 @@ export class ChatView {
   constructor() {
     effect(() => {
       const count = this.store.messages().length;
+      const isSending = this.sending();
       const el = this.scrollContainer()?.nativeElement;
-      if (count > 0 && el) {
+      if ((count > 0 || isSending) && el) {
         queueMicrotask(() => {
           el.scrollTop = el.scrollHeight;
         });

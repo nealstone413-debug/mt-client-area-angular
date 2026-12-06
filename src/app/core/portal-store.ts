@@ -38,11 +38,19 @@ export class PortalStore {
 
   readonly loading = signal<boolean>(true);
   readonly syncingBitrix = signal<boolean>(false);
+  readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
   readonly error = signal<string | null>(null);
   readonly activeSection = signal<PortalSection>('overview');
   readonly selectedTourId = signal<string | null>(null);
   readonly detailTourId = signal<string | null>(null);
   readonly paymentFocusTourId = signal<string | null>(null);
+
+  readonly isBusy = computed<boolean>(
+    () =>
+      this.loading() ||
+      this.syncingBitrix() ||
+      this.downloadingDocIds().size > 0,
+  );
 
   readonly client = signal<User | null>(null);
   readonly manager = signal<ManagerProfile | null>(null);
@@ -235,12 +243,25 @@ export class PortalStore {
     }
   }
 
+  isDownloadingDocument(docId: string): boolean {
+    return this.downloadingDocIds().has(docId);
+  }
+
   async downloadDocument(doc: TravelDocument): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) return;
     if (doc.status !== 'ready') {
       this.notify('Документ ещё формируется менеджером');
       return;
     }
+    if (this.downloadingDocIds().has(doc.id)) {
+      return;
+    }
+
+    this.downloadingDocIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(doc.id);
+      return next;
+    });
 
     try {
       const blob = await firstValueFrom(
@@ -257,6 +278,12 @@ export class PortalStore {
       this.notify(`Документ «${doc.title}» сохранён`);
     } catch {
       this.notify('Не удалось скачать документ. Повторите попытку.');
+    } finally {
+      this.downloadingDocIds.update((prev) => {
+        const next = new Set(prev);
+        next.delete(doc.id);
+        return next;
+      });
     }
   }
 

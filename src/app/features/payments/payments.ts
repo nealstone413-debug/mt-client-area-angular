@@ -2,16 +2,25 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} fr
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {PortalStore} from '../../core/portal-store';
+import {InlineLoader} from '../../shared/inline-loader';
 import {RubPipe} from '../../shared/rub-pipe';
 import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-payments-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule, RubPipe],
+  imports: [
+    ReactiveFormsModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatRippleModule,
+    InlineLoader,
+    RubPipe,
+  ],
   template: `
-    <div class="space-y-6 lg:space-y-8">
+    <div class="space-y-2">
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -31,10 +40,21 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
         </div>
       </div>
 
-      <!-- Two-Pane Layout (24dp canonical pane gutter) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Two-Pane Layout (8px gutter between cards) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
         <!-- Left: Payment Checkout Card (24dp / 32dp padding, 24dp section spacing) -->
-        <section class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6">
+        <section
+          class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6"
+          [attr.aria-busy]="submitting()"
+        >
+          @if (submitting()) {
+            <div
+              class="absolute inset-x-0 top-0 pointer-events-none"
+              aria-label="Обработка онлайн-оплаты"
+            >
+              <mat-progress-bar mode="indeterminate" class="!h-1" />
+            </div>
+          }
           @if (store.unpaidTours().length === 0) {
             <div class="py-8 text-center space-y-4">
               <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] flex items-center justify-center">
@@ -154,7 +174,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 <span class="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                   Способ оплаты
                 </span>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     matRipple
@@ -255,14 +275,16 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 type="submit"
                 matRipple
                 [disabled]="submitting() || paymentForm.invalid"
-                class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold hover:opacity-95 disabled:opacity-50 active:scale-[0.99] transition-all cursor-pointer"
+                [attr.aria-busy]="submitting()"
+                class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold hover:opacity-95 disabled:opacity-65 active:scale-[0.99] transition-all cursor-pointer"
               >
-                <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">
-                  {{ submitting() ? 'hourglass_top' : 'payments' }}
-                </mat-icon>
-                <span>
-                  {{ submitting() ? 'Проводим платёж...' : 'Оплатить ' + ((paymentForm.controls.amount.value || 0) | rub) }}
-                </span>
+                @if (submitting()) {
+                  <app-inline-loader [size]="20" label="Проведение платежа" />
+                  <span>Проводим платёж и формируем чек...</span>
+                } @else {
+                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">payments</mat-icon>
+                  <span>Оплатить {{ (paymentForm.controls.amount.value || 0) | rub }}</span>
+                }
               </button>
             </form>
           }
@@ -279,7 +301,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
             </p>
           </div>
 
-          <div class="space-y-3">
+          <div class="space-y-2">
             @for (tx of store.payments(); track tx.id) {
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-start justify-between gap-4">
                 <div class="min-w-0 space-y-1">

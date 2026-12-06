@@ -2,16 +2,17 @@ import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angu
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
+import {InlineLoader} from '../../shared/inline-loader';
 import {RubPipe} from '../../shared/rub-pipe';
 import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-tour-detail-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, RubPipe],
+  imports: [MatIconModule, MatRippleModule, InlineLoader, RubPipe],
   template: `
     @if (tour(); as t) {
-      <div class="space-y-6 lg:space-y-8">
+      <div class="space-y-2">
         <!-- Back Navigation Row -->
         <div class="flex items-center justify-between gap-4">
           <button
@@ -174,7 +175,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               Документы по этому туру появятся здесь после подтверждения и оплаты.
             </p>
           } @else {
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
               @for (doc of tourDocuments(); track doc.id) {
                 <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-between gap-4">
                   <div class="flex items-center gap-4 min-w-0">
@@ -205,11 +206,18 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       type="button"
                       matRipple
                       (click)="store.downloadDocument(doc)"
+                      [disabled]="store.isDownloadingDocument(doc.id)"
+                      [attr.aria-busy]="store.isDownloadingDocument(doc.id)"
                       [attr.aria-label]="'Скачать ' + doc.title"
-                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+                      class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold hover:opacity-95 disabled:opacity-75 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
-                      <span class="hidden sm:inline">Скачать</span>
+                      @if (store.isDownloadingDocument(doc.id)) {
+                        <app-inline-loader [size]="18" label="Скачивание документа" />
+                        <span class="hidden sm:inline">Загрузка...</span>
+                      } @else {
+                        <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
+                        <span class="hidden sm:inline">Скачать</span>
+                      }
                     </button>
                   } @else {
                     <span class="inline-flex items-center gap-1 text-sm font-semibold text-[var(--md-sys-color-warning)] shrink-0">
@@ -223,8 +231,8 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
           }
         </section>
 
-        <!-- 3. Services, Flights & Tourists (Two-Pane M3 Layout, 24dp Gutter) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 3. Services, Flights & Tourists (Two-Pane Layout, 8px Gutter) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
           <!-- Services & Flights -->
           <section class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6">
             <div>
@@ -237,7 +245,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             </div>
 
             <!-- Accommodation Summary -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-1">
                 <div class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Номер и категория</div>
                 <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ t.roomType }}</div>
@@ -249,7 +257,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             </div>
 
             <!-- Flights -->
-            <div class="space-y-3">
+            <div class="space-y-2">
               <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)]">
                 Авиаперелёт
               </h4>
@@ -306,7 +314,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               </p>
             </div>
 
-            <ul class="space-y-3">
+            <ul class="space-y-2">
               @for (person of t.tourists; track person; let i = $index) {
                 <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-center gap-4">
                   <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-display text-sm font-bold flex items-center justify-center shrink-0">

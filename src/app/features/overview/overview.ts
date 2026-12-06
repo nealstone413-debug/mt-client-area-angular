@@ -2,15 +2,16 @@ import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/cor
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
+import {InlineLoader} from '../../shared/inline-loader';
 import {RubPipe} from '../../shared/rub-pipe';
 import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-overview-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, RubPipe],
+  imports: [MatIconModule, MatRippleModule, InlineLoader, RubPipe],
   template: `
-    <div class="space-y-6 lg:space-y-8">
+    <div class="space-y-2">
       <!-- 1. Hero Surface (24dp mobile / 32dp desktop padding, 24dp internal rhythm) -->
       @if (heroTour(); as tour) {
         <section
@@ -139,8 +140,8 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
         </section>
       }
 
-      <!-- 2. Two-Pane Grid (24dp canonical M3 pane gutter) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- 2. Two-Pane Grid (8px gap between cards) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
         <!-- Left: Essential Documents (24dp card padding, 12dp list gap, 16dp row padding) -->
         <section class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6">
           <div class="flex items-center justify-between gap-4">
@@ -162,7 +163,7 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
             </button>
           </div>
 
-          <div class="space-y-3">
+          <div class="space-y-2">
             @for (doc of quickDocuments(); track doc.id) {
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-between gap-4">
                 <div class="flex items-center gap-4 min-w-0">
@@ -185,19 +186,26 @@ import type {DocumentType, TravelDocument} from '../../../shared/portal.models';
                   type="button"
                   matRipple
                   (click)="store.downloadDocument(doc)"
+                  [disabled]="store.isDownloadingDocument(doc.id)"
+                  [attr.aria-busy]="store.isDownloadingDocument(doc.id)"
                   [attr.aria-label]="'Скачать ' + doc.title"
-                  class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+                  class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm font-semibold hover:opacity-90 disabled:opacity-75 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
-                  <span class="hidden sm:inline">Скачать</span>
+                  @if (store.isDownloadingDocument(doc.id)) {
+                    <app-inline-loader [size]="18" label="Скачивание документа" />
+                    <span class="hidden sm:inline">Загрузка...</span>
+                  } @else {
+                    <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
+                    <span class="hidden sm:inline">Скачать</span>
+                  }
                 </button>
               </div>
             }
           </div>
         </section>
 
-        <!-- Right Column (24dp vertical gap between surfaces) -->
-        <div class="lg:col-span-5 space-y-6">
+        <!-- Right Column (8px vertical gap between cards) -->
+        <div class="lg:col-span-5 space-y-2">
           @if (firstUnpaidTour(); as unpaid) {
             <section class="m3-surface-tonal p-6 sm:p-8 space-y-6">
               <div class="space-y-2">
