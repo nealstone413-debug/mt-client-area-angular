@@ -64,16 +64,16 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 Все туры полностью оплачены
               </h3>
               <p class="text-[15px] text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
-                Все электронные квитанции сохранены в истории справа и в разделе «Документы».
+                Все электронные квитанции сохранены в истории справа и в подробной информации о соответствующих турах.
               </p>
               <button
                 type="button"
                 matRipple
-                (click)="store.navigate('documents')"
+                (click)="store.navigate('tours')"
                 class="inline-flex items-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[15px] font-semibold cursor-pointer"
               >
-                <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">folder_open</mat-icon>
-                <span>Открыть чеки и документы</span>
+                <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">luggage</mat-icon>
+                <span>Перейти к моим турам</span>
               </button>
             </div>
           } @else {
