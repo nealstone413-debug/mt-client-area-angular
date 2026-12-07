@@ -57,17 +57,7 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all",
-              "optimization": {
-                "scripts": true,
-                "styles": {
-                  "minify": true,
-                  "inlineCritical": true
-                },
-                "fonts": {
-                  "inline": false
-                }
-              }
+              "outputHashing": "all"
             },
             "development": {
               "optimization": false,
