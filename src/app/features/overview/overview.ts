@@ -53,7 +53,7 @@ import type {TourBooking} from '../../../shared/portal.models';
             <div class="space-y-6">
               <div class="flex flex-wrap items-center justify-between gap-4">
                 @if (tour.daysUntilDeparture !== null) {
-                  <span class="font-display font-mono-num text-base font-bold text-[var(--md-sys-color-tertiary)]">
+                  <span class="tabular-nums text-base font-bold text-[var(--md-sys-color-tertiary)]">
                     Вылет через {{ tour.daysUntilDeparture }} дн.
                   </span>
                 }
@@ -86,7 +86,7 @@ import type {TourBooking} from '../../../shared/portal.models';
                           {{ step.completed ? 'check' : step.current ? 'schedule' : 'radio_button_unchecked' }}
                         </mat-icon>
                       </span>
-                      <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+                      <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                         {{ step.dateLabel }}
                       </span>
                     </div>
@@ -150,7 +150,7 @@ import type {TourBooking} from '../../../shared/portal.models';
             <div class="space-y-2">
               <div class="flex items-baseline justify-between text-base">
                 <span class="text-[var(--md-sys-color-on-surface-variant)]">Остаток по договору</span>
-                <span class="font-display font-mono-num text-2xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                <span class="font-display tabular-nums text-2xl font-extrabold text-[var(--md-sys-color-on-surface)]">
                   {{ unpaid.totalAmount - unpaid.paidAmount | rub }}
                 </span>
               </div>
@@ -160,7 +160,7 @@ import type {TourBooking} from '../../../shared/portal.models';
                   [style.width.%]="paymentPercent(unpaid.paidAmount, unpaid.totalAmount)"
                 ></div>
               </div>
-              <p class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+              <p class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                 Внесено {{ unpaid.paidAmount | rub }} из {{ unpaid.totalAmount | rub }} ({{ paymentPercent(unpaid.paidAmount, unpaid.totalAmount) }}%)
               </p>
             </div>
@@ -247,7 +247,7 @@ import type {TourBooking} from '../../../shared/portal.models';
                 <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
                 <span>Написать в чат</span>
                 @if (store.unreadMessagesCount() > 0) {
-                  <span class="font-mono-num">({{ store.unreadMessagesCount() }})</span>
+                  <span class="tabular-nums">({{ store.unreadMessagesCount() }})</span>
                 }
               </button>
               <a

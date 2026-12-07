@@ -109,7 +109,7 @@ type TourFilter = 'upcoming' | 'completed';
                     <span>{{ tour.stageLabel }}</span>
                   </span>
                   <div class="absolute inset-x-0 bottom-0 p-6 text-white">
-                    <div class="text-base font-mono-num text-white/85">
+                    <div class="text-base tabular-nums text-white/85">
                       {{ tour.contractNumber }}
                     </div>
                     <h3 class="mt-1 font-display text-2xl font-extrabold text-white">
@@ -125,7 +125,7 @@ type TourFilter = 'upcoming' | 'completed';
                 <div class="p-6 flex-1 flex flex-col justify-between gap-6">
                   <div class="space-y-3">
                     <div class="text-base text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span class="font-mono-num text-[var(--md-sys-color-on-surface)] font-medium">
+                      <span class="tabular-nums text-[var(--md-sys-color-on-surface)] font-medium">
                         {{ formatDateRange(tour.startDate, tour.endDate) }}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -135,11 +135,11 @@ type TourFilter = 'upcoming' | 'completed';
 
                   <div class="flex flex-wrap items-center justify-between gap-4">
                     <div class="space-y-1">
-                      <div class="font-display font-mono-num text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                      <div class="font-display tabular-nums text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
                         {{ tour.totalAmount | rub }}
                       </div>
                       @if (tour.totalAmount > tour.paidAmount) {
-                        <div class="text-base font-semibold text-[var(--md-sys-color-tertiary)] font-mono-num">
+                        <div class="text-base font-semibold text-[var(--md-sys-color-tertiary)] tabular-nums">
                           К доплате {{ tour.totalAmount - tour.paidAmount | rub }}
                         </div>
                       } @else {

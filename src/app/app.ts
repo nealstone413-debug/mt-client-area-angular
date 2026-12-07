@@ -52,6 +52,7 @@ export class App implements OnInit {
 
   readonly showAccountModal = signal(false);
   readonly showDesignSystemModal = signal(false);
+  readonly isNavExpanded = signal(false);
   readonly accountSubmitting = signal(false);
   readonly accountError = signal<string | null>(null);
 
@@ -94,6 +95,10 @@ export class App implements OnInit {
 
   selectNav(section: PortalSection): void {
     this.store.navigate(section);
+  }
+
+  toggleNavExpanded(): void {
+    this.isNavExpanded.update((expanded) => !expanded);
   }
 
   openAccountModal(): void {

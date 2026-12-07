@@ -72,7 +72,7 @@ import {InlineLoader} from '../../shared/inline-loader';
               <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-1 px-1 flex items-center gap-2">
                 <span class="font-semibold">{{ msg.senderName }}</span>
                 <span aria-hidden="true">·</span>
-                <span class="font-mono-num">{{ msg.timestamp }}</span>
+                <span class="tabular-nums">{{ msg.timestamp }}</span>
               </div>
 
               <div

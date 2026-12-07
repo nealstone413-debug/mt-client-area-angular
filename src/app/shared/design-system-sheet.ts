@@ -106,7 +106,7 @@ interface ColorRoleSwatch {
                   <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
                     {{ seed.name }}
                   </div>
-                  <div class="font-mono-num text-base font-semibold text-[var(--md-sys-color-primary)] mt-1">
+                  <div class="tabular-nums text-base font-semibold text-[var(--md-sys-color-primary)] mt-1">
                     {{ seed.hex }}
                   </div>
                 </div>
