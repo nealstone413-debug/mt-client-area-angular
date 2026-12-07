@@ -114,7 +114,7 @@ import type {TourBooking} from '../../../shared/portal.models';
                   class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">luggage</mat-icon>
-                  <span class="truncate">Детали тура</span>
+                  <span class="truncate">Детально</span>
                 </button>
                 <button
                   type="button"
@@ -181,7 +181,7 @@ import type {TourBooking} from '../../../shared/portal.models';
                 (click)="store.openTourDetails(unpaid.id)"
                 class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
               >
-                <span class="truncate">Путёвка</span>
+                <span class="truncate">Детально</span>
                 <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
               </button>
             </div>

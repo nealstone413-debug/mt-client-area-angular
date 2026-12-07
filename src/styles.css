@@ -124,6 +124,66 @@
   opacity: 0;
 }
 
+/* M3 Navigation Bar & Rail: touch highlight suppressed on outer button; state layer, ripple & active pill strictly within icon container */
+.m3-nav-item {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background-color: transparent;
+}
+
+.m3-nav-item:focus-visible {
+  outline: none;
+}
+
+.m3-nav-indicator-bg {
+  background-color: var(--md-sys-color-secondary-container);
+  opacity: 0;
+  transform: scaleX(0.32);
+  transition:
+    transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate),
+    opacity var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
+}
+
+.m3-nav-item[aria-current='page'] .m3-nav-indicator-bg {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.m3-nav-indicator-state {
+  color: var(--md-sys-color-on-surface);
+}
+
+.m3-nav-item[aria-current='page'] .m3-nav-indicator-state {
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.m3-nav-indicator-state::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
+}
+
+@media (hover: hover) {
+  .m3-nav-item:hover .m3-nav-indicator-state::before {
+    opacity: var(--md-sys-state-hover);
+  }
+}
+
+.m3-nav-item:focus-visible .m3-nav-indicator-state {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.m3-nav-item:focus-visible .m3-nav-indicator-state::before,
+.m3-nav-item:active .m3-nav-indicator-state::before {
+  opacity: var(--md-sys-state-pressed);
+}
+
 /* M3 interactive card: elevation change (level1 -> level2), no movement */
 .m3-card-interactive {
   transition: box-shadow var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
