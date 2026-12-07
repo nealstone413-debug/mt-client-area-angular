@@ -25,7 +25,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             <span>К списку туров</span>
           </button>
 
-          <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+          <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
             Bitrix24 {{ t.bitrixDealId }}
           </span>
         </div>
@@ -44,7 +44,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               aria-hidden="true"
             ></div>
             <div class="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white">
-              <div class="text-base font-mono-num text-white/85">
+              <div class="text-base tabular-nums text-white/85">
                 Договор {{ t.contractNumber }}
               </div>
               <h2 class="mt-2 font-display text-3xl font-extrabold text-white">
@@ -66,7 +66,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                   <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(t) }}</mat-icon>
                   <span>{{ t.stageLabel }}</span>
                 </div>
-                <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+                <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                   {{ formatDateRange(t.startDate, t.endDate) }} · {{ t.nights }} ночей
                 </span>
               </div>
@@ -90,7 +90,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                           {{ step.completed ? 'check' : step.current ? 'schedule' : 'radio_button_unchecked' }}
                         </mat-icon>
                       </span>
-                      <span class="text-xs font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+                      <span class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                         {{ step.dateLabel }}
                       </span>
                     </div>
@@ -107,7 +107,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex flex-wrap items-center justify-between gap-4">
                 <div class="space-y-1">
                   <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Стоимость по договору</div>
-                  <div class="font-display font-mono-num text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                  <div class="font-display tabular-nums text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
                     {{ t.totalAmount | rub }}
                   </div>
                 </div>
@@ -116,7 +116,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                     <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">
                       Внесено {{ t.paidAmount | rub }} · срок до {{ t.paymentDueDate }}
                     </div>
-                    <div class="font-display font-mono-num text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">
+                    <div class="font-display tabular-nums text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">
                       Остаток {{ t.totalAmount - t.paidAmount | rub }}
                     </div>
                   } @else {
@@ -165,7 +165,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                 Ваучеры, маршрутные квитанции, полисы и договор {{ t.contractNumber }}
               </p>
             </div>
-            <span class="text-base font-mono-num text-[var(--md-sys-color-on-surface-variant)]">
+            <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
               Файлов: <strong class="text-[var(--md-sys-color-on-surface)]">{{ tourDocuments().length }}</strong>
             </span>
           </div>
@@ -196,7 +196,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       <div class="mt-1 text-base text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-2">
                         <span>{{ doc.typeLabel }}</span>
                         <span aria-hidden="true">·</span>
-                        <span class="font-mono-num">{{ doc.fileFormat }} {{ doc.fileSize }}</span>
+                        <span class="tabular-nums">{{ doc.fileFormat }} {{ doc.fileSize }}</span>
                       </div>
                     </div>
                   </div>
@@ -274,7 +274,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       Багаж: {{ flight.baggage }}
                     </div>
                   </div>
-                  <div class="text-left sm:text-right font-mono-num text-base text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
+                  <div class="text-left sm:text-right tabular-nums text-base text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
                     <div>Вылет: <strong>{{ flight.departureDateTime }}</strong></div>
                     <div class="text-[var(--md-sys-color-on-surface-variant)]">Прилёт: {{ flight.arrivalDateTime }}</div>
                   </div>

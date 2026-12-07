@@ -15,7 +15,6 @@
   /* 2. Typography Tokens */
   --font-display: 'Nunito', system-ui, -apple-system, sans-serif;
   --font-body: 'Nunito Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   --md-sys-typescale-display-small: 700 2rem/1.2 var(--font-display);
   --md-sys-typescale-headline-medium: 700 1.5rem/1.25 var(--font-display);

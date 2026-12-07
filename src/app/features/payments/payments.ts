@@ -148,6 +148,19 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 </div>
               </div>
 
+              <!-- Receipt E-mail Field -->
+              <div class="space-y-3">
+                <label for="payer-email" class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  E-mail для чека
+                </label>
+                <input
+                  id="payer-email"
+                  type="email"
+                  formControlName="payerEmail"
+                  class="m3-filled-input w-full h-14 px-4 text-base"
+                />
+              </div>
+
               <!-- Payment Method Tiles (12dp gap, 20dp padding, 96dp height) -->
               <div class="space-y-3">
                 <span class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
@@ -209,36 +222,6 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                   </button>
                 </div>
               </div>
-
-              @if (method() === 'card') {
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label for="card-last4" class="block text-base font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">
-                      Последние 4 цифры карты
-                    </label>
-                    <input
-                      id="card-last4"
-                      type="text"
-                      maxlength="4"
-                      inputmode="numeric"
-                      formControlName="cardLast4"
-                      placeholder="4821"
-                      class="m3-filled-input w-full h-14 px-4 tabular-nums text-base"
-                    />
-                  </div>
-                  <div>
-                    <label for="payer-email" class="block text-base font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">
-                      E-mail для чека
-                    </label>
-                    <input
-                      id="payer-email"
-                      type="email"
-                      formControlName="payerEmail"
-                      class="m3-filled-input w-full h-14 px-4 text-base"
-                    />
-                  </div>
-                </div>
-              }
 
               @if (submitError()) {
                 <div
@@ -325,10 +308,6 @@ export class PaymentsView {
       nonNullable: true,
       validators: [Validators.required, Validators.min(100)],
     }),
-    cardLast4: new FormControl('4821', {
-      nonNullable: true,
-      validators: [Validators.pattern(/^\d{4}$/)],
-    }),
     payerEmail: new FormControl('a.morozov@example.ru', {
       nonNullable: true,
       validators: [Validators.email],
@@ -399,10 +378,6 @@ export class PaymentsView {
       tourId: tour.id,
       amount,
       method: this.method(),
-      cardLast4:
-        this.method() === 'card'
-          ? this.paymentForm.controls.cardLast4.value
-          : undefined,
       payerEmail: this.paymentForm.controls.payerEmail.value,
     });
 
