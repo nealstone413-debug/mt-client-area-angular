@@ -17,24 +17,7 @@
           aria-label="Megapolus Tours — на главную"
           class="h-14 flex items-center text-left cursor-pointer focus-visible:rounded-xl"
         >
-          @if (theme.isDark()) {
-            <img
-              src="/assets/aistudio/MT%20Logo.svg"
-              alt="Megapolus Tours"
-              width="330"
-              height="73"
-              class="h-12 w-auto object-contain block"
-            />
-          } @else {
-            <img
-              src="/assets/aistudio/logo_mt_a8371a2f.png"
-              alt="Megapolus Tours"
-              width="345"
-              height="74"
-              referrerpolicy="no-referrer"
-              class="h-12 w-auto object-contain block"
-            />
-          }
+          <app-megapolus-logo [height]="48" />
         </button>
       </div>
 
