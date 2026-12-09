@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  OnInit,
   computed,
   inject,
   signal,
@@ -18,6 +17,7 @@ import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
+import {AuthView} from './features/auth/auth';
 import {ChatView} from './features/chat/chat';
 import {OverviewView} from './features/overview/overview';
 import {PaymentsView} from './features/payments/payments';
@@ -38,6 +38,7 @@ interface NavDestination {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    AuthView,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
@@ -55,10 +56,11 @@ interface NavDestination {
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
-export class App implements OnInit {
+export class App {
   readonly store = inject(PortalStore);
   readonly theme = inject(ThemeStore);
 
+  readonly showAuth = signal(true);
   readonly showAccountModal = signal(false);
   readonly showDesignSystemModal = signal(false);
   readonly isNavExpanded = signal(false);
@@ -99,7 +101,8 @@ export class App implements OnInit {
       .join('');
   });
 
-  ngOnInit(): void {
+  openDemo(): void {
+    this.showAuth.set(false);
     void this.store.initialize();
   }
 
@@ -118,6 +121,24 @@ export class App implements OnInit {
     this.avatarPreview.set(client.avatarUrl ?? null);
     this.accountError.set(null);
     this.showAccountModal.set(true);
+  }
+
+  async logout(): Promise<void> {
+    if (this.accountSubmitting()) return;
+    this.accountSubmitting.set(true);
+    this.accountError.set(null);
+    try {
+      await this.store.logout();
+      this.accountForm.reset();
+      this.avatarPreview.set(null);
+      this.showAccountModal.set(false);
+      this.showDesignSystemModal.set(false);
+      this.showAuth.set(true);
+    } catch {
+      this.accountError.set('Не удалось завершить сессию. Проверьте подключение и повторите попытку.');
+    } finally {
+      this.accountSubmitting.set(false);
+    }
   }
 
   closeAccountModal(): void {

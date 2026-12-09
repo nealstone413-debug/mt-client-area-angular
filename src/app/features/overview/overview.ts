@@ -36,7 +36,7 @@ import type {TourBooking} from '../../../shared/portal.models';
               <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">{{ stageIcon(tour.stage) }}</mat-icon>
               <span>{{ tour.stageLabel }}</span>
             </span>
-            <div class="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white">
+            <div class="absolute inset-x-0 bottom-0 p-6 text-white">
               <p class="text-base font-medium text-white/85">
                 Договор {{ tour.contractNumber }} · {{ tour.nights }} ночей
               </p>
@@ -49,7 +49,7 @@ import type {TourBooking} from '../../../shared/portal.models';
             </div>
           </div>
 
-          <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
             <div class="space-y-6">
               <div class="flex flex-wrap items-center justify-between gap-4">
                 @if (tour.daysUntilDeparture !== null) {
@@ -133,7 +133,7 @@ import type {TourBooking} from '../../../shared/portal.models';
       <!-- 2. Two-Pane Grid (8px gap between cards: Payment Action & Personal Manager) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
         @if (firstUnpaidTour(); as unpaid) {
-          <section class="lg:col-span-7 m3-surface-tonal p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <section class="lg:col-span-7 m3-surface-tonal p-6 flex flex-col justify-between gap-6">
             <div class="space-y-2">
               <div class="flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-warning)]">
                 <mat-icon class="!text-[20px] !w-5 !h-5">schedule</mat-icon>
@@ -187,7 +187,7 @@ import type {TourBooking} from '../../../shared/portal.models';
             </div>
           </section>
         } @else {
-          <section class="lg:col-span-7 m3-surface-tonal p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <section class="lg:col-span-7 m3-surface-tonal p-6 flex flex-col justify-between gap-6">
             <div class="space-y-2">
               <div class="inline-flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-success)]">
                 <mat-icon class="!text-[20px] !w-5 !h-5">verified</mat-icon>
@@ -216,7 +216,7 @@ import type {TourBooking} from '../../../shared/portal.models';
         }
 
         @if (store.manager(); as mgr) {
-          <section class="lg:col-span-5 m3-surface-card p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <section class="lg:col-span-5 m3-surface-card p-6 flex flex-col justify-between gap-6">
             <div class="flex items-center gap-4">
               <img
                 [src]="mgr.avatarUrl"

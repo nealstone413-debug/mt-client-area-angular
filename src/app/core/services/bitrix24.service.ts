@@ -75,6 +75,17 @@ export class Bitrix24Service {
     this.sessionToken.set(null);
   }
 
+  logout(): Observable<{ok: boolean}> {
+    const token = this.sessionToken();
+    if (!token) return of({ok: true});
+    return this.http.post<{ok: boolean}>('/api/auth/logout', {}, {
+      headers: this.buildAuthHeaders(token),
+    }).pipe(tap(() => {
+      this.clearSession();
+      this.connectionStatus.set(null);
+    }));
+  }
+
   /**
    * Probes Bitrix24 VibeCode connectivity (/v1/me via server proxy).
    */

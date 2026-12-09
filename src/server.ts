@@ -55,6 +55,8 @@ function getSessionSigningKey(): Buffer {
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
 const store = createInitialPortalStore();
+// Sessions are process-local, like the rest of the MVP store.
+const activeSessions = new Map<string, number>();
 
 interface VerifiedSession {
   clientId: string;
@@ -67,20 +69,27 @@ interface AuthenticatedRequest extends Request {
 
 function signSessionToken(clientId: string): {token: string; expiresAt: string} {
   const exp = Date.now() + SESSION_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({clientId, exp}), 'utf8').toString(
+  const payload = Buffer.from(JSON.stringify({clientId, exp, nonce: crypto.randomBytes(16).toString('base64url')}), 'utf8').toString(
     'base64url',
   );
   const sig = crypto
     .createHmac('sha256', getSessionSigningKey())
     .update(payload)
     .digest('base64url');
-  return {
-    token: `${payload}.${sig}`,
-    expiresAt: new Date(exp).toISOString(),
-  };
+  const token = `${payload}.${sig}`;
+  for (const [existing, expiry] of activeSessions) {
+    if (expiry <= Date.now()) activeSessions.delete(existing);
+  }
+  activeSessions.set(token, exp);
+  return {token, expiresAt: new Date(exp).toISOString()};
 }
 
 function verifySessionToken(token: string): VerifiedSession | null {
+  const expiry = activeSessions.get(token);
+  if (!expiry || expiry <= Date.now()) {
+    activeSessions.delete(token);
+    return null;
+  }
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, signature] = parts;
@@ -199,6 +208,12 @@ app.post('/api/auth/session', (req: Request, res: Response) => {
     client,
   };
   res.json(response);
+});
+
+app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+  const token = req.headers.authorization!.slice(7).trim();
+  activeSessions.delete(token);
+  res.json({ok: true});
 });
 
 const VALID_TOUR_STAGES = new Set<TourStage>([

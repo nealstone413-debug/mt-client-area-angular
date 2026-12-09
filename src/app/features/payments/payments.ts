@@ -50,9 +50,9 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
 
       <!-- Two-Pane Layout (8px gutter between cards) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
-        <!-- Left: Payment Checkout Card (24dp / 32dp padding, 24dp section spacing) -->
+        <!-- Left: Payment Checkout Card (24dp padding, 24dp section spacing) -->
         <section
-          class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6"
+          class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 space-y-6"
           [attr.aria-busy]="submitting()"
         >
           @if (submitting()) {
@@ -236,8 +236,8 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
           }
         </section>
 
-        <!-- Right: Payment History Ledger (24dp / 32dp padding, 12dp item gap, 16dp item padding) -->
-        <section class="lg:col-span-5 m3-surface-tonal p-6 sm:p-8 space-y-6">
+        <!-- Right: Payment History Ledger (24dp padding, 12dp item gap, 16dp item padding) -->
+        <section class="lg:col-span-5 m3-surface-tonal p-6 space-y-6">
           <div>
             <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
               История платежей

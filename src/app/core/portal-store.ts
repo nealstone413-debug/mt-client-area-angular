@@ -137,6 +137,23 @@ export class PortalStore {
     }
   }
 
+  async logout(): Promise<void> {
+    await firstValueFrom(this.bitrix24.logout());
+    this.client.set(null);
+    this.manager.set(null);
+    this.tours.set([]);
+    this.documents.set([]);
+    this.payments.set([]);
+    this.messages.set([]);
+    this.bitrix.set(null);
+    this.selectedTourId.set(null);
+    this.detailTourId.set(null);
+    this.paymentFocusTourId.set(null);
+    this.activeSection.set('overview');
+    this.error.set(null);
+    this.loading.set(false);
+  }
+
   async updateProfile(profile: {fullName: string; phone: string; email: string; avatarUrl: string | null}): Promise<void> {
     const client = await firstValueFrom(this.bitrix24.updateProfile(profile));
     this.client.set(client);
