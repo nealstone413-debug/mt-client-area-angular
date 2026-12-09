@@ -292,12 +292,12 @@ export async function syncClientBookingsWithBitrix(
         const nameParts = [contact.NAME, contact.SECOND_NAME, contact.LAST_NAME]
           .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
           .map((p) => p.trim());
-        if (nameParts.length >= 2) {
+        if (!client.profileEdited && nameParts.length >= 2) {
           client.fullName = nameParts.join(' ');
           client.shortName = `${nameParts[0]} ${nameParts[nameParts.length - 1]}`;
         }
         const contactPhone = contact.PHONE?.[0]?.VALUE?.trim();
-        if (contactPhone && contactPhone.length <= 32) {
+        if (!client.profileEdited && contactPhone && contactPhone.length <= 32) {
           client.phone = contactPhone;
         }
       }

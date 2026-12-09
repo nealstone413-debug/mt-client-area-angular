@@ -137,6 +137,12 @@ export class PortalStore {
     }
   }
 
+  async updateProfile(profile: {fullName: string; phone: string; email: string; avatarUrl: string | null}): Promise<void> {
+    const client = await firstValueFrom(this.bitrix24.updateProfile(profile));
+    this.client.set(client);
+    this.notify('Профиль сохранён');
+  }
+
   async signInByContract(
     contractCode: string,
     email: string,

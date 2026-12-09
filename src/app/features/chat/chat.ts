@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   effect,
@@ -8,6 +9,11 @@ import {
   viewChild,
 } from '@angular/core';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {nonBlank} from '../../shared/form-validators';
+import {TextFieldModule} from '@angular/cdk/text-field';
+import {MatFormFieldModule} from '@angular/material/form-field';
+import {MatInputModule} from '@angular/material/input';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
@@ -16,7 +22,7 @@ import {InlineLoader} from '../../shared/inline-loader';
 @Component({
   selector: 'app-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, MatRippleModule, InlineLoader],
+  imports: [ReactiveFormsModule, TextFieldModule, MatFormFieldModule, MatInputModule, MatIconModule, MatRippleModule, InlineLoader],
   host: {
     class: 'flex-1 flex flex-col min-h-0 h-full overflow-hidden',
   },
@@ -127,14 +133,12 @@ import {InlineLoader} from '../../shared/inline-loader';
           </div>
 
           <form [formGroup]="chatForm" (ngSubmit)="onSend()" class="flex items-end gap-3">
-            <textarea
-              formControlName="text"
-              rows="1"
-              placeholder="Напишите сообщение менеджеру..."
-              aria-label="Текст сообщения менеджеру"
-              (keydown.enter)="onEnterKey($event)"
-              class="m3-filled-input !bg-[var(--md-sys-color-surface-container-lowest)] dark:!bg-[var(--md-sys-color-surface-container-high)] flex-1 min-h-[56px] max-h-[128px] px-4 py-3.5 text-base placeholder:text-[var(--md-sys-color-on-surface-variant)] resize-none"
-            ></textarea>
+            <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
+              <mat-label>Сообщение менеджеру</mat-label>
+              <textarea matInput cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="4"
+                formControlName="text" (keydown.enter)="onEnterKey($event)"></textarea>
+              <mat-error>Введите сообщение длиной до 2000 символов</mat-error>
+            </mat-form-field>
             <button
               type="submit"
               matRipple
@@ -175,11 +179,13 @@ export class ChatView {
     tourId: new FormControl('', {nonNullable: true}),
     text: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(2000)],
+      validators: [nonBlank, Validators.maxLength(2000)],
     }),
   });
 
   constructor() {
+    const changeDetector = inject(ChangeDetectorRef);
+    this.chatForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     effect(() => {
       const count = this.store.messages().length;
       const isSending = this.sending();
@@ -211,7 +217,7 @@ export class ChatView {
 
   async onSend(): Promise<void> {
     const text = this.chatForm.controls.text.value.trim();
-    if (!text || this.sending()) return;
+    if (!text || this.chatForm.invalid || this.sending()) return;
 
     this.sending.set(true);
     const tourId = this.chatForm.controls.tourId.value || undefined;

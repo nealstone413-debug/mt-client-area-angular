@@ -117,6 +117,14 @@ export class Bitrix24Service {
     );
   }
 
+  updateProfile(profile: {fullName: string; phone: string; email: string; avatarUrl: string | null}): Observable<User> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) => this.http.put<User>('/api/portal/profile', profile, {
+        headers: this.buildAuthHeaders(token),
+      })),
+    );
+  }
+
   /**
    * Fetches current Tour bookings for the authenticated client with optional stage/active filters.
    */

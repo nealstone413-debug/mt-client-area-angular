@@ -24,6 +24,8 @@ export interface User {
   id: string;
   fullName: string;
   shortName: string;
+  avatarUrl?: string;
+  profileEdited?: boolean;
   email: string;
   phone: string;
   contractCode: string;

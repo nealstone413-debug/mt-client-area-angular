@@ -146,6 +146,11 @@ html {
     ),
     density: 0,
   ));
+
+  @include mat.form-field-overrides((
+    outlined-container-shape: 16px,
+    filled-container-shape: 16px,
+  ));
 }
 
 html.light {
