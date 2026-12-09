@@ -1,3 +1,6 @@
+@if (showAuth()) {
+  <app-auth (demoRequested)="openDemo()" />
+} @else {
 <div
   class="flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]"
   [class]="store.activeSection() === 'chat' ? 'h-dvh overflow-hidden' : 'min-h-dvh'"
@@ -352,7 +355,7 @@
         >
           <div class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             <div class="lg:col-span-5 min-h-[260px] lg:min-h-[384px] m3-skeleton"></div>
-            <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
               <div class="space-y-4">
                 <div class="flex items-center gap-3 text-base font-semibold text-[var(--md-sys-color-primary)]">
                   <app-inline-loader [size]="20" label="Загружаем данные из Bitrix24" />
@@ -374,7 +377,7 @@
             </div>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
-            <div class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-3">
+            <div class="lg:col-span-7 m3-surface-card p-6 space-y-3">
               <div class="h-6 w-48 rounded-lg m3-skeleton"></div>
               <div class="h-20 rounded-2xl m3-skeleton"></div>
               <div class="h-20 rounded-2xl m3-skeleton"></div>
@@ -386,7 +389,7 @@
           </div>
         </div>
       } @else if (store.error(); as errorText) {
-        <div role="alert" class="m3-surface-card p-8 max-w-lg mx-auto text-center space-y-4">
+        <div role="alert" class="m3-surface-card p-6 max-w-lg mx-auto text-center space-y-4">
           <mat-icon class="!text-[48px] !w-12 !h-12 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
           <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
             Не удалось загрузить данные
@@ -525,7 +528,8 @@
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
           @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
-          <div class="flex items-center justify-end gap-2">
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" mat-button (click)="logout()" [disabled]="accountSubmitting()" class="mr-auto">Выйти</button>
             <button type="button" (click)="closeAccountModal()" class="h-12 px-5 rounded-full text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
             <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
               @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
@@ -541,3 +545,5 @@
     <app-design-system-sheet (closed)="showDesignSystemModal.set(false)" />
   }
 </div>
+
+}

@@ -43,7 +43,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
               aria-hidden="true"
             ></div>
-            <div class="absolute inset-x-0 bottom-0 p-6 sm:p-8 text-white">
+            <div class="absolute inset-x-0 bottom-0 p-6 text-white">
               <div class="text-base tabular-nums text-white/85">
                 Договор {{ t.contractNumber }}
               </div>
@@ -56,7 +56,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             </div>
           </div>
 
-          <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
             <div class="space-y-6">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div
@@ -155,7 +155,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
         </section>
 
         <!-- 2. Documents for this Tour -->
-        <section class="m3-surface-card p-6 sm:p-8 space-y-6">
+        <section class="m3-surface-card p-6 space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
@@ -234,7 +234,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
         <!-- 3. Services, Flights & Tourists (Two-Pane Layout, 8px Gutter) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
           <!-- Services & Flights -->
-          <section class="lg:col-span-7 m3-surface-card p-6 sm:p-8 space-y-6">
+          <section class="lg:col-span-7 m3-surface-card p-6 space-y-6">
             <div>
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Услуги и перелёты
@@ -304,7 +304,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
           </section>
 
           <!-- Tourists Roster -->
-          <section class="lg:col-span-5 m3-surface-tonal p-6 sm:p-8 space-y-6">
+          <section class="lg:col-span-5 m3-surface-tonal p-6 space-y-6">
             <div>
               <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                 Туристы

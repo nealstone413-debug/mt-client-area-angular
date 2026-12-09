@@ -1,0 +1,32 @@
+<main class="auth-page">
+  <header class="auth-header">
+    <app-megapolus-logo [height]="36" />
+  </header>
+  <div class="auth-layout">
+    <div class="auth-photo" role="img" aria-label="Виллы на берегу океана"></div>
+    <section class="auth-content" aria-labelledby="auth-title">
+      <div class="auth-inner">
+        <h1 id="auth-title">Вход в личный кабинет</h1>
+        <p class="auth-subtitle">Вход по одноразовому коду</p>
+        <mat-button-toggle-group class="auth-method" [hideSingleSelectionIndicator]="true" [value]="method()" (change)="setMethod($event.value)" aria-label="Способ входа">
+          <mat-button-toggle value="phone"><mat-icon>phone_iphone</mat-icon>Телефон</mat-button-toggle>
+          <mat-button-toggle value="email"><mat-icon>mail_outline</mat-icon>Email</mat-button-toggle>
+        </mat-button-toggle-group>
+        <form (submit)="requestCode(); $event.preventDefault()" class="auth-form" novalidate>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
+            <mat-label>{{ method() === 'phone' ? 'Телефон' : 'Email' }}</mat-label>
+            <input matInput [formControl]="contact" [type]="method() === 'phone' ? 'tel' : 'email'" [attr.autocomplete]="method() === 'phone' ? 'tel' : 'email'" />
+            <mat-error>{{ method() === 'phone' ? 'Укажите корректный телефон' : 'Укажите корректный email' }}</mat-error>
+          </mat-form-field>
+          <button mat-flat-button type="submit" class="auth-submit">Получить код</button>
+          @if (notice()) {
+            <p class="auth-notice" role="status">Вход по одноразовому коду пока не подключён. Вы можете открыть демо-кабинет.</p>
+          }
+        </form>
+        <p class="auth-availability">Вход по коду пока не подключён.</p>
+        <button mat-button type="button" class="auth-demo" (click)="demoRequested.emit()">Открыть демо-кабинет</button>
+        <p class="auth-help">Нужна помощь? Обратитесь к вашему менеджеру.</p>
+      </div>
+    </section>
+  </div>
+</main>

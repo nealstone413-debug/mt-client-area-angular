@@ -64,7 +64,7 @@ type TourFilter = 'upcoming' | 'completed';
 
         <!-- Concise Tour Overview Cards Grid (Core Summary Only) -->
         @if (filteredTours().length === 0) {
-          <div class="m3-surface-card p-8 sm:p-12 text-center space-y-4">
+          <div class="m3-surface-card p-6 text-center space-y-4">
             <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">luggage</mat-icon>
             <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
               Туров в этом разделе нет

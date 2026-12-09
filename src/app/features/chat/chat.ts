@@ -14,7 +14,7 @@ import {nonBlank} from '../../shared/form-validators';
 import {TextFieldModule} from '@angular/cdk/text-field';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatInputModule} from '@angular/material/input';
-import {MatRippleModule} from '@angular/material/core';
+import {ErrorStateMatcher, MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
 import {InlineLoader} from '../../shared/inline-loader';
@@ -136,8 +136,10 @@ import {InlineLoader} from '../../shared/inline-loader';
             <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
               <mat-label>Сообщение менеджеру</mat-label>
               <textarea matInput cdkTextareaAutosize cdkAutosizeMinRows="1" cdkAutosizeMaxRows="4"
-                formControlName="text" (keydown.enter)="onEnterKey($event)"></textarea>
-              <mat-error>Введите сообщение длиной до 2000 символов</mat-error>
+                formControlName="text" [errorStateMatcher]="messageErrorMatcher" (keydown.enter)="onEnterKey($event)"></textarea>
+              @if (chatForm.controls.text.hasError('maxlength')) {
+                <mat-error>Сообщение не должно превышать 2000 символов</mat-error>
+              }
             </mat-form-field>
             <button
               type="submit"
@@ -168,6 +170,9 @@ export class ChatView {
     viewChild<ElementRef<HTMLDivElement>>('scrollContainer');
 
   readonly sending = signal(false);
+  readonly messageErrorMatcher: ErrorStateMatcher = {
+    isErrorState: (control) => !!control?.hasError('maxlength'),
+  };
 
   readonly quickPrompts = [
     'Уточнить время трансфера',
