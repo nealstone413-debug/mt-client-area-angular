@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   OnInit,
   computed,
@@ -7,6 +8,11 @@ import {
   signal,
 } from '@angular/core';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {emailAddress, nonBlank} from './shared/form-validators';
+import {MatButtonModule} from '@angular/material/button';
+import {MatFormFieldModule} from '@angular/material/form-field';
+import {MatInputModule} from '@angular/material/input';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
@@ -32,6 +38,9 @@ interface NavDestination {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
     MatIconModule,
     MatProgressBarModule,
     MatRippleModule,
@@ -56,16 +65,17 @@ export class App implements OnInit {
   readonly accountSubmitting = signal(false);
   readonly accountError = signal<string | null>(null);
 
+  readonly avatarPreview = signal<string | null>(null);
   readonly accountForm = new FormGroup({
-    contractCode: new FormControl('MPT-2026-4812', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
-    email: new FormControl('a.morozov@example.ru', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.email],
-    }),
+    fullName: new FormControl('', {nonNullable: true, validators: [nonBlank, Validators.maxLength(120)]}),
+    phone: new FormControl('', {nonNullable: true, validators: [nonBlank, Validators.maxLength(32)]}),
+    email: new FormControl('', {nonNullable: true, validators: [nonBlank, emailAddress, Validators.maxLength(254)]}),
   });
+
+  constructor() {
+    const changeDetector = inject(ChangeDetectorRef);
+    this.accountForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+  }
 
   readonly navItems: NavDestination[] = [
     {id: 'overview', label: 'Обзор', shortLabel: 'Обзор', icon: 'home'},
@@ -102,27 +112,51 @@ export class App implements OnInit {
   }
 
   openAccountModal(): void {
+    const client = this.store.client();
+    if (!client) return;
+    this.accountForm.reset({fullName: client.fullName, phone: client.phone, email: client.email});
+    this.avatarPreview.set(client.avatarUrl ?? null);
     this.accountError.set(null);
     this.showAccountModal.set(true);
   }
 
   closeAccountModal(): void {
-    this.showAccountModal.set(false);
+    if (!this.accountSubmitting()) this.showAccountModal.set(false);
   }
 
-  async onSwitchAccount(): Promise<void> {
-    if (this.accountForm.invalid || this.accountSubmitting()) return;
-    this.accountSubmitting.set(true);
-    this.accountError.set(null);
-
-    const {contractCode, email} = this.accountForm.getRawValue();
-    const res = await this.store.signInByContract(contractCode, email);
-    this.accountSubmitting.set(false);
-
-    if (!res.ok) {
-      this.accountError.set(res.message ?? 'Не удалось войти по договору.');
+  onAvatarSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 300000) {
+      this.accountError.set('Выберите JPG, PNG или WebP размером до 300 КБ.');
+      input.value = '';
       return;
     }
-    this.showAccountModal.set(false);
+    this.accountError.set(null);
+    const reader = new FileReader();
+    reader.onload = () => { if (typeof reader.result === 'string') this.avatarPreview.set(reader.result); };
+    reader.onerror = () => this.accountError.set('Не удалось прочитать фотографию.');
+    reader.readAsDataURL(file);
+    input.value = '';
+  }
+
+  async saveProfile(): Promise<void> {
+    if (this.accountForm.invalid || this.accountSubmitting()) return;
+    const values = this.accountForm.getRawValue();
+    if (!values.fullName.trim() || !values.phone.trim()) {
+      this.accountError.set('Заполните ФИО и телефон.');
+      return;
+    }
+    this.accountSubmitting.set(true);
+    this.accountError.set(null);
+    try {
+      await this.store.updateProfile({...values, avatarUrl: this.avatarPreview()});
+      this.showAccountModal.set(false);
+    } catch {
+      this.accountError.set('Не удалось сохранить профиль. Попробуйте ещё раз.');
+    } finally {
+      this.accountSubmitting.set(false);
+    }
   }
 }

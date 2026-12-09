@@ -71,30 +71,6 @@
   background-color: var(--md-sys-color-surface-container-high);
 }
 
-/* M3 Filled Input Container (borderless until focused) */
-.m3-filled-input {
-  background-color: var(--md-sys-color-surface-container-low);
-  border: 2px solid transparent;
-  border-radius: var(--md-sys-shape-corner-large);
-  color: var(--md-sys-color-on-surface);
-  transition: background-color var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard),
-    border-color var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
-}
-
-.dark .m3-filled-input {
-  background-color: var(--md-sys-color-surface-container-high);
-}
-
-.m3-filled-input:focus {
-  outline: none;
-  border-color: var(--md-sys-color-primary);
-  background-color: var(--md-sys-color-surface-container-lowest);
-}
-
-.dark .m3-filled-input:focus {
-  background-color: var(--md-sys-color-surface-container-highest);
-}
-
 /* M3 State Layer (hover 8%, focus/pressed 10%) - replaces opacity hacks */
 .m3-state {
   position: relative;
@@ -149,7 +125,9 @@
   transform: scaleX(1);
 }
 
-.m3-nav-indicator-state {
+.mat-ripple.m3-nav-indicator-state {
+  position: absolute;
+  inset: 0;
   color: var(--md-sys-color-on-surface);
 }
 
@@ -174,12 +152,20 @@
   }
 }
 
+/* The desktop rail can be used with a pointer even when a preview reports touch capability. */
+.m3-rail-item:hover .m3-nav-indicator-state::before {
+  opacity: var(--md-sys-state-hover);
+}
+
 .m3-nav-item:focus-visible .m3-nav-indicator-state {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }
 
-.m3-nav-item:focus-visible .m3-nav-indicator-state::before,
+.m3-nav-item:focus-visible .m3-nav-indicator-state::before {
+  opacity: var(--md-sys-state-focus);
+}
+
 .m3-nav-item:active .m3-nav-indicator-state::before {
   opacity: var(--md-sys-state-pressed);
 }

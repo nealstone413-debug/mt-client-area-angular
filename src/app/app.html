@@ -60,7 +60,7 @@
             matRipple
             (click)="selectNav(item.id)"
             [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
-            class="w-full h-14 px-4 rounded-full flex items-center justify-between gap-3 text-base transition-colors cursor-pointer whitespace-nowrap"
+            class="m3-state w-full h-14 px-4 rounded-full flex items-center justify-between gap-3 text-base transition-colors cursor-pointer whitespace-nowrap"
             [class]="
               store.activeSection() === item.id
                 ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-bold'
@@ -119,7 +119,11 @@
             class="w-full min-h-[64px] p-3 rounded-3xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:opacity-90 flex items-center gap-3 transition-opacity text-left cursor-pointer"
           >
             <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center shrink-0">
-              {{ clientInitials() }}
+              @if (store.client()?.avatarUrl; as avatar) {
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+              } @else {
+                {{ clientInitials() }}
+              }
             </span>
             <span class="min-w-0 flex-1">
               <span class="block text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
@@ -170,7 +174,7 @@
             type="button"
             (click)="selectNav(item.id)"
             [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
-            class="m3-nav-item group w-full flex flex-col items-center gap-1 py-1 cursor-pointer"
+            class="m3-nav-item m3-rail-item group w-full flex flex-col items-center gap-1 py-1 cursor-pointer"
           >
             <span class="relative w-14 h-8 flex items-center justify-center">
               <span
@@ -252,7 +256,11 @@
             class="h-12 w-12 flex items-center justify-center cursor-pointer rounded-full"
           >
             <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center">
-              {{ clientInitials() }}
+              @if (store.client()?.avatarUrl; as avatar) {
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+              } @else {
+                {{ clientInitials() }}
+              }
             </span>
           </button>
         }
@@ -322,7 +330,11 @@
           class="lg:hidden h-12 w-12 flex items-center justify-center cursor-pointer"
         >
           <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center">
-            {{ clientInitials() }}
+            @if (store.client()?.avatarUrl; as avatar) {
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+              } @else {
+                {{ clientInitials() }}
+              }
           </span>
         </button>
       </div>
@@ -492,105 +504,48 @@
       aria-modal="true"
       aria-labelledby="account-modal-title"
     >
-      <div class="w-full max-w-md rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6">
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="account-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-              Профиль клиента
-            </h2>
-            <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-              {{ store.bitrix()?.portalLabel ?? 'Bitrix24 CRM' }}
-            </p>
-          </div>
-          <button
-            type="button"
-            (click)="closeAccountModal()"
-            aria-label="Закрыть окно"
-            class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0"
-          >
-            <mat-icon class="!text-[24px] !w-6 !h-6">close</mat-icon>
+      <div class="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6">
+        <div class="flex items-center justify-between gap-4">
+          <h2 id="account-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">Профиль клиента</h2>
+          <button type="button" (click)="closeAccountModal()" aria-label="Закрыть окно" class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0">
+            <mat-icon>close</mat-icon>
           </button>
         </div>
-
-        @if (store.client(); as client) {
-          <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-2">
-            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ client.fullName }}</div>
-            <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">
-              {{ client.loyaltyLevel }} · {{ client.phone }}
-            </div>
-            <div class="pt-2">
-              <button
-                type="button"
-                matRipple
-                (click)="store.syncWithBitrix()"
-                [disabled]="store.syncingBitrix()"
-                [attr.aria-busy]="store.syncingBitrix()"
-                class="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold disabled:opacity-[0.38] cursor-pointer"
-              >
-                @if (store.syncingBitrix()) {
-                  <app-inline-loader [size]="18" label="Синхронизация с Bitrix24" />
-                  <span>Синхронизируем...</span>
-                } @else {
-                  <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">sync</mat-icon>
-                  <span>Синхронизировать Bitrix24</span>
-                }
+        <form [formGroup]="accountForm" (ngSubmit)="saveProfile()" class="flex flex-col gap-6">
+          <div class="flex items-center gap-4">
+            <span class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden">
+              @if (avatarPreview(); as avatar) { <img [src]="avatar" alt="" class="w-full h-full object-cover" /> } @else { {{ clientInitials() }} }
+            </span>
+            <div>
+              <button type="button" mat-button (click)="avatarInput.click()">
+                <mat-icon>photo_camera</mat-icon>
+                {{ avatarPreview() ? 'Изменить фото' : 'Добавить фото' }}
               </button>
+              <input #avatarInput type="file" accept="image/jpeg,image/png,image/webp" (change)="onAvatarSelected($event)" class="sr-only" tabindex="-1" aria-hidden="true" />
+              <p class="text-sm mt-1 text-[var(--md-sys-color-on-surface-variant)]">JPG, PNG или WebP до 300 КБ</p>
+              @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null)" class="text-sm underline cursor-pointer">Удалить фото</button> }
             </div>
           </div>
-        }
-
-        <form [formGroup]="accountForm" (ngSubmit)="onSwitchAccount()" class="space-y-4">
-          <div>
-            <label for="contract-code-input" class="block text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-2">
-              Номер договора
-            </label>
-            <input
-              id="contract-code-input"
-              type="text"
-              formControlName="contractCode"
-              class="m3-filled-input w-full h-14 px-4 tabular-nums text-base"
-            />
-          </div>
-
-          <div>
-            <label for="contract-email-input" class="block text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-2">
-              E-mail из договора
-            </label>
-            <input
-              id="contract-email-input"
-              type="email"
-              formControlName="email"
-              class="m3-filled-input w-full h-14 px-4 text-base"
-            />
-          </div>
-
-          @if (accountError()) {
-            <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">
-              {{ accountError() }}
-            </p>
-          }
-
-          <div class="pt-2 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              (click)="closeAccountModal()"
-              class="h-12 px-5 rounded-full text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer"
-            >
-              Закрыть
-            </button>
-            <button
-              type="submit"
-              matRipple
-              [disabled]="accountSubmitting() || accountForm.invalid"
-              [attr.aria-busy]="accountSubmitting()"
-              class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer"
-            >
-              @if (accountSubmitting()) {
-                <app-inline-loader [size]="18" label="Проверка договора" />
-                <span>Проверяем...</span>
-              } @else {
-                <span>Войти по договору</span>
-              }
+          <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+            <mat-label>ФИО</mat-label>
+            <input matInput autocomplete="name" formControlName="fullName" />
+            <mat-error>Укажите ФИО (до 120 символов)</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+            <mat-label>Телефон</mat-label>
+            <input matInput type="tel" autocomplete="tel" formControlName="phone" />
+            <mat-error>Укажите телефон (до 32 символов)</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+            <mat-label>Email</mat-label>
+            <input matInput type="email" autocomplete="email" formControlName="email" />
+            <mat-error>Укажите корректный email</mat-error>
+          </mat-form-field>
+          @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" (click)="closeAccountModal()" class="h-12 px-5 rounded-full text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
+            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
+              @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
             </button>
           </div>
         </form>

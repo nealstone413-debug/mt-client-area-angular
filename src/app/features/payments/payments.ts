@@ -1,5 +1,10 @@
-import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, signal} from '@angular/core';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {emailAddress} from '../../shared/form-validators';
+import {MatFormFieldModule} from '@angular/material/form-field';
+import {MatInputModule} from '@angular/material/input';
+import {MatSelectModule} from '@angular/material/select';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
@@ -13,6 +18,9 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
     MatIconModule,
     MatProgressBarModule,
     MatRippleModule,
@@ -94,17 +102,14 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 </div>
 
                 @if (store.unpaidTours().length > 1) {
-                  <select
-                    aria-label="Выбрать договор к оплате"
-                    [formControl]="paymentForm.controls.tourId"
-                    class="m3-filled-input w-full h-14 px-4 text-base font-medium"
-                  >
-                    @for (item of store.unpaidTours(); track item.id) {
-                      <option [value]="item.id">
-                        {{ item.title }} ({{ item.contractNumber }}) — {{ item.totalAmount - item.paidAmount | rub }}
-                      </option>
-                    }
-                  </select>
+                  <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                    <mat-label>Договор к оплате</mat-label>
+                    <mat-select [formControl]="paymentForm.controls.tourId">
+                      @for (item of store.unpaidTours(); track item.id) {
+                        <mat-option [value]="item.id">{{ item.title }} ({{ item.contractNumber }}) — {{ item.totalAmount - item.paidAmount | rub }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
                 }
 
                 <div class="space-y-2">
@@ -127,39 +132,18 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
             }
 
             <form [formGroup]="paymentForm" (ngSubmit)="onSubmitPayment()" class="space-y-6">
-              <!-- Amount Field (56dp height, 16dp inset, 8dp label gap, 12dp preset gap) -->
-              <div class="space-y-3">
-                <label for="payment-amount" class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                  Сумма к оплате
-                </label>
-                <div class="relative">
-                  <input
-                    id="payment-amount"
-                    type="number"
-                    min="100"
-                    [max]="remainingForSelected()"
-                    step="100"
-                    formControlName="amount"
-                    class="m3-filled-input w-full h-14 px-4 pr-12 tabular-nums text-2xl font-extrabold"
-                  />
-                  <span class="absolute right-4 top-1/2 -translate-y-1/2 tabular-nums text-lg font-bold text-[var(--md-sys-color-on-surface-variant)]">
-                    ₽
-                  </span>
-                </div>
-              </div>
+              <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                <mat-label>Сумма к оплате</mat-label>
+                <input matInput id="payment-amount" type="number" min="100" [max]="remainingForSelected()" step="100" formControlName="amount" class="tabular-nums" />
+                <span matTextSuffix>₽</span>
+                <mat-error>Укажите сумму от 100 ₽ до остатка по договору</mat-error>
+              </mat-form-field>
 
-              <!-- Receipt E-mail Field -->
-              <div class="space-y-3">
-                <label for="payer-email" class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-                  E-mail для чека
-                </label>
-                <input
-                  id="payer-email"
-                  type="email"
-                  formControlName="payerEmail"
-                  class="m3-filled-input w-full h-14 px-4 text-base"
-                />
-              </div>
+              <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                <mat-label>E-mail для чека</mat-label>
+                <input matInput id="payer-email" type="email" autocomplete="email" formControlName="payerEmail" />
+                <mat-error>Укажите корректный email</mat-error>
+              </mat-form-field>
 
               <!-- Payment Method Tiles (12dp gap, 20dp padding, 96dp height) -->
               <div class="space-y-3">
@@ -310,13 +294,15 @@ export class PaymentsView {
     }),
     payerEmail: new FormControl('a.morozov@example.ru', {
       nonNullable: true,
-      validators: [Validators.email],
+      validators: [emailAddress, Validators.maxLength(254)],
     }),
   });
 
+  readonly selectedTourId = toSignal(this.paymentForm.controls.tourId.valueChanges, {initialValue: this.paymentForm.controls.tourId.value});
+
   readonly selectedPayTour = computed<TourBooking | null>(() => {
     const unpaid = this.store.unpaidTours();
-    const chosenId = this.paymentForm.controls.tourId.value;
+    const chosenId = this.selectedTourId();
     return unpaid.find((t) => t.id === chosenId) ?? unpaid[0] ?? null;
   });
 
@@ -327,6 +313,20 @@ export class PaymentsView {
   });
 
   constructor() {
+    const changeDetector = inject(ChangeDetectorRef);
+    this.paymentForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.paymentForm.controls.tourId.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => {
+      const tour = this.store.unpaidTours().find((item) => item.id === id);
+      if (tour) this.paymentForm.controls.amount.setValue(Math.max(0, tour.totalAmount - tour.paidAmount));
+      this.submitError.set(null);
+    });
+    effect(() => {
+      const remaining = this.remainingForSelected();
+      const amount = this.paymentForm.controls.amount;
+      amount.setValidators([Validators.required, Validators.min(100), Validators.max(remaining)]);
+      amount.updateValueAndValidity({emitEvent: false});
+      changeDetector.markForCheck();
+    });
     effect(() => {
       const unpaid = this.store.unpaidTours();
       const focus = this.store.paymentFocusTourId();

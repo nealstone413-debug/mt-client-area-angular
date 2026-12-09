@@ -35,6 +35,7 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
+app.use('/api/portal/profile', express.json({limit: '512kb'}));
 app.use(express.json({limit: '64kb'}));
 
 // Derive internal client-session HMAC key automatically (no extra PORTAL_SESSION_SECRET required)
@@ -270,6 +271,27 @@ app.get(
     res.json(user);
   },
 );
+
+// MVP profile changes are retained in the in-memory store for this server session.
+app.put('/api/portal/profile', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+  const client = store.clients.find((item) => item.id === req.portalSession!.clientId);
+  if (!client) { res.status(404).json({error: 'Профиль клиента не найден.'}); return; }
+  const {fullName, phone, email, avatarUrl} = req.body ?? {};
+  if (typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 120 ||
+      typeof phone !== 'string' || !phone.trim() || phone.trim().length > 32 ||
+      typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+      (avatarUrl !== null && (typeof avatarUrl !== 'string' || avatarUrl.length > 400030 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarUrl)))) {
+    res.status(400).json({error: 'Проверьте данные профиля и формат фотографии.'}); return;
+  }
+  client.fullName = fullName.trim();
+  const names = client.fullName.split(/\s+/);
+  client.shortName = names.length > 1 ? `${names[0]} ${names[names.length - 1]}` : names[0];
+  client.phone = phone.trim();
+  client.email = email.trim();
+  client.avatarUrl = avatarUrl ?? undefined;
+  client.profileEdited = true;
+  res.json(client);
+});
 
 /**
  * GET /api/bitrix/tours
