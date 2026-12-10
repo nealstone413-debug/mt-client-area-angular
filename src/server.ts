@@ -7,27 +7,20 @@ import {
 import crypto from 'node:crypto';
 import express, {NextFunction, Request, Response} from 'express';
 import {join} from 'node:path';
+import {EmailLogin} from './server/email-login';
+import {findAccountByEmail} from './server/crm-account';
+import {OtpChallenges} from './server/otp-challenges';
+import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {
   buildDashboardBookingData,
-  callBitrixMethod,
   createInitialPortalStore,
   getVibeCodeApiKey,
-  probeVibeCodeGateway,
-  syncClientBookingsWithBitrix,
 } from './server/bitrix-vibecode';
 import type {
   AuthSessionResponse,
-  ChatMessage,
-  CreatePaymentRequest,
-  CreatePaymentResponse,
-  Payment,
-  PaymentMethod,
   PaymentStatus,
   PortalSnapshot,
-  SendMessageRequest,
-  SendMessageResponse,
   TourStage,
-  TravelDocument,
 } from './shared/portal.models';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -57,6 +50,17 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const store = createInitialPortalStore();
 // Sessions are process-local, like the rest of the MVP store.
 const activeSessions = new Map<string, number>();
+const emailLogin = new EmailLogin(
+  new OtpChallenges(),
+  (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
+  (email, code) => sendOtpEmail(getVibeMailConfig(), email, code),
+);
+
+// Demo data must never trigger CRM reads or writes.
+async function syncDemoBookings(clientId: string) {
+  return {...store.bitrix, connected: false, mode: 'sandbox' as const, portalLabel: 'Демо-данные', syncedDealsCount: store.tours.filter(t => t.clientId === clientId).length};
+}
+
 
 interface VerifiedSession {
   clientId: string;
@@ -157,49 +161,16 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function formatRub(amount: number): string {
-  return `${new Intl.NumberFormat('ru-RU').format(amount)} ₽`;
-}
-
-function formatNowShort(): string {
-  return new Intl.DateTimeFormat('ru-RU', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date());
-}
-
 /**
  * POST /api/auth/session
- * Issues a server-signed Bearer token for client access by contract code or default MVP client.
+ * Issues a session for isolated demo data when demo mode is explicitly enabled.
  */
 app.post('/api/auth/session', (req: Request, res: Response) => {
-  const body = (req.body ?? {}) as {contractCode?: unknown; email?: unknown};
-  const requestedCode =
-    typeof body.contractCode === 'string'
-      ? body.contractCode.trim().toUpperCase()
-      : '';
-  const requestedEmail =
-    typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-
-  let client = store.clients[0];
-
-  if (requestedCode || requestedEmail) {
-    const matched = store.clients.find(
-      (c) =>
-        (!requestedCode || c.contractCode.toUpperCase() === requestedCode) &&
-        (!requestedEmail || c.email.toLowerCase() === requestedEmail),
-    );
-    if (!matched) {
-      res.status(404).json({
-        error:
-          'Договор с указанными данными не найден. Используйте MPT-2026-4812 для демо-входа.',
-      });
-      return;
-    }
-    client = matched;
+  if (process.env['ENABLE_DEMO_MODE'] !== 'true' || req.body?.demo !== true) {
+    res.status(403).json({error: 'Демо-вход недоступен. Вход по коду пока не подключён.'});
+    return;
   }
+  const client = store.clients[0];
 
   const {token, expiresAt} = signSessionToken(client.id);
   const response: AuthSessionResponse = {
@@ -214,6 +185,57 @@ app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, r
   const token = req.headers.authorization!.slice(7).trim();
   activeSessions.delete(token);
   res.json({ok: true});
+});
+
+app.post('/api/auth/email/request', async (req: Request, res: Response) => {
+  const email: unknown = req.body?.email;
+  if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    res.status(400).json({error: 'Укажите корректный email.'});
+    return;
+  }
+  try {
+    const challengeId = await emailLogin.request(email, req.socket.remoteAddress ?? 'unknown');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({challengeId});
+  } catch (error) {
+    if (error instanceof Error && error.message === 'RATE_LIMITED') {
+      res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'});
+      return;
+    }
+    // Do not disclose account existence or delivery failures to unauthenticated callers.
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
+  }
+});
+
+app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
+  const {challengeId, code} = req.body ?? {};
+  if (typeof challengeId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(challengeId) ||
+      typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+    res.status(400).json({error: 'Проверьте код и повторите попытку.'});
+    return;
+  }
+  try {
+    const identity = await emailLogin.verify(challengeId, code);
+    if (!identity) {
+      res.status(401).json({error: 'Код неверен или срок его действия истёк.'});
+      return;
+    }
+    const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(session);
+  } catch {
+    res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});
+  }
+});
+
+// CRM sessions must never read or modify the shared demo store.
+app.use(['/api/bitrix', '/api/portal'], requireClientSession, (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  if (req.portalSession?.clientId.startsWith('crm:')) {
+    res.status(503).json({error: 'Вход выполнен. Загрузка данных CRM ещё не подключена.'});
+    return;
+  }
+  next();
 });
 
 const VALID_TOUR_STAGES = new Set<TourStage>([
@@ -235,13 +257,12 @@ app.get(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    const probe = await probeVibeCodeGateway();
     const clientTours = store.tours.filter((t) => t.clientId === clientId);
 
     store.bitrix = {
-      connected: probe.connected,
-      mode: probe.connected ? 'live' : 'sandbox',
-      portalLabel: probe.portalLabel,
+      connected: false,
+      mode: 'sandbox',
+      portalLabel: 'Демо-данные',
       lastSyncedAt: new Date().toISOString(),
       syncedDealsCount: Math.max(store.bitrix.syncedDealsCount, clientTours.length),
     };
@@ -259,7 +280,7 @@ app.get(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    await syncClientBookingsWithBitrix(store, clientId);
+    await syncDemoBookings(clientId);
     const dashboard = buildDashboardBookingData(store, clientId);
     if (!dashboard) {
       res.status(404).json({error: 'Профиль клиента не найден.'});
@@ -410,7 +431,7 @@ app.post(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    await syncClientBookingsWithBitrix(store, clientId);
+    await syncDemoBookings(clientId);
     const dashboard = buildDashboardBookingData(store, clientId);
     if (!dashboard) {
       res.status(404).json({error: 'Профиль клиента не найден.'});
@@ -429,7 +450,7 @@ app.get(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    await syncClientBookingsWithBitrix(store, clientId);
+    await syncDemoBookings(clientId);
     const dashboard = buildDashboardBookingData(store, clientId);
     if (!dashboard) {
       res.status(404).json({error: 'Профиль клиента не найден.'});
@@ -458,7 +479,7 @@ app.post(
   requireClientSession,
   async (req: AuthenticatedRequest, res: Response) => {
     const clientId = req.portalSession!.clientId;
-    const status = await syncClientBookingsWithBitrix(store, clientId);
+    const status = await syncDemoBookings(clientId);
     res.json(status);
   },
 );
@@ -467,170 +488,9 @@ app.post(
  * POST /api/portal/payments
  * Processes an online payment for an owned tour, updates balance/stage, generates receipt, and logs to Bitrix24.
  */
-app.post(
-  '/api/portal/payments',
-  requireClientSession,
-  async (req: AuthenticatedRequest, res: Response) => {
-    const clientId = req.portalSession!.clientId;
-    const body = (req.body ?? {}) as Partial<CreatePaymentRequest>;
-
-    if (
-      typeof body.tourId !== 'string' ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(body.tourId)
-    ) {
-      res.status(400).json({error: 'Некорректный идентификатор тура.'});
-      return;
-    }
-
-    const allowedMethods: PaymentMethod[] = ['card', 'sbp', 'mir_pay'];
-    if (!body.method || !allowedMethods.includes(body.method)) {
-      res.status(400).json({error: 'Выбран неподдерживаемый способ оплаты.'});
-      return;
-    }
-
-    const amount = Number(body.amount);
-    if (!Number.isFinite(amount) || amount < 100 || !Number.isInteger(amount)) {
-      res
-        .status(400)
-        .json({error: 'Сумма платежа должна быть целым числом от 100 ₽.'});
-      return;
-    }
-
-    const tour = store.tours.find(
-      (t) => t.id === body.tourId && t.clientId === clientId,
-    );
-    if (!tour) {
-      res.status(404).json({error: 'Бронирование не найдено.'});
-      return;
-    }
-
-    const remaining = Math.max(0, tour.totalAmount - tour.paidAmount);
-    if (remaining <= 0) {
-      res.status(400).json({error: 'Этот тур уже полностью оплачен.'});
-      return;
-    }
-    if (amount > remaining) {
-      res.status(400).json({
-        error: `Сумма превышает остаток к оплате (${formatRub(remaining)}).`,
-      });
-      return;
-    }
-
-    const sanitizedLast4 =
-      typeof body.cardLast4 === 'string' && /^\d{4}$/.test(body.cardLast4)
-        ? body.cardLast4
-        : undefined;
-
-    const methodLabels: Record<PaymentMethod, string> = {
-      card: sanitizedLast4
-        ? `Банковская карта ···· ${sanitizedLast4}`
-        : 'Банковская карта МИР / Visa / MC',
-      sbp: 'СБП (Система быстрых платежей)',
-      mir_pay: 'Mir Pay (Онлайн)',
-    };
-
-    const receiptNumber = `ЧК-2026-${Math.floor(90000 + Math.random() * 9000)}`;
-    const nowFormatted = formatNowShort();
-
-    // Attempt Bitrix24 CRM timeline sync via VibeCode gateway
-    const bitrixCall = await callBitrixMethod('crm.timeline.comment.add', {
-      fields: {
-        ENTITY_ID: tour.bitrixDealId.replace(/\D/g, ''),
-        ENTITY_TYPE: 'deal',
-        COMMENT: `Клиент внёс онлайн-оплату ${formatRub(amount)} (${methodLabels[body.method]}). Квитанция ${receiptNumber}.`,
-      },
-    });
-
-    tour.paidAmount += amount;
-    const fullyPaid = tour.paidAmount >= tour.totalAmount;
-
-    if (fullyPaid && tour.stage === 'awaiting_payment') {
-      tour.stage = 'confirmed';
-      tour.stageLabel = 'Оплачен 100% · Готовим документы';
-      tour.statusSteps = tour.statusSteps.map((step) => {
-        if (step.key === 'awaiting_payment') {
-          return {
-            ...step,
-            label: 'Оплачено 100%',
-            completed: true,
-            current: false,
-            dateLabel: 'Сегодня',
-          };
-        }
-        if (step.key === 'documents_ready') {
-          return {...step, current: true, dateLabel: 'В выпуске'};
-        }
-        return step;
-      });
-
-      // Mark pending voucher as preparing/ready if desired or update status note
-      const pendingVoucher = store.documents.find(
-        (d) =>
-          d.tourId === tour.id &&
-          d.clientId === clientId &&
-          d.status === 'pending',
-      );
-      if (pendingVoucher) {
-        pendingVoucher.updatedAt = 'Выпускается менеджером';
-        pendingVoucher.summary =
-          'Оплата 100% получена. Менеджер оформляет финальный ваучер отеля.';
-      }
-    }
-
-    const transaction: Payment = {
-      id: `pay-${Date.now()}`,
-      clientId,
-      tourId: tour.id,
-      tourTitle: tour.title,
-      contractNumber: tour.contractNumber,
-      amount,
-      currency: 'RUB',
-      method: body.method,
-      methodLabel: methodLabels[body.method],
-      status: 'succeeded',
-      createdAt: nowFormatted,
-      receiptNumber,
-      cardLast4: sanitizedLast4,
-      bitrixSynced: bitrixCall.ok || store.bitrix.mode === 'sandbox',
-    };
-
-    const receiptDocument: TravelDocument = {
-      id: `doc-rcp-${Date.now()}`,
-      clientId,
-      tourId: tour.id,
-      tourTitle: tour.title,
-      contractNumber: tour.contractNumber,
-      type: 'receipt',
-      typeLabel: 'Квитанция об онлайн-оплате',
-      title: `Чек ${receiptNumber} · ${formatRub(amount)}`,
-      fileFormat: 'HTML',
-      fileSize: '48 КБ',
-      status: 'ready',
-      updatedAt: 'Сегодня',
-      summary: `Электронная квитанция об оплате по договору ${tour.contractNumber} (${methodLabels[body.method]}).`,
-      details: [
-        {label: 'Номер квитанции', value: receiptNumber},
-        {label: 'Договор', value: tour.contractNumber},
-        {label: 'Сумма платежа', value: formatRub(amount)},
-        {label: 'Способ оплаты', value: methodLabels[body.method]},
-        {
-          label: 'Остаток по договору',
-          value: formatRub(Math.max(0, tour.totalAmount - tour.paidAmount)),
-        },
-      ],
-    };
-
-    store.payments.unshift(transaction);
-    store.documents.unshift(receiptDocument);
-
-    const response: CreatePaymentResponse = {
-      transaction,
-      receiptDocument,
-      updatedTour: tour,
-    };
-    res.status(201).json(response);
-  },
-);
+app.post('/api/portal/payments', requireClientSession, (_req: Request, res: Response) => {
+  res.status(503).json({error: 'Онлайн-оплата пока не подключена.'});
+});
 
 /**
  * GET /api/portal/documents/:id/download
@@ -703,7 +563,7 @@ app.get(
       ${detailsRows}
     </table>
     <div style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:16px">
-      Поддержка Megapolus Tours 24/7: +7 (495) 640-18-99 · Документ сформирован из CRM Bitrix24.
+      Поддержка Megapolus Tours 24/7: +7 (495) 640-18-99 · Демонстрационный документ.
     </div>
   </div>
 </body>
@@ -724,102 +584,9 @@ app.get(
  * POST /api/portal/chat/messages
  * Appends a client message, syncs to Bitrix24 CRM timeline via VibeCode when connected, and returns reply.
  */
-app.post(
-  '/api/portal/chat/messages',
-  requireClientSession,
-  async (req: AuthenticatedRequest, res: Response) => {
-    const clientId = req.portalSession!.clientId;
-    const body = (req.body ?? {}) as Partial<SendMessageRequest>;
-
-    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
-    if (!rawText || rawText.length > 2000) {
-      res
-        .status(400)
-        .json({error: 'Сообщение должно содержать от 1 до 2000 символов.'});
-      return;
-    }
-
-    const client = store.clients.find((c) => c.id === clientId);
-    if (!client) {
-      res.status(404).json({error: 'Профиль клиента не найден.'});
-      return;
-    }
-
-    let tourRef: string | undefined;
-    let bitrixDealNumericId: string | undefined;
-    if (typeof body.tourId === 'string' && body.tourId.trim()) {
-      const ownedTour = store.tours.find(
-        (t) => t.id === body.tourId && t.clientId === clientId,
-      );
-      if (ownedTour) {
-        tourRef = ownedTour.contractNumber;
-        bitrixDealNumericId = ownedTour.bitrixDealId.replace(/\D/g, '');
-      }
-    }
-
-    const bitrixCall = await callBitrixMethod('crm.timeline.comment.add', {
-      fields: {
-        ENTITY_ID: bitrixDealNumericId ?? '94812',
-        ENTITY_TYPE: 'deal',
-        COMMENT: `Сообщение клиента из ЛК (${client.shortName}): ${rawText}`,
-      },
-    });
-
-    const clientMessage: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      clientId,
-      sender: 'client',
-      senderName: client.shortName,
-      text: rawText,
-      timestamp: formatNowShort(),
-      tourRef,
-      read: true,
-      syncedToBitrix: bitrixCall.ok || store.bitrix.mode === 'sandbox',
-    };
-    store.messages.push(clientMessage);
-
-    // Mark prior manager messages as read
-    for (const msg of store.messages) {
-      if (msg.clientId === clientId && msg.sender === 'manager') {
-        msg.read = true;
-      }
-    }
-
-    // Contextual automated confirmation from manager concierge in MVP mode
-    const lower = rawText.toLowerCase();
-    let replyText =
-      'Приняла ваше сообщение в работу и зафиксировала обращение в Bitrix24. Уточню детали у партнёров и отвечу вам в течение 10 минут.';
-    if (lower.includes('трансфер') || lower.includes('самол')) {
-      replyText =
-        'Проверила заявку на трансфер в бронировании — встречающая сторона подтвердила подачу к времени прилёта. Если потребуется детское кресло или доп. багаж, напишите, я добавлю примечание.';
-    } else if (lower.includes('оплат') || lower.includes('чек') || lower.includes('сбп')) {
-      replyText =
-        'Оплату можно провести онлайн картой, через СБП или Mir Pay в разделе «Оплата». Чек и обновление баланса по договору сразу появятся в личном кабинете и в CRM Bitrix24.';
-    } else if (lower.includes('виз') || lower.includes('документ') || lower.includes('ваучер')) {
-      replyText =
-        'Все актуальные ваучеры, маршрутные квитанции и страховые полисы доступны для скачивания в подробной информации о вашей путёвке в разделе «Мои туры». Если понадобится печатный экземпляр с синей печатью — подготовим в офисе на Тверской.';
-    }
-
-    const managerReply: ChatMessage = {
-      id: `msg-${Date.now() + 1}`,
-      clientId,
-      sender: 'manager',
-      senderName: store.manager.fullName,
-      text: replyText,
-      timestamp: formatNowShort(),
-      tourRef,
-      read: true,
-      syncedToBitrix: bitrixCall.ok || store.bitrix.mode === 'sandbox',
-    };
-    store.messages.push(managerReply);
-
-    const response: SendMessageResponse = {
-      clientMessage,
-      managerReply,
-    };
-    res.status(201).json(response);
-  },
-);
+app.post('/api/portal/chat/messages', requireClientSession, (_req: Request, res: Response) => {
+  res.status(503).json({error: 'Чат с менеджером пока не подключён.'});
+});
 
 /**
  * POST /api/portal/chat/read

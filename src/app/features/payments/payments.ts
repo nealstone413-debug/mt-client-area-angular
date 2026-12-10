@@ -36,7 +36,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
             Онлайн-оплата
           </h2>
           <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-            Без комиссии · Мгновенный чек 54-ФЗ и обновление статуса в Bitrix24
+            Онлайн-оплата пока не подключена. Данные приведены для демонстрации.
           </p>
         </div>
 
@@ -220,7 +220,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
               <button
                 type="submit"
                 matRipple
-                [disabled]="submitting() || paymentForm.invalid"
+                [disabled]="true"
                 [attr.aria-busy]="submitting()"
                 class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold m3-state disabled:opacity-[0.38] transition-colors cursor-pointer"
               >

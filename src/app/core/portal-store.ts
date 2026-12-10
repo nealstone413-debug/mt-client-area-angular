@@ -116,6 +116,11 @@ export class PortalStore {
     }
   }
 
+  async startDemo(): Promise<void> {
+    await firstValueFrom(this.bitrix24.authenticateSession({demo: true}));
+    await this.initialize();
+  }
+
   async initialize(): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) {
       return;
@@ -128,9 +133,12 @@ export class PortalStore {
         this.bitrix24.getDashboardBookingData(),
       );
       this.applyDashboardData(dashboard);
-    } catch {
+    } catch (error: unknown) {
       this.error.set(
-        'Не удалось загрузить данные личного кабинета. Проверьте подключение и повторите попытку.',
+        typeof error === 'object' && error !== null && 'error' in error &&
+        typeof (error as {error?: {error?: unknown}}).error?.error === 'string'
+          ? (error as {error: {error: string}}).error.error
+          : 'Не удалось загрузить данные личного кабинета. Проверьте подключение и повторите попытку.',
       );
     } finally {
       this.loading.set(false);
@@ -158,29 +166,6 @@ export class PortalStore {
     const client = await firstValueFrom(this.bitrix24.updateProfile(profile));
     this.client.set(client);
     this.notify('Профиль сохранён');
-  }
-
-  async signInByContract(
-    contractCode: string,
-    email: string,
-  ): Promise<{ok: boolean; message?: string}> {
-    try {
-      const session = await firstValueFrom(
-        this.bitrix24.authenticateSession({contractCode, email}),
-      );
-      await this.initialize();
-      this.notify(`Вы вошли по договору ${session.client.contractCode}`);
-      return {ok: true};
-    } catch (err: unknown) {
-      const serverMsg =
-        typeof err === 'object' &&
-        err !== null &&
-        'error' in err &&
-        typeof (err as {error?: {error?: string}}).error?.error === 'string'
-          ? (err as {error: {error: string}}).error.error
-          : 'Не удалось подтвердить номер договора.';
-      return {ok: false, message: serverMsg};
-    }
   }
 
   navigate(section: PortalSection, tourId?: string): void {
