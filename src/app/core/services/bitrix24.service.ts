@@ -1,6 +1,7 @@
 import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
 import {Injectable, computed, inject, signal} from '@angular/core';
 import {Observable, of, switchMap, tap, throwError} from 'rxjs';
+import type {CustomerBookingDetail} from '../../../shared/customer-detail.models';
 import type {
   AuthSessionResponse,
   BitrixConnectionStatus,
@@ -61,6 +62,25 @@ export class Bitrix24Service {
   verifyEmailCode(challengeId: string, code: string): Observable<{token: string; expiresAt: string}> {
     return this.http.post<{token: string; expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
       .pipe(tap((session) => this.sessionToken.set(session.token)));
+  }
+
+  getCustomerOverview(): Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}>(
+      '/api/customer/overview', {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  getCustomerBooking(id: string): Observable<CustomerBookingDetail> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<CustomerBookingDetail>(
+      `/api/customer/bookings/${encodeURIComponent(id)}`, {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  downloadCustomerDocument(bookingId: string, fileId: string) {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/documents/${encodeURIComponent(fileId)}`,
+      {headers: this.buildAuthHeaders(token), observe: 'response', responseType: 'blob'},
+    )));
   }
 
   /**

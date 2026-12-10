@@ -16,8 +16,13 @@
 .auth-form { display: flex; flex-direction: column; gap: 24px; }
 .auth-field { width: 100%; text-align: left; }
 .auth-submit { width: 100%; min-height: 56px; font-size: 1rem; }
+.auth-submit:disabled { --mat-button-filled-disabled-container-color: var(--md-sys-color-primary); --mat-button-filled-disabled-label-text-color: var(--md-sys-color-on-primary); }
+.auth-button-content { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .auth-notice { margin: 0; color: var(--md-sys-color-on-surface-variant); text-align: left; }
-.auth-availability { margin: 16px 0 0; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
+.auth-error { margin-top: 24px; }
+.auth-error + .auth-resume, .auth-error + .auth-demo { margin-top: 24px; }
+.auth-availability { margin: 0; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
+.auth-resume { align-self: center; margin-top: 8px; }
 .auth-demo { align-self: center; margin-top: 8px; }
 .auth-help { margin: 16px 0 0; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
 @media (min-width: 768px) {

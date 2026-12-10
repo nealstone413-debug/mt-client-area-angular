@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, output, signal} from '@angular/core';
+import {isPlatformBrowser} from '@angular/common';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, PLATFORM_ID, inject, output, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButtonModule} from '@angular/material/button';
@@ -10,11 +11,16 @@ import {MegapolusLogo} from '../../shared/megapolus-logo';
 import {emailAddress, nonBlank} from '../../shared/form-validators';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
 import {firstValueFrom} from 'rxjs';
+import {InlineLoader} from '../../shared/inline-loader';
+
+const CHALLENGE_STORAGE_KEY = 'mt-email-login-challenge';
+const CHALLENGE_LIFETIME_MS = 5 * 60_000;
+interface SavedChallenge { id: string; expiresAt: number; }
 
 @Component({
   selector: 'app-auth',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MegapolusLogo],
+  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MegapolusLogo, InlineLoader],
   templateUrl: './auth.html',
   styleUrl: './auth.css',
 })
@@ -22,6 +28,8 @@ export class AuthView {
   readonly demoRequested = output<void>();
   readonly signedIn = output<void>();
   private readonly api = inject(Bitrix24Service);
+  private readonly platformId = inject(PLATFORM_ID);
+  private savedChallenge: SavedChallenge | null = null;
   readonly method = signal<'phone' | 'email'>('phone');
   readonly notice = signal(false);
   readonly pending = signal(false);
@@ -33,10 +41,12 @@ export class AuthView {
   constructor() {
     const changeDetector = inject(ChangeDetectorRef);
     this.contact.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.code.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.savedChallenge = this.readSavedChallenge();
   }
 
   setMethod(method: 'phone' | 'email'): void {
-    if (method === this.method()) return;
+    if (this.pending() || method === this.method()) return;
     this.method.set(method);
     this.notice.set(false);
     this.challengeId.set(null);
@@ -58,8 +68,10 @@ export class AuthView {
     if (this.method() === 'phone') { this.notice.set(true); return; }
     this.pending.set(true);
     this.error.set(null);
+    const expiresAt = Date.now() + CHALLENGE_LIFETIME_MS;
     try {
       const response = await firstValueFrom(this.api.requestEmailCode(this.contact.value.trim()));
+      this.saveChallenge({id: response.challengeId, expiresAt});
       this.challengeId.set(response.challengeId);
     } catch {
       this.error.set('Не удалось запросить код. Попробуйте позже.');
@@ -74,6 +86,7 @@ export class AuthView {
     this.error.set(null);
     try {
       await firstValueFrom(this.api.verifyEmailCode(challengeId, this.code.value));
+      this.clearSavedChallenge();
       this.signedIn.emit();
     } catch {
       this.error.set('Не удалось подтвердить код. Проверьте его или запросите новый.');
@@ -81,4 +94,50 @@ export class AuthView {
   }
 
   changeEmail(): void { this.challengeId.set(null); this.code.reset(''); this.error.set(null); }
+
+  useExistingCode(): void {
+    if (this.pending()) return;
+    const saved = this.readSavedChallenge() ?? this.savedChallenge;
+    if (!saved || saved.expiresAt <= Date.now()) {
+      this.clearSavedChallenge();
+      this.error.set('Действующий запрос кода не найден. Запросите новый код.');
+      return;
+    }
+    this.setMethod('email');
+    this.challengeId.set(saved.id);
+    this.code.reset('');
+    this.error.set(null);
+  }
+
+  private readSavedChallenge(): SavedChallenge | null {
+    if (!isPlatformBrowser(this.platformId)) return null;
+    try {
+      const raw = window.localStorage.getItem(CHALLENGE_STORAGE_KEY);
+      if (!raw) return null;
+      const value: unknown = JSON.parse(raw);
+      if (typeof value !== 'object' || value === null || !('id' in value) ||
+          typeof value.id !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.id) ||
+          !('expiresAt' in value) || typeof value.expiresAt !== 'number' ||
+          !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now() ||
+          value.expiresAt > Date.now() + CHALLENGE_LIFETIME_MS) {
+        window.localStorage.removeItem(CHALLENGE_STORAGE_KEY);
+        return null;
+      }
+      return {id: value.id, expiresAt: value.expiresAt};
+    } catch { return null; }
+  }
+
+  private saveChallenge(challenge: SavedChallenge): void {
+    this.savedChallenge = challenge;
+    if (!isPlatformBrowser(this.platformId)) return;
+    try { window.localStorage.setItem(CHALLENGE_STORAGE_KEY, JSON.stringify(challenge)); }
+    catch { /* The current page can still use the in-memory challenge. */ }
+  }
+
+  private clearSavedChallenge(): void {
+    this.savedChallenge = null;
+    if (!isPlatformBrowser(this.platformId)) return;
+    try { window.localStorage.removeItem(CHALLENGE_STORAGE_KEY); }
+    catch { /* Storage may be unavailable in private browsing. */ }
+  }
 }
