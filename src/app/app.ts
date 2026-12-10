@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   computed,
   inject,
   signal,
@@ -15,6 +16,7 @@ import {MatInputModule} from '@angular/material/input';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
+import {MatTooltipModule} from '@angular/material/tooltip';
 import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
 import {AuthView} from './features/auth/auth';
@@ -46,6 +48,7 @@ interface NavDestination {
     MatIconModule,
     MatProgressBarModule,
     MatRippleModule,
+    MatTooltipModule,
     InlineLoader,
     MegapolusLogo,
     DesignSystemSheet,
@@ -64,11 +67,14 @@ export class App {
 
   readonly showAuth = signal(true);
   readonly isDemo = signal(false);
+  readonly demoOpening = signal(false);
   readonly showAccountModal = signal(false);
+  readonly accountModalClosing = signal(false);
   readonly showDesignSystemModal = signal(false);
   readonly isNavExpanded = signal(false);
   readonly accountSubmitting = signal(false);
   readonly accountError = signal<string | null>(null);
+  private accountCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly avatarPreview = signal<string | null>(null);
   readonly accountForm = new FormGroup({
@@ -79,7 +85,9 @@ export class App {
 
   constructor() {
     const changeDetector = inject(ChangeDetectorRef);
+    const destroyRef = inject(DestroyRef);
     this.accountForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    destroyRef.onDestroy(() => this.clearAccountCloseTimer());
   }
 
   readonly navItems: NavDestination[] = [
@@ -105,12 +113,16 @@ export class App {
   });
 
   async openDemo(): Promise<void> {
+    if (this.demoOpening()) return;
+    this.demoOpening.set(true);
     try {
       await this.store.startDemo();
       this.isDemo.set(true);
       this.showAuth.set(false);
     } catch {
       this.store.notify('Демо-кабинет недоступен.');
+    } finally {
+      this.demoOpening.set(false);
     }
   }
 
@@ -130,6 +142,8 @@ export class App {
   openAccountModal(): void {
     const client = this.store.client();
     if (!client) return;
+    this.clearAccountCloseTimer();
+    this.accountModalClosing.set(false);
     this.accountForm.reset({fullName: client.fullName, phone: client.phone, email: client.email});
     this.avatarPreview.set(client.avatarUrl ?? null);
     this.accountError.set(null);
@@ -142,8 +156,10 @@ export class App {
     this.accountError.set(null);
     try {
       await this.store.logout();
+      this.clearAccountCloseTimer();
       this.accountForm.reset();
       this.avatarPreview.set(null);
+      this.accountModalClosing.set(false);
       this.showAccountModal.set(false);
       this.showDesignSystemModal.set(false);
       this.showAuth.set(true);
@@ -154,8 +170,22 @@ export class App {
     }
   }
 
-  closeAccountModal(): void {
-    if (!this.accountSubmitting()) this.showAccountModal.set(false);
+  closeAccountModal(force = false): void {
+    if ((!force && this.accountSubmitting()) || !this.showAccountModal() || this.accountModalClosing()) return;
+    this.accountModalClosing.set(true);
+    this.clearAccountCloseTimer();
+    this.accountCloseTimer = setTimeout(() => {
+      this.accountCloseTimer = null;
+      this.showAccountModal.set(false);
+      this.accountModalClosing.set(false);
+    }, 150);
+  }
+
+  private clearAccountCloseTimer(): void {
+    if (this.accountCloseTimer !== null) {
+      clearTimeout(this.accountCloseTimer);
+      this.accountCloseTimer = null;
+    }
   }
 
   onAvatarSelected(event: Event): void {
@@ -186,7 +216,7 @@ export class App {
     this.accountError.set(null);
     try {
       await this.store.updateProfile({...values, avatarUrl: this.avatarPreview()});
-      this.showAccountModal.set(false);
+      this.closeAccountModal(true);
     } catch {
       this.accountError.set('Не удалось сохранить профиль. Попробуйте ещё раз.');
     } finally {

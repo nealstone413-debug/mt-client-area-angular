@@ -5,8 +5,9 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'inline-flex items-center justify-center shrink-0',
-    role: 'status',
-    '[attr.aria-label]': 'label()',
+    '[attr.role]': 'decorative() ? null : "status"',
+    '[attr.aria-label]': 'decorative() ? null : label()',
+    '[attr.aria-hidden]': 'decorative() ? "true" : null',
   },
   template: `
     <svg
@@ -35,10 +36,13 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
         class="m3-spinner-arc"
       />
     </svg>
-    <span class="sr-only">{{ label() }}</span>
+    @if (!decorative()) {
+      <span class="sr-only">{{ label() }}</span>
+    }
   `,
 })
 export class InlineLoader {
   readonly size = input<number>(20);
   readonly label = input<string>('Загрузка');
+  readonly decorative = input<boolean>(false);
 }

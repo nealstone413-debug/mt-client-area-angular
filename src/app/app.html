@@ -1,5 +1,5 @@
 @if (showAuth()) {
-  <app-auth (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
+  <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
 } @else if (!isDemo()) {
   <app-customer-overview (logoutRequested)="logout()" />
 } @else {
@@ -492,11 +492,17 @@
   @if (showAccountModal()) {
     <div
       class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2"
+      [class.m3-dialog-scrim]="!accountModalClosing()"
+      [class.m3-dialog-scrim-exit]="accountModalClosing()"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
     >
-      <div class="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6">
+      <div
+        class="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6"
+        [class.m3-dialog-surface]="!accountModalClosing()"
+        [class.m3-dialog-surface-exit]="accountModalClosing()"
+      >
         <div class="flex items-center justify-between gap-4">
           <h2 id="account-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">Профиль клиента</h2>
           <button type="button" (click)="closeAccountModal()" aria-label="Закрыть окно" class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0">
@@ -534,10 +540,21 @@
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
           @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
-          <div class="flex flex-wrap items-center justify-end gap-2">
-            <button type="button" mat-button (click)="logout()" [disabled]="accountSubmitting()" class="mr-auto">Выйти</button>
-            <button type="button" (click)="closeAccountModal()" class="h-12 px-5 rounded-full text-base font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
-            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
+          <div class="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              matRipple
+              (click)="logout()"
+              [disabled]="accountSubmitting()"
+              aria-label="Выйти"
+              matTooltip="Выйти"
+              matTooltipPosition="above"
+              class="m3-state mr-auto shrink-0 h-12 w-12 rounded-full inline-flex items-center justify-center overflow-hidden text-[var(--md-sys-color-on-surface-variant)] disabled:opacity-[0.38] cursor-pointer"
+            >
+              <mat-icon class="!flex items-center justify-center !w-6 !h-6 !text-[24px] !leading-none">logout</mat-icon>
+            </button>
+            <button type="button" (click)="closeAccountModal()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
+            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
               @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
             </button>
           </div>
