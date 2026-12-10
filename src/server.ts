@@ -11,6 +11,8 @@ import {EmailLogin} from './server/email-login';
 import {findAccountByEmail} from './server/crm-account';
 import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
+import {loadCustomerOverview} from './server/customer-overview';
+import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/customer-detail';
 import {
   buildDashboardBookingData,
   createInitialPortalStore,
@@ -226,6 +228,47 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
     res.json(session);
   } catch {
     res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});
+  }
+});
+
+app.get('/api/customer/overview', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
+  if (!identity) { res.status(403).json({error: 'Требуется клиентская сессия.'}); return; }
+  try {
+    const overview = await loadCustomerOverview(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(overview);
+  } catch {
+    res.status(503).json({error: 'Не удалось безопасно загрузить данные из CRM. Попробуйте позже или обратитесь к менеджеру.'});
+  }
+});
+
+app.get('/api/customer/bookings/:id', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
+  if (!identity) { res.status(403).json({error: 'Требуется клиентская сессия.'}); return; }
+  try {
+    const detail = await loadCustomerBookingDetail(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(detail);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
+    res.status(503).json({error: 'Не удалось загрузить информацию о туре.'});
+  }
+});
+
+app.get('/api/customer/bookings/:id/documents/:fileId', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
+  if (!identity) { res.status(403).json({error: 'Требуется клиентская сессия.'}); return; }
+  try {
+    const file = await downloadCustomerDocument(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']), String(req.params['fileId']));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', file.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.send(Buffer.from(file.body));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Документ не найден.'}); return; }
+    res.status(503).json({error: 'Не удалось загрузить документ.'});
   }
 });
 

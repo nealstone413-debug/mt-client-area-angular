@@ -19,6 +19,7 @@ import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
 import {AuthView} from './features/auth/auth';
 import {ChatView} from './features/chat/chat';
+import {CustomerOverviewView} from './features/customer/customer-overview';
 import {OverviewView} from './features/overview/overview';
 import {PaymentsView} from './features/payments/payments';
 import {ToursView} from './features/tours/tours';
@@ -52,6 +53,7 @@ interface NavDestination {
     ToursView,
     PaymentsView,
     ChatView,
+    CustomerOverviewView,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -112,10 +114,9 @@ export class App {
     }
   }
 
-  async openCustomer(): Promise<void> {
+  openCustomer(): void {
     this.isDemo.set(false);
     this.showAuth.set(false);
-    await this.store.initialize();
   }
 
   selectNav(section: PortalSection): void {

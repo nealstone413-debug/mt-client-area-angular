@@ -1,5 +1,7 @@
 @if (showAuth()) {
   <app-auth (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
+} @else if (!isDemo()) {
+  <app-customer-overview (logoutRequested)="logout()" />
 } @else {
 @if (isDemo()) {
 <div role="status" class="fixed z-50 bottom-20 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
