@@ -61,6 +61,7 @@ export class App {
   readonly theme = inject(ThemeStore);
 
   readonly showAuth = signal(true);
+  readonly isDemo = signal(false);
   readonly showAccountModal = signal(false);
   readonly showDesignSystemModal = signal(false);
   readonly isNavExpanded = signal(false);
@@ -101,9 +102,20 @@ export class App {
       .join('');
   });
 
-  openDemo(): void {
+  async openDemo(): Promise<void> {
+    try {
+      await this.store.startDemo();
+      this.isDemo.set(true);
+      this.showAuth.set(false);
+    } catch {
+      this.store.notify('Демо-кабинет недоступен.');
+    }
+  }
+
+  async openCustomer(): Promise<void> {
+    this.isDemo.set(false);
     this.showAuth.set(false);
-    void this.store.initialize();
+    await this.store.initialize();
   }
 
   selectNav(section: PortalSection): void {

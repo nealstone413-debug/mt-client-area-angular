@@ -1,6 +1,9 @@
 @if (showAuth()) {
-  <app-auth (demoRequested)="openDemo()" />
+  <app-auth (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
 } @else {
+@if (isDemo()) {
+<div role="status" class="fixed z-50 bottom-20 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
+}
 <div
   class="flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]"
   [class]="store.activeSection() === 'chat' ? 'h-dvh overflow-hidden' : 'min-h-dvh'"
@@ -403,6 +406,7 @@
           >
             Повторить попытку
           </button>
+          <button type="button" matRipple (click)="logout()" class="h-12 px-6 rounded-full text-[var(--md-sys-color-primary)] font-semibold cursor-pointer">Выйти</button>
         </div>
       } @else {
         @switch (store.activeSection()) {

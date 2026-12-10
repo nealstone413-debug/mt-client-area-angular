@@ -70,6 +70,7 @@ import {InlineLoader} from '../../shared/inline-loader';
         class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)]"
       >
         <div class="w-full px-2 py-2 space-y-2">
+          <p role="status" class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Чат с менеджером пока не подключён. Сообщения на экране демонстрационные.</p>
           @for (msg of store.messages(); track msg.id) {
             <div
               class="flex flex-col max-w-[86%] sm:max-w-[70%]"
@@ -119,6 +120,7 @@ import {InlineLoader} from '../../shared/inline-loader';
       <!-- Pinned Bottom Bar: Message Input & Send Action -->
       <footer class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
         <div class="w-full px-2 py-2 space-y-2">
+          <p role="status" class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Чат с менеджером пока не подключён. Сообщения на экране демонстрационные.</p>
           <div class="flex items-center gap-2 overflow-x-auto pb-1">
             @for (prompt of quickPrompts; track prompt) {
               <button
@@ -144,7 +146,7 @@ import {InlineLoader} from '../../shared/inline-loader';
             <button
               type="submit"
               matRipple
-              [disabled]="sending() || chatForm.invalid"
+              [disabled]="true"
               [attr.aria-busy]="sending()"
               aria-label="Отправить сообщение"
               class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"

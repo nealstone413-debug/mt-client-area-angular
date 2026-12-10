@@ -12,18 +12,31 @@
           <mat-button-toggle value="phone"><mat-icon>phone_iphone</mat-icon>Телефон</mat-button-toggle>
           <mat-button-toggle value="email"><mat-icon>mail_outline</mat-icon>Email</mat-button-toggle>
         </mat-button-toggle-group>
+        @if (!challengeId()) {
         <form (submit)="requestCode(); $event.preventDefault()" class="auth-form" novalidate>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
             <mat-label>{{ method() === 'phone' ? 'Телефон' : 'Email' }}</mat-label>
             <input matInput [formControl]="contact" [type]="method() === 'phone' ? 'tel' : 'email'" [attr.autocomplete]="method() === 'phone' ? 'tel' : 'email'" />
             <mat-error>{{ method() === 'phone' ? 'Укажите корректный телефон' : 'Укажите корректный email' }}</mat-error>
           </mat-form-field>
-          <button mat-flat-button type="submit" class="auth-submit">Получить код</button>
+          <button mat-flat-button type="submit" class="auth-submit" [disabled]="pending()">Получить код</button>
           @if (notice()) {
-            <p class="auth-notice" role="status">Вход по одноразовому коду пока не подключён. Вы можете открыть демо-кабинет.</p>
+            <p class="auth-notice" role="status">Вход по телефону пока не подключён.</p>
           }
         </form>
-        <p class="auth-availability">Вход по коду пока не подключён.</p>
+        } @else {
+        <p class="auth-availability" role="status">Если аккаунт найден, код отправлен на указанный email.</p>
+        <form (submit)="verifyCode(); $event.preventDefault()" class="auth-form" novalidate>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
+            <mat-label>Код из письма</mat-label>
+            <input matInput [formControl]="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+            <mat-error>Введите шестизначный код</mat-error>
+          </mat-form-field>
+          <button mat-flat-button type="submit" class="auth-submit" [disabled]="pending()">Войти</button>
+          <button mat-button type="button" (click)="changeEmail()" [disabled]="pending()">Изменить email или запросить код заново</button>
+        </form>
+        }
+        @if (error(); as message) { <p class="auth-notice" role="alert">{{ message }}</p> }
         <button mat-button type="button" class="auth-demo" (click)="demoRequested.emit()">Открыть демо-кабинет</button>
         <p class="auth-help">Нужна помощь? Обратитесь к вашему менеджеру.</p>
       </div>

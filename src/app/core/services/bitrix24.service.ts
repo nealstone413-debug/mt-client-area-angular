@@ -1,6 +1,6 @@
 import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
 import {Injectable, computed, inject, signal} from '@angular/core';
-import {Observable, of, switchMap, tap} from 'rxjs';
+import {Observable, of, switchMap, tap, throwError} from 'rxjs';
 import type {
   AuthSessionResponse,
   BitrixConnectionStatus,
@@ -17,8 +17,7 @@ import type {
 } from '../models/bitrix.models';
 
 export interface BitrixSessionCredentials {
-  contractCode?: string;
-  email?: string;
+  demo?: boolean;
 }
 
 /**
@@ -55,6 +54,15 @@ export class Bitrix24Service {
       );
   }
 
+  requestEmailCode(email: string): Observable<{challengeId: string}> {
+    return this.http.post<{challengeId: string}>('/api/auth/email/request', {email});
+  }
+
+  verifyEmailCode(challengeId: string, code: string): Observable<{token: string; expiresAt: string}> {
+    return this.http.post<{token: string; expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
+      .pipe(tap((session) => this.sessionToken.set(session.token)));
+  }
+
   /**
    * Ensures a valid in-memory Bearer token is available before calling protected Bitrix24 endpoints.
    */
@@ -63,9 +71,7 @@ export class Bitrix24Service {
     if (existing) {
       return of(existing);
     }
-    return this.authenticateSession().pipe(
-      switchMap((session) => of(session.token)),
-    );
+    return throwError(() => new Error('Требуется вход в личный кабинет.'));
   }
 
   /**
