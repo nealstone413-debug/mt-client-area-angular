@@ -1,5 +1,5 @@
 import {isPlatformBrowser} from '@angular/common';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, PLATFORM_ID, inject, output, signal} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, PLATFORM_ID, computed, inject, input, output, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButtonModule} from '@angular/material/button';
@@ -7,6 +7,7 @@ import {MatButtonToggleModule} from '@angular/material/button-toggle';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MegapolusLogo} from '../../shared/megapolus-logo';
 import {emailAddress, nonBlank} from '../../shared/form-validators';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
@@ -20,11 +21,12 @@ interface SavedChallenge { id: string; expiresAt: number; }
 @Component({
   selector: 'app-auth',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MegapolusLogo, InlineLoader],
+  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MegapolusLogo, InlineLoader],
   templateUrl: './auth.html',
   styleUrl: './auth.css',
 })
 export class AuthView {
+  readonly demoPending = input<boolean>(false);
   readonly demoRequested = output<void>();
   readonly signedIn = output<void>();
   private readonly api = inject(Bitrix24Service);
@@ -32,7 +34,14 @@ export class AuthView {
   private savedChallenge: SavedChallenge | null = null;
   readonly method = signal<'phone' | 'email'>('phone');
   readonly notice = signal(false);
-  readonly pending = signal(false);
+  readonly pendingAction = signal<'request' | 'verify' | null>(null);
+  readonly pending = computed(() => this.pendingAction() !== null);
+  readonly busy = computed(() => this.pending() || this.demoPending());
+  readonly progressLabel = computed(() => {
+    if (this.demoPending()) return 'Открытие демо-кабинета';
+    if (this.pendingAction() === 'verify') return 'Проверка кода';
+    return 'Отправка кода';
+  });
   readonly error = signal<string | null>(null);
   readonly challengeId = signal<string | null>(null);
   readonly code = new FormControl('', {nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{6}$/)]});
@@ -46,7 +55,7 @@ export class AuthView {
   }
 
   setMethod(method: 'phone' | 'email'): void {
-    if (this.pending() || method === this.method()) return;
+    if (this.busy() || method === this.method()) return;
     this.method.set(method);
     this.notice.set(false);
     this.challengeId.set(null);
@@ -60,13 +69,13 @@ export class AuthView {
   }
 
   async requestCode(): Promise<void> {
-    if (this.pending()) return;
+    if (this.busy()) return;
     if (this.contact.invalid) {
       this.contact.markAsTouched();
       return;
     }
     if (this.method() === 'phone') { this.notice.set(true); return; }
-    this.pending.set(true);
+    this.pendingAction.set('request');
     this.error.set(null);
     const expiresAt = Date.now() + CHALLENGE_LIFETIME_MS;
     try {
@@ -75,14 +84,14 @@ export class AuthView {
       this.challengeId.set(response.challengeId);
     } catch {
       this.error.set('Не удалось запросить код. Попробуйте позже.');
-    } finally { this.pending.set(false); }
+    } finally { this.pendingAction.set(null); }
   }
 
   async verifyCode(): Promise<void> {
     const challengeId = this.challengeId();
-    if (!challengeId || this.pending()) return;
+    if (!challengeId || this.busy()) return;
     if (this.code.invalid) { this.code.markAsTouched(); return; }
-    this.pending.set(true);
+    this.pendingAction.set('verify');
     this.error.set(null);
     try {
       await firstValueFrom(this.api.verifyEmailCode(challengeId, this.code.value));
@@ -90,13 +99,24 @@ export class AuthView {
       this.signedIn.emit();
     } catch {
       this.error.set('Не удалось подтвердить код. Проверьте его или запросите новый.');
-    } finally { this.pending.set(false); }
+    } finally { this.pendingAction.set(null); }
   }
 
-  changeEmail(): void { this.challengeId.set(null); this.code.reset(''); this.error.set(null); }
+  changeEmail(): void {
+    if (this.busy()) return;
+    this.challengeId.set(null);
+    this.code.reset('');
+    this.error.set(null);
+  }
+
+  requestDemo(): void {
+    if (this.busy()) return;
+    this.error.set(null);
+    this.demoRequested.emit();
+  }
 
   useExistingCode(): void {
-    if (this.pending()) return;
+    if (this.busy()) return;
     const saved = this.readSavedChallenge() ?? this.savedChallenge;
     if (!saved || saved.expiresAt <= Date.now()) {
       this.clearSavedChallenge();
