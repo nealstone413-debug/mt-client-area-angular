@@ -37,6 +37,11 @@ const money = (value: unknown): CustomerMoney | null => {
   const amount = Number(match[1]);
   return Number.isFinite(amount) ? {amount, currency: match[2]} : null;
 };
+const dealAmount = (value: unknown, currency: unknown): CustomerMoney | null => {
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
+  const amount = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
+  return Number.isFinite(amount) ? {amount, currency} : null;
+};
 const SERVICE_FIELDS: [string, string][] = [
   ['ufCrm29_1654423188836', 'Рейс'], ['ufCrm29_1654423207119', 'Город вылета'],
   ['ufCrm29_1654423262508', 'Аэропорт вылета'], ['ufCrm29_1654423219062', 'Город прилёта'],
@@ -71,7 +76,7 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   const overview = await loadCustomerOverview(apiKey, accountId, contactId, request);
   if (!overview.bookings.some((booking) => booking.id === bookingId)) throw new Error('NOT_FOUND');
   const deals = await list(apiKey, '/v1/deals', {'filter[id]': bookingId,
-    select: `id,title,stageId,assignedById,contactId,categoryId,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657185878132,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
+    select: `id,title,stageId,assignedById,contactId,categoryId,amount,currency,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
   if (deals.length !== 1 || String(deals[0]['id']) !== bookingId || String(deals[0]['contactId']) !== contactId || String(deals[0]['categoryId']) !== '11') throw new Error('NOT_FOUND');
   const [tourists, services] = await Promise.all([
     list(apiKey, '/v1/items/157', {'filter[parentId2]': bookingId, select: 'id,parentId2,title,ufCrm27_1675709281765,ufCrm27_1675709297351'}, request),
@@ -141,7 +146,7 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   return {
     id: bookingId, title: str(deals[0]['title']) || 'Бронирование', stageId: str(deals[0]['stageId']) || null,
     startDate: date(deals[0]['ufCrm_1625731524']), endDate: date(deals[0]['ufCrm_1625731552']),
-    financials: {price: money(deals[0]['ufCrm_1657185878132']), paid: money(deals[0]['ufCrm_1657035345335']), balance: money(deals[0]['ufCrm_1657035369942'])},
+    financials: {price: dealAmount(deals[0]['amount'], deals[0]['currency']), paid: money(deals[0]['ufCrm_1657035345335']), balance: money(deals[0]['ufCrm_1657035369942'])},
     payments, manager,
     tourists: tourists.map((t) => ({id: String(t['id']), name: [str(t['ufCrm27_1675709281765']), str(t['ufCrm27_1675709297351'])].filter(Boolean).join(' ') || str(t['title']) || 'Турист'})),
     services: services.map((s) => {
