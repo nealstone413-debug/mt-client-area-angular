@@ -33,17 +33,21 @@ export class PortalStore {
 
   readonly loading = signal<boolean>(true);
   readonly syncingBitrix = signal<boolean>(false);
+  readonly externalBusy = signal<boolean>(false);
   readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
   readonly error = signal<string | null>(null);
   readonly activeSection = signal<PortalSection>('overview');
   readonly selectedTourId = signal<string | null>(null);
   readonly detailTourId = signal<string | null>(null);
+  readonly externalDetailTitle = signal<string | null>(null);
+  readonly externalRemainingBalance = signal<number>(0);
   readonly paymentFocusTourId = signal<string | null>(null);
 
   readonly isBusy = computed<boolean>(
     () =>
       this.loading() ||
       this.syncingBitrix() ||
+      this.externalBusy() ||
       this.downloadingDocIds().size > 0,
   );
 
@@ -69,12 +73,13 @@ export class PortalStore {
     this.tours().filter((t) => t.totalAmount > t.paidAmount),
   );
 
-  readonly totalRemainingBalance = computed<number>(() =>
-    this.tours().reduce(
+  readonly totalRemainingBalance = computed<number>(() => {
+    const toursBalance = this.tours().reduce(
       (sum, tour) => sum + Math.max(0, tour.totalAmount - tour.paidAmount),
       0,
-    ),
-  );
+    );
+    return toursBalance > 0 ? toursBalance : this.externalRemainingBalance();
+  });
 
   readonly totalPaidAmount = computed<number>(() =>
     this.tours().reduce((sum, tour) => sum + tour.paidAmount, 0),
@@ -102,7 +107,15 @@ export class PortalStore {
     return this.tours().find((t) => t.id === id) ?? null;
   });
 
+  readonly activeDetailTitle = computed<string | null>(() => {
+    if (!this.detailTourId()) return null;
+    return this.detailTour()?.title ?? this.externalDetailTitle();
+  });
+
   private applyDashboardData(data: DashboardBookingData): void {
+    this.externalBusy.set(false);
+    this.externalDetailTitle.set(null);
+    this.externalRemainingBalance.set(0);
     this.client.set(data.user);
     this.manager.set(data.manager);
     this.tours.set(data.tours);
@@ -156,6 +169,9 @@ export class PortalStore {
     this.bitrix.set(null);
     this.selectedTourId.set(null);
     this.detailTourId.set(null);
+    this.externalDetailTitle.set(null);
+    this.externalRemainingBalance.set(0);
+    this.externalBusy.set(false);
     this.paymentFocusTourId.set(null);
     this.activeSection.set('overview');
     this.error.set(null);
@@ -172,8 +188,12 @@ export class PortalStore {
     this.activeSection.set(section);
     if (section === 'tours') {
       this.detailTourId.set(tourId ?? null);
+      if (!tourId) {
+        this.externalDetailTitle.set(null);
+      }
     } else {
       this.detailTourId.set(null);
+      this.externalDetailTitle.set(null);
     }
     if (tourId) {
       this.selectedTourId.set(tourId);
@@ -186,14 +206,16 @@ export class PortalStore {
     }
   }
 
-  openTourDetails(tourId: string): void {
+  openTourDetails(tourId: string, detailTitle?: string): void {
     this.activeSection.set('tours');
     this.selectedTourId.set(tourId);
     this.detailTourId.set(tourId);
+    this.externalDetailTitle.set(detailTitle ?? null);
   }
 
   closeTourDetails(): void {
     this.detailTourId.set(null);
+    this.externalDetailTitle.set(null);
   }
 
   async syncWithBitrix(): Promise<void> {
