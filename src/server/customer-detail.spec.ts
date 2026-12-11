@@ -4,7 +4,7 @@ import {downloadCustomerDocument, loadCustomerBookingDetail} from './customer-de
 const account = {id: 87, contactId: 8229, contactIds: [8229], ufCrm71Email: 'client@example.com'};
 const booking = {id: 15, title: 'Путешествие', contactId: 8229, categoryId: 11};
 const deal = {...booking, stageId: 'C11:7', ufCrm_1625731524: '2027-01-01', ufCrm_1625731552: '2027-01-08',
-  ufCrm_1657185878132: '145200|RUB', ufCrm_1657035345335: '100000|RUB', ufCrm_1657035369942: '44089|RUB',
+  amount: 144357, currency: 'RUB', ufCrm_1657185878132: '145200|RUB', ufCrm_1657035345335: '100000|RUB', ufCrm_1657035369942: '44089|RUB',
   ufCrm_1670873443: [{id: 99, url: 'https://secret.invalid'}, {id: 100}],
   ufCrm_1677344018905: {id: 101}, ufCrm_1668808431275: 'https://contract.invalid'};
 const page = (data: unknown[]) => new Response(JSON.stringify({success: true, data, meta: {hasMore: false}}));
@@ -22,7 +22,7 @@ describe('customer booking details', () => {
     expect(detail.tourists[0].name).toBe('Иванова Анна');
     expect(detail.services[0].hotel).toBe('Отель');
     expect(detail.services[0]).toMatchObject({categoryId: '7', categoryName: 'Проживание'});
-    expect(detail.financials).toEqual({price: {amount: 145200, currency: 'RUB'}, paid: {amount: 100000, currency: 'RUB'}, balance: {amount: 44089, currency: 'RUB'}});
+    expect(detail.financials).toEqual({price: {amount: 144357, currency: 'RUB'}, paid: {amount: 100000, currency: 'RUB'}, balance: {amount: 44089, currency: 'RUB'}});
     expect(detail.documents).toEqual([{id: '99', title: 'Документ 1'}, {id: '100', title: 'Документ 2'}]);
     expect(JSON.stringify(detail)).not.toContain('secret.invalid');
     expect(JSON.stringify(detail)).not.toContain('contract.invalid');
@@ -50,9 +50,16 @@ describe('customer booking details', () => {
   });
 
   it('distinguishes zero from missing or malformed financial values', async () => {
-    const request = requestForDetail({...deal, ufCrm_1657185878132: '0|RUB', ufCrm_1657035345335: '', ufCrm_1657035369942: 'invalid'});
+    const request = requestForDetail({...deal, amount: 0, ufCrm_1657035345335: '', ufCrm_1657035369942: 'invalid'});
     const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', request);
     expect(detail.financials).toEqual({price: {amount: 0, currency: 'RUB'}, paid: null, balance: null});
+  });
+
+  it('does not fall back to an outdated price when the deal amount or currency is missing', async () => {
+    for (const record of [{...deal, amount: null}, {...deal, currency: ''}, {...deal, amount: 'invalid'}]) {
+      const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', requestForDetail(record as typeof deal));
+      expect(detail.financials.price).toBeNull();
+    }
   });
 
   it('handles an empty document field without treating contracts as tour documents', async () => {
