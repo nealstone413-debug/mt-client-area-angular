@@ -1,6 +1,6 @@
 import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
 import {Injectable, computed, inject, signal} from '@angular/core';
-import {Observable, of, switchMap, tap, throwError} from 'rxjs';
+import {Observable, firstValueFrom, of, switchMap, tap, throwError} from 'rxjs';
 import type {CustomerBookingDetail} from '../../../shared/customer-detail.models';
 import type {
   AuthSessionResponse,
@@ -32,6 +32,9 @@ export class Bitrix24Service {
 
   // Kept strictly in memory (never persisted to localStorage/sessionStorage)
   private readonly sessionToken = signal<string | null>(null);
+  private readonly coverRequests = new Map<string, Promise<string | null>>();
+  private readonly coverUrls = new Set<string>();
+  private coverSession = 0;
 
   readonly connectionStatus = signal<BitrixConnectionStatus | null>(null);
   readonly isAuthenticated = computed(() => this.sessionToken() !== null);
@@ -81,6 +84,26 @@ export class Bitrix24Service {
     )));
   }
 
+  getCustomerCover(id: string): Promise<string | null> {
+    const existing = this.coverRequests.get(id);
+    if (existing) return existing;
+    const session = this.coverSession;
+    const job = firstValueFrom(this.ensureAuthenticated().pipe(switchMap((token) => this.http.get(
+      `/api/customer/bookings/${encodeURIComponent(id)}/cover`,
+      {headers: this.buildAuthHeaders(token), responseType: 'blob'},
+    )))).then((blob) => {
+      if (!blob?.size || session !== this.coverSession) return null;
+      const url = URL.createObjectURL(blob);
+      this.coverUrls.add(url);
+      return url;
+    }).catch(() => null).then((url) => {
+      if (!url && session === this.coverSession) this.coverRequests.delete(id);
+      return url;
+    });
+    this.coverRequests.set(id, job);
+    return job;
+  }
+
   getCustomerAvatar(): Observable<Blob> {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get('/api/customer/profile/avatar', {headers: this.buildAuthHeaders(token), responseType: 'blob'})));
   }
@@ -116,6 +139,10 @@ export class Bitrix24Service {
    */
   clearSession(): void {
     this.sessionToken.set(null);
+    this.coverSession++;
+    for (const url of this.coverUrls) URL.revokeObjectURL(url);
+    this.coverUrls.clear();
+    this.coverRequests.clear();
   }
 
   logout(): Observable<{ok: boolean}> {

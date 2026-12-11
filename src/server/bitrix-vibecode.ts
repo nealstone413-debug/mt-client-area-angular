@@ -217,10 +217,10 @@ function buildStageSteps(
     'documents_ready',
   ];
   const labels: Record<Exclude<TourStage, 'completed'>, string> = {
-    booked: 'Бронирование создано',
-    confirmed: 'Подтверждено отелем',
-    awaiting_payment: 'Оплата по договору',
-    documents_ready: 'Документы выпущены',
+    booked: 'Бронирование',
+    confirmed: 'Подтверждение',
+    awaiting_payment: 'Оплата',
+    documents_ready: 'Документы',
   };
   const currentIdx =
     stage === 'completed' ? order.length : Math.max(0, order.indexOf(stage));
@@ -519,28 +519,28 @@ export function createInitialPortalStore(): PortalStoreData {
       statusSteps: [
         {
           key: 'booked',
-          label: 'Бронирование создано',
+          label: 'Бронирование',
           completed: true,
           current: false,
           dateLabel: '12 ноя',
         },
         {
           key: 'confirmed',
-          label: 'Подтверждено отелем',
+          label: 'Подтверждение',
           completed: true,
           current: false,
           dateLabel: '13 ноя',
         },
         {
           key: 'awaiting_payment',
-          label: 'Оплачено 100%',
+          label: 'Оплата',
           completed: true,
           current: false,
           dateLabel: '24 ноя',
         },
         {
           key: 'documents_ready',
-          label: 'Документы выпущены',
+          label: 'Документы',
           completed: true,
           current: true,
           dateLabel: '03 дек',
@@ -608,28 +608,28 @@ export function createInitialPortalStore(): PortalStoreData {
       statusSteps: [
         {
           key: 'booked',
-          label: 'Раннее бронирование',
+          label: 'Бронирование',
           completed: true,
           current: false,
           dateLabel: '28 ноя',
         },
         {
           key: 'confirmed',
-          label: 'Подтверждено отелем',
+          label: 'Подтверждение',
           completed: true,
           current: false,
           dateLabel: '30 ноя',
         },
         {
           key: 'awaiting_payment',
-          label: 'Доплата до 100%',
+          label: 'Оплата',
           completed: false,
           current: true,
           dateLabel: 'до 15 мар',
         },
         {
           key: 'documents_ready',
-          label: 'Выпуск документов',
+          label: 'Документы',
           completed: false,
           current: false,
           dateLabel: 'за 5 дней',
@@ -693,28 +693,28 @@ export function createInitialPortalStore(): PortalStoreData {
       statusSteps: [
         {
           key: 'booked',
-          label: 'Бронирование создано',
+          label: 'Бронирование',
           completed: true,
           current: false,
           dateLabel: '18 янв',
         },
         {
           key: 'confirmed',
-          label: 'Подтверждено отелем',
+          label: 'Подтверждение',
           completed: true,
           current: false,
           dateLabel: '19 янв',
         },
         {
           key: 'awaiting_payment',
-          label: 'Оплачено 100%',
+          label: 'Оплата',
           completed: true,
           current: false,
           dateLabel: '05 фев',
         },
         {
           key: 'documents_ready',
-          label: 'Поездка завершена',
+          label: 'Документы',
           completed: true,
           current: false,
           dateLabel: '21 мар',

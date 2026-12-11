@@ -40,6 +40,13 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
               class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
               aria-hidden="true"
             ></div>
+            <span
+              class="absolute top-4 right-4 max-w-[calc(100%-2rem)] inline-flex items-center gap-2 min-h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+              [class]="stageChipClass(t)"
+            >
+              <mat-icon class="!text-[18px] !w-[18px] !h-[18px] shrink-0">{{ stageIcon(t) }}</mat-icon>
+              <span>{{ t.stageLabel }}</span>
+            </span>
             <div class="absolute inset-x-0 bottom-0 p-6 text-white">
               <div class="text-base tabular-nums text-white/85">
                 Договор {{ t.contractNumber }}
@@ -56,13 +63,6 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
           <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
             <div class="space-y-6">
               <div class="flex flex-wrap items-center justify-between gap-3">
-                <div
-                  class="inline-flex items-center gap-2 text-base font-bold"
-                  [class]="stageColorClass(t)"
-                >
-                  <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(t) }}</mat-icon>
-                  <span>{{ t.stageLabel }}</span>
-                </div>
                 <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                   {{ formatDateRange(t.startDate, t.endDate) }} · {{ t.nights }} ночей
                 </span>
@@ -343,17 +343,17 @@ export class TourDetailView {
     return this.store.documents().filter((d) => d.tourId === id);
   });
 
-  stageColorClass(tour: TourBooking): string {
+  stageChipClass(tour: TourBooking): string {
     switch (tour.stage) {
       case 'documents_ready':
       case 'confirmed':
-        return 'text-[var(--md-sys-color-success)]';
+        return 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]';
       case 'awaiting_payment':
-        return 'text-[var(--md-sys-color-warning)]';
+        return 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]';
       case 'completed':
-        return 'text-[var(--md-sys-color-on-surface-variant)]';
+        return 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
       default:
-        return 'text-[var(--md-sys-color-primary)]';
+        return 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
     }
   }
 

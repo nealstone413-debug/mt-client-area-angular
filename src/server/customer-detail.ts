@@ -5,6 +5,31 @@ type Row = Record<string, unknown>;
 const FIELD = 'ufCrm_1670873443';
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
+async function loadManagerPhoto(value: unknown, request: typeof fetch): Promise<string | null> {
+  try {
+    const url = new URL(str(value));
+    if (url.protocol !== 'https:' || url.hostname !== 'cdn-ru.bitrix24.ru' || url.port || url.username || url.password || url.search || url.hash || !/^\/b\d+\//.test(url.pathname)) return null;
+    const response = await request(url, {signal: AbortSignal.timeout(5000), redirect: 'error'});
+    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > 512_000) return null;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    try {
+      while (true) {
+        const {done, value: chunk} = await reader.read();
+        if (done) break;
+        length += chunk.byteLength;
+        if (length > 512_000) return null;
+        chunks.push(chunk);
+      }
+    } finally { await reader.cancel().catch(() => undefined); }
+    const bytes = Buffer.concat(chunks);
+    const type = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'jpeg' :
+      bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'png' :
+      bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP' ? 'webp' : null;
+    return type ? `data:image/${type};base64,${bytes.toString('base64')}` : null;
+  } catch { return null; }
+}
 const money = (value: unknown): CustomerMoney | null => {
   if (typeof value !== 'string') return null;
   const match = /^(-?\d+(?:\.\d+)?)\|([A-Z]{3})$/.exec(value.trim());
@@ -46,7 +71,7 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   const overview = await loadCustomerOverview(apiKey, accountId, contactId, request);
   if (!overview.bookings.some((booking) => booking.id === bookingId)) throw new Error('NOT_FOUND');
   const deals = await list(apiKey, '/v1/deals', {'filter[id]': bookingId,
-    select: `id,title,contactId,categoryId,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657185878132,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
+    select: `id,title,stageId,assignedById,contactId,categoryId,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657185878132,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
   if (deals.length !== 1 || String(deals[0]['id']) !== bookingId || String(deals[0]['contactId']) !== contactId || String(deals[0]['categoryId']) !== '11') throw new Error('NOT_FOUND');
   const [tourists, services] = await Promise.all([
     list(apiKey, '/v1/items/157', {'filter[parentId2]': bookingId, select: 'id,parentId2,title,ufCrm27_1675709281765,ufCrm27_1675709297351'}, request),
@@ -84,6 +109,25 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
       return [{id: String(record['id']), amount, date: date(record['ufCrm51_1675418498194']), status}];
     });
   } catch { /* Do not present an unavailable or unverified history as empty. */ }
+  let manager: CustomerBookingDetail['manager'] = null;
+  const managerId = String(deals[0]['assignedById'] ?? '');
+  if (/^[1-9]\d*$/.test(managerId)) {
+    try {
+      const url = new URL(`https://vibecode.bitrix24.tech/v1/users/${managerId}`);
+      url.searchParams.set('select', 'id,name,lastName,workPosition,workPhone,personalPhoto');
+      const response = await request(url, {headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(15_000), redirect: 'error'});
+      if (!response.ok) throw new Error('CRM_UNAVAILABLE');
+      const result: unknown = await response.json();
+      if (typeof result !== 'object' || !result || !('success' in result) || result.success !== true || !('data' in result) || typeof result.data !== 'object' || !result.data || Array.isArray(result.data)) throw new Error('CRM_UNAVAILABLE');
+      const employee = result.data as Row;
+      if (String(employee['id']) !== managerId) throw new Error('CRM_UNAVAILABLE');
+      const fullName = [str(employee['name']), str(employee['lastName'])].filter(Boolean).join(' ');
+      const photoUrl = await loadManagerPhoto(employee['personalPhoto'], request);
+      const workPhone = str(employee['workPhone']);
+      const phone = /^[+\d\s()-]{7,32}$/.test(workPhone) && workPhone.replace(/\D/g, '').length >= 7 ? workPhone : '';
+      if (fullName) manager = {fullName, position: str(employee['workPosition']), phone, photoUrl};
+    } catch { /* A missing manager must not block booking details. */ }
+  }
   if (!(FIELD in deals[0])) throw new Error('CRM_DOCUMENT_FIELD_UNAVAILABLE');
   const rawDocs = deals[0][FIELD];
   if (rawDocs !== null && rawDocs !== false && rawDocs !== '' && !Array.isArray(rawDocs)) throw new Error('CRM_DOCUMENT_FIELD_INVALID');
@@ -95,10 +139,10 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
     if (!seen.has(id)) { seen.add(id); docs.push({id, title: `Документ ${docs.length + 1}`}); }
   }
   return {
-    id: bookingId, title: str(deals[0]['title']) || 'Бронирование',
+    id: bookingId, title: str(deals[0]['title']) || 'Бронирование', stageId: str(deals[0]['stageId']) || null,
     startDate: date(deals[0]['ufCrm_1625731524']), endDate: date(deals[0]['ufCrm_1625731552']),
     financials: {price: money(deals[0]['ufCrm_1657185878132']), paid: money(deals[0]['ufCrm_1657035345335']), balance: money(deals[0]['ufCrm_1657035369942'])},
-    payments,
+    payments, manager,
     tourists: tourists.map((t) => ({id: String(t['id']), name: [str(t['ufCrm27_1675709281765']), str(t['ufCrm27_1675709297351'])].filter(Boolean).join(' ') || str(t['title']) || 'Турист'})),
     services: services.map((s) => {
       const rawCategory = String(s['categoryId'] ?? '');

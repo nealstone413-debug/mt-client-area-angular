@@ -1,6 +1,8 @@
 export interface CustomerBookingDetail {
   id: string;
   title: string;
+  stageId: string | null;
+  manager: {fullName: string; position: string; phone: string; photoUrl: string | null} | null;
   startDate: string | null;
   endDate: string | null;
   financials: {price: CustomerMoney | null; paid: CustomerMoney | null; balance: CustomerMoney | null};
