@@ -25,9 +25,6 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
             <span>К списку туров</span>
           </button>
 
-          <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
-            Bitrix24 {{ t.bitrixDealId }}
-          </span>
         </div>
 
         <!-- 1. Tour Hero, Status Timeline & Payment Summary -->
@@ -117,7 +114,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
                       Внесено {{ t.paidAmount | rub }} · срок до {{ t.paymentDueDate }}
                     </div>
                     <div class="font-display tabular-nums text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">
-                      Остаток {{ t.totalAmount - t.paidAmount | rub }}
+                      К оплате {{ t.totalAmount - t.paidAmount | rub }}
                     </div>
                   } @else {
                     <div class="inline-flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-success)]">

@@ -1,7 +1,5 @@
 @if (showAuth()) {
   <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
-} @else if (!isDemo()) {
-  <app-customer-overview (logoutRequested)="logout()" />
 } @else {
 @if (isDemo()) {
 <div role="status" class="fixed z-50 bottom-20 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
@@ -350,7 +348,9 @@
           : 'px-2 py-2 pb-[72px] lg:pb-2'
       "
     >
-      @if (store.loading()) {
+      @if (!isDemo()) {
+        <app-customer-overview (logoutRequested)="logout()" />
+      } @else if (store.loading()) {
         <div
           class="space-y-2"
           role="status"
@@ -514,7 +514,7 @@
             <span class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden">
               @if (avatarPreview(); as avatar) { <img [src]="avatar" alt="" class="w-full h-full object-cover" /> } @else { {{ clientInitials() }} }
             </span>
-            <div>
+            @if (isDemo()) { <div>
               <button type="button" mat-button (click)="avatarInput.click()">
                 <mat-icon>photo_camera</mat-icon>
                 {{ avatarPreview() ? 'Изменить фото' : 'Добавить фото' }}
@@ -522,21 +522,21 @@
               <input #avatarInput type="file" accept="image/jpeg,image/png,image/webp" (change)="onAvatarSelected($event)" class="sr-only" tabindex="-1" aria-hidden="true" />
               <p class="text-sm mt-1 text-[var(--md-sys-color-on-surface-variant)]">JPG, PNG или WebP до 300 КБ</p>
               @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null)" class="text-sm underline cursor-pointer">Удалить фото</button> }
-            </div>
+            </div> }
           </div>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>ФИО</mat-label>
-            <input matInput autocomplete="name" formControlName="fullName" />
+            <input matInput autocomplete="name" formControlName="fullName" [readonly]="!isDemo()" />
             <mat-error>Укажите ФИО (до 120 символов)</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Телефон</mat-label>
-            <input matInput type="tel" autocomplete="tel" formControlName="phone" />
+            <input matInput type="tel" autocomplete="tel" formControlName="phone" [readonly]="!isDemo()" />
             <mat-error>Укажите телефон (до 32 символов)</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Email</mat-label>
-            <input matInput type="email" autocomplete="email" formControlName="email" />
+            <input matInput type="email" autocomplete="email" formControlName="email" [readonly]="!isDemo()" />
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
           @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
@@ -554,9 +554,9 @@
               <mat-icon class="!flex items-center justify-center !w-6 !h-6 !text-[24px] !leading-none">logout</mat-icon>
             </button>
             <button type="button" (click)="closeAccountModal()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
-            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
+            @if (isDemo()) { <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
               @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
-            </button>
+            </button> }
           </div>
         </form>
       </div>

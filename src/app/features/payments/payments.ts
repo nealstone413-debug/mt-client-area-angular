@@ -41,7 +41,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
         </div>
 
         <div class="tabular-nums text-base">
-          <span class="text-[var(--md-sys-color-on-surface-variant)]">Остаток к оплате: </span>
+          <span class="text-[var(--md-sys-color-on-surface-variant)]">К оплате: </span>
           <strong class="text-xl font-extrabold text-[var(--md-sys-color-tertiary)]">
             {{ store.totalRemainingBalance() | rub }}
           </strong>
@@ -118,7 +118,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                       Внесено {{ tour.paidAmount | rub }} из {{ tour.totalAmount | rub }}
                     </span>
                     <strong class="text-base text-[var(--md-sys-color-tertiary)]">
-                      Остаток {{ remainingForSelected() | rub }}
+                      К оплате {{ remainingForSelected() | rub }}
                     </strong>
                   </div>
                   <div class="h-3 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">

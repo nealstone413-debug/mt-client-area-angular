@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   computed,
+  afterNextRender,
   inject,
   signal,
 } from '@angular/core';
@@ -28,6 +29,8 @@ import {ToursView} from './features/tours/tours';
 import {DesignSystemSheet} from './shared/design-system-sheet';
 import {InlineLoader} from './shared/inline-loader';
 import {MegapolusLogo} from './shared/megapolus-logo';
+import {Bitrix24Service} from './core/services/bitrix24.service';
+import {firstValueFrom} from 'rxjs';
 
 interface NavDestination {
   id: PortalSection;
@@ -64,6 +67,7 @@ interface NavDestination {
 export class App {
   readonly store = inject(PortalStore);
   readonly theme = inject(ThemeStore);
+  private readonly api = inject(Bitrix24Service);
 
   readonly showAuth = signal(true);
   readonly isDemo = signal(false);
@@ -88,6 +92,11 @@ export class App {
     const destroyRef = inject(DestroyRef);
     this.accountForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     destroyRef.onDestroy(() => this.clearAccountCloseTimer());
+    afterNextRender(() => {
+      void firstValueFrom(this.api.startDevelopmentSession())
+        .then(() => this.openCustomer())
+        .catch(() => undefined);
+    });
   }
 
   readonly navItems: NavDestination[] = [
@@ -128,6 +137,7 @@ export class App {
 
   openCustomer(): void {
     this.isDemo.set(false);
+    this.store.loading.set(false);
     this.showAuth.set(false);
   }
 
@@ -207,6 +217,10 @@ export class App {
 
   async saveProfile(): Promise<void> {
     if (this.accountForm.invalid || this.accountSubmitting()) return;
+    if (!this.isDemo()) {
+      this.accountError.set('Изменение данных профиля пока недоступно. Обратитесь к менеджеру.');
+      return;
+    }
     const values = this.accountForm.getRawValue();
     if (!values.fullName.trim() || !values.phone.trim()) {
       this.accountError.set('Заполните ФИО и телефон.');

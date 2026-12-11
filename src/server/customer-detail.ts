@@ -1,10 +1,17 @@
-import type {CustomerBookingDetail} from '../shared/customer-detail.models';
+import type {CustomerBookingDetail, CustomerMoney} from '../shared/customer-detail.models';
 import {loadCustomerOverview} from './customer-overview';
 
 type Row = Record<string, unknown>;
 const FIELD = 'ufCrm_1670873443';
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
+const money = (value: unknown): CustomerMoney | null => {
+  if (typeof value !== 'string') return null;
+  const match = /^(-?\d+(?:\.\d+)?)\|([A-Z]{3})$/.exec(value.trim());
+  if (!match) return null;
+  const amount = Number(match[1]);
+  return Number.isFinite(amount) ? {amount, currency: match[2]} : null;
+};
 const SERVICE_FIELDS: [string, string][] = [
   ['ufCrm29_1654423188836', 'Рейс'], ['ufCrm29_1654423207119', 'Город вылета'],
   ['ufCrm29_1654423262508', 'Аэропорт вылета'], ['ufCrm29_1654423219062', 'Город прилёта'],
@@ -39,13 +46,44 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   const overview = await loadCustomerOverview(apiKey, accountId, contactId, request);
   if (!overview.bookings.some((booking) => booking.id === bookingId)) throw new Error('NOT_FOUND');
   const deals = await list(apiKey, '/v1/deals', {'filter[id]': bookingId,
-    select: `id,title,contactId,categoryId,ufCrm_1625731524,ufCrm_1625731552,${FIELD}`}, request);
+    select: `id,title,contactId,categoryId,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657185878132,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
   if (deals.length !== 1 || String(deals[0]['id']) !== bookingId || String(deals[0]['contactId']) !== contactId || String(deals[0]['categoryId']) !== '11') throw new Error('NOT_FOUND');
   const [tourists, services] = await Promise.all([
     list(apiKey, '/v1/items/157', {'filter[parentId2]': bookingId, select: 'id,parentId2,title,ufCrm27_1675709281765,ufCrm27_1675709297351'}, request),
     list(apiKey, '/v1/items/137', {'filter[parentId2]': bookingId, select: ['id','parentId2','title','categoryId','ufCrm29_1654423422178','ufCrm29_1654424065475','ufCrm29_1654424147253', ...SERVICE_FIELDS.map(([key]) => key)].join(',')}, request),
   ]);
   for (const item of [...tourists, ...services]) if (String(item['parentId2']) !== bookingId || !/^[1-9]\d*$/.test(String(item['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
+  // Category names are optional metadata: an unavailable dictionary must not block
+  // viewing the booking or downloading its documents.
+  const categoryNames = new Map<string, string>();
+  if (services.length) {
+    try {
+      const categories = await list(apiKey, '/v1/categories/137', {select: 'id,name'}, request);
+      for (const category of categories) {
+        const id = String(category['id'] ?? '');
+        const name = str(category['name']);
+        if (/^\d+$/.test(id) && name) categoryNames.set(id, name);
+      }
+    } catch { /* Services remain visible under an unspecified type. */ }
+  }
+  // Only these stages have been confirmed for this portal's payment pipeline.
+  // A held amount is kept separate from a completed payment.
+  let payments: CustomerBookingDetail['payments'] = null;
+  try {
+    const records = await list(apiKey, '/v1/items/146', {'filter[parentId2]': bookingId,
+      select: 'id,parentId2,stageId,ufCrm51_1664552552396,ufCrm51_1675418498194'}, request);
+    for (const record of records) {
+      if (String(record['parentId2']) !== bookingId || !/^[1-9]\d*$/.test(String(record['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
+    }
+    payments = records.flatMap((record) => {
+      const stage = record['stageId'];
+      const status = stage === 'DT146_79:PREPARATION' ? 'held' : stage === 'DT146_79:SUCCESS' ? 'completed' : null;
+      const rawAmount = record['ufCrm51_1664552552396'];
+      const amount = typeof rawAmount === 'number' ? rawAmount : typeof rawAmount === 'string' && /^\d+(?:\.\d+)?$/.test(rawAmount.trim()) ? Number(rawAmount) : NaN;
+      if (!status || !Number.isFinite(amount) || amount <= 0) return [];
+      return [{id: String(record['id']), amount, date: date(record['ufCrm51_1675418498194']), status}];
+    });
+  } catch { /* Do not present an unavailable or unverified history as empty. */ }
   if (!(FIELD in deals[0])) throw new Error('CRM_DOCUMENT_FIELD_UNAVAILABLE');
   const rawDocs = deals[0][FIELD];
   if (rawDocs !== null && rawDocs !== false && rawDocs !== '' && !Array.isArray(rawDocs)) throw new Error('CRM_DOCUMENT_FIELD_INVALID');
@@ -59,9 +97,17 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   return {
     id: bookingId, title: str(deals[0]['title']) || 'Бронирование',
     startDate: date(deals[0]['ufCrm_1625731524']), endDate: date(deals[0]['ufCrm_1625731552']),
+    financials: {price: money(deals[0]['ufCrm_1657185878132']), paid: money(deals[0]['ufCrm_1657035345335']), balance: money(deals[0]['ufCrm_1657035369942'])},
+    payments,
     tourists: tourists.map((t) => ({id: String(t['id']), name: [str(t['ufCrm27_1675709281765']), str(t['ufCrm27_1675709297351'])].filter(Boolean).join(' ') || str(t['title']) || 'Турист'})),
-    services: services.map((s) => ({id: String(s['id']), title: str(s['title']) || 'Услуга', hotel: str(s['ufCrm29_1654423422178']), meal: str(s['ufCrm29_1654424065475']), transferFrom: str(s['ufCrm29_1654424147253']),
-      details: SERVICE_FIELDS.flatMap(([key, label]) => str(s[key]) ? [{label, value: str(s[key])}] : [])})),
+    services: services.map((s) => {
+      const rawCategory = String(s['categoryId'] ?? '');
+      const categoryId = /^\d+$/.test(rawCategory) ? rawCategory : null;
+      return {id: String(s['id']), title: str(s['title']) || 'Услуга', categoryId,
+        categoryName: categoryId === null ? null : categoryNames.get(categoryId) ?? null,
+        hotel: str(s['ufCrm29_1654423422178']), meal: str(s['ufCrm29_1654424065475']), transferFrom: str(s['ufCrm29_1654424147253']),
+        details: SERVICE_FIELDS.flatMap(([key, label]) => str(s[key]) ? [{label, value: str(s[key])}] : [])};
+    }),
     documents: docs,
   };
 }

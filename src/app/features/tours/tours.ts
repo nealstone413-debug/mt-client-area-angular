@@ -140,7 +140,7 @@ type TourFilter = 'upcoming' | 'completed';
                       </div>
                       @if (tour.totalAmount > tour.paidAmount) {
                         <div class="text-base font-semibold text-[var(--md-sys-color-tertiary)] tabular-nums">
-                          К доплате {{ tour.totalAmount - tour.paidAmount | rub }}
+                          К оплате {{ tour.totalAmount - tour.paidAmount | rub }}
                         </div>
                       } @else {
                         <div class="text-base font-semibold text-[var(--md-sys-color-success)]">
