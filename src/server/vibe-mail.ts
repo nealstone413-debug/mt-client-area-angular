@@ -21,6 +21,7 @@ export async function sendOtpEmail(
   recipient: string,
   code: string,
   request: typeof fetch = fetch,
+  purpose: 'login' | 'email-change' = 'login',
 ): Promise<void> {
   if (!config.apiKey || !config.sender || !Number.isSafeInteger(config.mailboxId) || config.mailboxId <= 0) {
     throw new Error('MAIL_NOT_CONFIGURED');
@@ -35,8 +36,10 @@ export async function sendOtpEmail(
       from: config.sender,
       mailboxId: config.mailboxId,
       to: [recipient],
-      subject: 'Код входа в личный кабинет Megapolus Tours',
-      body: `Ваш код входа: ${code}. Код действует 5 минут. Не сообщайте его другим людям.`,
+      subject: purpose === 'email-change' ? 'Подтверждение нового email Megapolus Tours' : 'Код входа в личный кабинет Megapolus Tours',
+      body: purpose === 'email-change'
+        ? `Код для подтверждения нового email: ${code}. Код действует 5 минут. Не сообщайте его другим людям.`
+        : `Ваш код входа: ${code}. Код действует 5 минут. Не сообщайте его другим людям.`,
     }),
     signal: AbortSignal.timeout(15_000),
   });

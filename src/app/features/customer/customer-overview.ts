@@ -1706,6 +1706,7 @@ export class CustomerOverviewView {
         bonusPoints: 0,
         bitrixContactId: '',
       });
+      void this.store.loadCustomerAvatar().catch(() => undefined);
       this.bookingDetails.set({});
 
       // Preload up to 12 bookings in parallel so Overview, Tours cards, filters, and Payments have complete real CRM data

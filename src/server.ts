@@ -13,6 +13,7 @@ import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {loadCustomerOverview} from './server/customer-overview';
 import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/customer-detail';
+import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {
   buildDashboardBookingData,
   createInitialPortalStore,
@@ -31,6 +32,7 @@ const app = express();
 const angularApp = new AngularNodeAppEngine();
 
 app.use('/api/portal/profile', express.json({limit: '512kb'}));
+app.use('/api/customer/profile', express.json({limit: '512kb'}));
 app.use(express.json({limit: '64kb'}));
 
 // Derive internal client-session HMAC key automatically (no extra PORTAL_SESSION_SECRET required)
@@ -57,6 +59,7 @@ const emailLogin = new EmailLogin(
   (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
   (email, code) => sendOtpEmail(getVibeMailConfig(), email, code),
 );
+const profileEmailChallenges = new OtpChallenges();
 
 // Demo data must never trigger CRM reads or writes.
 async function syncDemoBookings(clientId: string) {
@@ -241,6 +244,76 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
     res.json(session);
   } catch {
     res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});
+  }
+});
+
+function customerIdentity(req: AuthenticatedRequest): RegExpExecArray | null {
+  return /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
+}
+function profileChallengeIdentity(req: AuthenticatedRequest, email: string): string {
+  const tokenHash = crypto.createHash('sha256').update(req.headers.authorization ?? '').digest('hex');
+  return JSON.stringify({clientId: req.portalSession!.clientId, tokenHash, email: email.trim().toLowerCase()});
+}
+async function ensureEmailAvailable(email: string): Promise<void> {
+  const url = new URL('https://vibecode.bitrix24.tech/v1/items/1048');
+  url.searchParams.set('filter[ufCrm71Email]', email.trim().toLowerCase());
+  url.searchParams.set('select', 'id,ufCrm71Email');
+  url.searchParams.set('limit', '2');
+  const response = await fetch(url, {headers: {'X-Api-Key': process.env['VIBE_API_KEY'] ?? '', 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(15000), redirect: 'error'});
+  if (!response.ok) throw new Error('CRM_UNAVAILABLE');
+  const result: unknown = await response.json();
+  if (typeof result !== 'object' || !result || !('success' in result) || result.success !== true || !('data' in result) || !Array.isArray(result.data) || !('meta' in result) || typeof result.meta !== 'object' || !result.meta || !('hasMore' in result.meta) || result.meta.hasMore !== false) throw new Error('CRM_UNAVAILABLE');
+  if (result.data.length) throw new Error('EMAIL_UNAVAILABLE');
+}
+
+app.get('/api/customer/profile/avatar', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  try {
+    const avatar = await readCustomerAvatar(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!avatar) { res.status(204).end(); return; }
+    res.setHeader('Content-Type', avatar.type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(avatar.bytes);
+  } catch { res.status(503).json({error: 'Не удалось загрузить фото.'}); }
+});
+
+app.post('/api/customer/profile/email-code', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req); const email: unknown = req.body?.email;
+  if (!identity) { res.status(403).end(); return; }
+  if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { res.status(400).json({error: 'Укажите корректный email.'}); return; }
+  try {
+    await readCustomerProfile(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
+    await ensureEmailAvailable(email);
+    const challengeId = await profileEmailChallenges.issue(profileChallengeIdentity(req, email), req.socket.remoteAddress ?? 'unknown', (code) => sendOtpEmail(getVibeMailConfig(), email.trim(), code, fetch, 'email-change'));
+    res.setHeader('Cache-Control', 'no-store'); res.json({challengeId});
+  } catch (error) {
+    if (error instanceof Error && error.message === 'EMAIL_UNAVAILABLE') { res.status(409).json({error: 'Этот email уже используется.'}); return; }
+    if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
+    res.status(503).json({error: 'Не удалось отправить код. Попробуйте позже.'});
+  }
+});
+
+app.put('/api/customer/profile', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req); if (!identity) { res.status(403).end(); return; }
+  const {fullName, phone, email, avatar, challengeId, code} = req.body ?? {};
+  if (typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 120 || typeof phone !== 'string' || !phone.trim() || phone.trim().length > 32 || typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || (avatar !== undefined && avatar !== null && (typeof avatar !== 'string' || avatar.length > 400030))) { res.status(400).json({error: 'Проверьте данные профиля.'}); return; }
+  try {
+    const key = process.env['VIBE_API_KEY'] ?? '';
+    const current = await readCustomerProfile(key, identity[1], identity[2]);
+    const emailChanged = email.trim().toLowerCase() !== current.email.toLowerCase();
+    if (emailChanged) {
+      await ensureEmailAvailable(email);
+      if (typeof challengeId !== 'string' || typeof code !== 'string' || profileEmailChallenges.verify(challengeId, code) !== profileChallengeIdentity(req, email)) { res.status(400).json({error: 'Подтвердите новый email действующим кодом.'}); return; }
+    }
+    await updateCustomerProfile(key, identity[1], identity[2], {fullName, phone, avatar, ...(emailChanged ? {email: email.trim()} : {})});
+    const profile = await readCustomerProfile(key, identity[1], identity[2]);
+    res.setHeader('Cache-Control', 'no-store'); res.json({fullName: profile.fullName, phone: profile.phone, email: profile.email});
+  } catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_AVATAR') { res.status(400).json({error: 'Проверьте формат и размер фото.'}); return; }
+    if (error instanceof Error && error.message === 'EMAIL_UNAVAILABLE') { res.status(409).json({error: 'Этот email уже используется.'}); return; }
+    res.status(503).json({error: 'Не удалось подтвердить сохранение. Проверьте данные и повторите попытку.'});
   }
 });
 

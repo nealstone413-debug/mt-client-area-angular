@@ -81,6 +81,18 @@ export class Bitrix24Service {
     )));
   }
 
+  getCustomerAvatar(): Observable<Blob> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get('/api/customer/profile/avatar', {headers: this.buildAuthHeaders(token), responseType: 'blob'})));
+  }
+
+  requestProfileEmailCode(email: string): Observable<{challengeId: string}> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<{challengeId: string}>('/api/customer/profile/email-code', {email}, {headers: this.buildAuthHeaders(token)})));
+  }
+
+  updateCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Observable<{fullName: string; phone: string; email: string}> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.put<{fullName: string; phone: string; email: string}>('/api/customer/profile', profile, {headers: this.buildAuthHeaders(token)})));
+  }
+
   downloadCustomerDocument(bookingId: string, fileId: string) {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get(
       `/api/customer/bookings/${encodeURIComponent(bookingId)}/documents/${encodeURIComponent(fileId)}`,

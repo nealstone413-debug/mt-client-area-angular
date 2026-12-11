@@ -107,7 +107,7 @@
             (click)="openAccountModal()"
             class="w-full min-h-[64px] p-3 rounded-3xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:opacity-90 flex items-center gap-3 transition-opacity text-left cursor-pointer"
           >
-            <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center shrink-0">
+            <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center shrink-0" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
               @if (store.client()?.avatarUrl; as avatar) {
                 <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
               } @else {
@@ -244,7 +244,7 @@
             [attr.aria-label]="'Профиль клиента: ' + client.shortName"
             class="h-12 w-12 flex items-center justify-center cursor-pointer rounded-full"
           >
-            <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center">
+            <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
               @if (store.client()?.avatarUrl; as avatar) {
                 <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
               } @else {
@@ -318,7 +318,7 @@
           aria-label="Профиль клиента"
           class="lg:hidden h-12 w-12 flex items-center justify-center cursor-pointer"
         >
-          <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center">
+          <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
             @if (store.client()?.avatarUrl; as avatar) {
                 <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
               } @else {
@@ -511,10 +511,9 @@
         </div>
         <form [formGroup]="accountForm" (ngSubmit)="saveProfile()" class="flex flex-col gap-6">
           <div class="flex items-center gap-4">
-            <span class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-display text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden">
+            <span class="w-16 h-16 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden" [style.background-color]="avatarPreview() ? 'transparent' : 'var(--md-sys-color-primary)'">
               @if (avatarPreview(); as avatar) { <img [src]="avatar" alt="" class="w-full h-full object-cover" /> } @else { {{ clientInitials() }} }
             </span>
-            @if (isDemo()) {
               <div>
                 <button type="button" mat-button (click)="avatarInput.click()">
                   <mat-icon>photo_camera</mat-icon>
@@ -522,34 +521,37 @@
                 </button>
                 <input #avatarInput type="file" accept="image/jpeg,image/png,image/webp" (change)="onAvatarSelected($event)" class="sr-only" tabindex="-1" aria-hidden="true" />
                 <p class="text-sm mt-1 text-[var(--md-sys-color-on-surface-variant)]">JPG, PNG или WebP до 300 КБ</p>
-                @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null)" class="text-sm underline cursor-pointer">Удалить фото</button> }
+                @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null); avatarChanged.set(true)" class="text-sm underline cursor-pointer">Удалить фото</button> }
               </div>
-            } @else {
-              <div class="min-w-0">
-                <p class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                  {{ store.client()?.shortName || 'Клиент' }}
-                </p>
-                <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                  Данные синхронизированы с CRM. Для изменения обратитесь к менеджеру.
-                </p>
-              </div>
-            }
           </div>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>ФИО</mat-label>
-            <input matInput autocomplete="name" formControlName="fullName" [readonly]="!isDemo()" />
+            <input matInput autocomplete="name" formControlName="fullName" />
             <mat-error>Укажите ФИО (до 120 символов)</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Телефон</mat-label>
-            <input matInput type="tel" autocomplete="tel" formControlName="phone" [readonly]="!isDemo()" />
+            <input matInput type="tel" autocomplete="tel" formControlName="phone" />
             <mat-error>Укажите телефон (до 32 символов)</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Email</mat-label>
-            <input matInput type="email" autocomplete="email" formControlName="email" [readonly]="!isDemo()" />
+            <input matInput type="email" autocomplete="email" formControlName="email" />
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
+          @if (!isDemo() && emailChanged()) {
+            <div class="space-y-4">
+              <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Для изменения email подтвердите новый адрес кодом из письма.</p>
+              <button type="button" mat-button (click)="requestProfileCode()" [disabled]="accountSubmitting() || accountForm.controls.email.invalid">{{ emailChallengeId() ? 'Отправить код повторно' : 'Получить код' }}</button>
+              @if (emailChallengeId()) {
+                <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                  <mat-label>Код из письма</mat-label>
+                  <input matInput type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [formControl]="emailCode" />
+                  <mat-error>Введите шестизначный код</mat-error>
+                </mat-form-field>
+              }
+            </div>
+          }
           @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
           <div class="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
             <button
@@ -564,10 +566,10 @@
             >
               <mat-icon class="!flex items-center justify-center !w-6 !h-6 !text-[24px] !leading-none">logout</mat-icon>
             </button>
-            <button type="button" (click)="closeAccountModal()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">{{ isDemo() ? 'Отмена' : 'Закрыть' }}</button>
-            @if (isDemo()) { <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
+            <button type="button" (click)="closeAccountModal()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
+            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
               @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
-            </button> }
+            </button>
           </div>
         </form>
       </div>

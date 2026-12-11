@@ -26,4 +26,12 @@ describe('sendOtpEmail', () => {
     await expect(sendOtpEmail(config, 'client@example.com', '012345', request)).rejects.toThrow('MAIL_DELIVERY_FAILED');
     expect(request).toHaveBeenCalledOnce();
   });
+
+  it('identifies an email-change verification code accurately', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({success: true, data: {success: true}})));
+    await sendOtpEmail(config, 'client@example.com', '012345', request, 'email-change');
+    const body = JSON.parse(String(request.mock.calls[0][1]?.body)) as {subject: string; body: string};
+    expect(body.subject).toContain('нового email');
+    expect(body.body).toContain('012345');
+  });
 });
