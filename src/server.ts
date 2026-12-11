@@ -13,6 +13,7 @@ import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {loadCustomerOverview} from './server/customer-overview';
 import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/customer-detail';
+import {CustomerCoverService} from './server/customer-cover';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {
   buildDashboardBookingData,
@@ -60,6 +61,7 @@ const emailLogin = new EmailLogin(
   (email, code) => sendOtpEmail(getVibeMailConfig(), email, code),
 );
 const profileEmailChallenges = new OtpChallenges();
+const customerCovers = new CustomerCoverService();
 
 // Demo data must never trigger CRM reads or writes.
 async function syncDemoBookings(clientId: string) {
@@ -326,6 +328,23 @@ app.get('/api/customer/overview', requireClientSession, async (req: Authenticate
     res.json(overview);
   } catch {
     res.status(503).json({error: 'Не удалось безопасно загрузить данные из CRM. Попробуйте позже или обратитесь к менеджеру.'});
+  }
+});
+
+app.get('/api/customer/bookings/:id/cover', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  try {
+    const cover = await customerCovers.getCover(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!cover) { res.status(204).end(); return; }
+    res.setHeader('Content-Type', cover.type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(cover.bytes);
+  } catch (error) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    res.status(503).end();
   }
 });
 

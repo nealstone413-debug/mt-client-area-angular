@@ -21,17 +21,11 @@ import type {PaymentMethod} from '../../../shared/portal.models';
 import {PortalStore} from '../../core/portal-store';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
 import {InlineLoader} from '../../shared/inline-loader';
+import {BookingCover} from './booking-cover';
+import {bookingSteps, type BookingStep} from './customer-booking-steps';
 
 type TourFilter = 'upcoming' | 'completed';
 type BookingStage = 'booked' | 'awaiting_payment' | 'confirmed' | 'documents_ready' | 'completed';
-
-interface BookingStep {
-  key: string;
-  label: string;
-  dateLabel: string;
-  completed: boolean;
-  current: boolean;
-}
 
 interface BookingCardItem {
   id: string;
@@ -72,6 +66,7 @@ interface AggregatedPaymentItem {
     MatIconModule,
     MatRippleModule,
     InlineLoader,
+    BookingCover,
   ],
   host: {
     '[class]':
@@ -172,6 +167,7 @@ interface AggregatedPaymentItem {
                 class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
               >
                 <div class="relative lg:col-span-5 min-h-[280px] lg:min-h-[400px] bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden">
+                  <app-booking-cover [bookingId]="hero.id" />
                   <div
                     class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
                     aria-hidden="true"
@@ -260,6 +256,7 @@ interface AggregatedPaymentItem {
                           </div>
                           <span
                             class="text-base leading-snug"
+                            [class.ml-2]="step.key === 'payment'"
                             [class]="
                               step.completed || step.current
                                 ? 'font-semibold text-[var(--md-sys-color-on-surface)]'
@@ -414,19 +411,23 @@ interface AggregatedPaymentItem {
 
               <section class="lg:col-span-5 m3-surface-card p-6 flex flex-col justify-between gap-6">
                 <div class="flex items-center gap-4">
-                  <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
-                    <mat-icon class="!text-[30px] !w-[30px] !h-[30px]">support_agent</mat-icon>
-                  </div>
+                  @if (heroBooking()?.detail?.manager?.photoUrl; as photo) {
+                    <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-16 h-16 rounded-full object-cover shrink-0" />
+                  } @else {
+                    <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                      <mat-icon class="!text-[30px] !w-[30px] !h-[30px]">support_agent</mat-icon>
+                    </div>
+                  }
                   <div class="min-w-0">
                     <div class="text-base font-semibold text-[var(--md-sys-color-primary)]">
                       Персональный менеджер
                     </div>
                     <h3 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate mt-1">
-                      Поддержка Megapolus Tours
+                      {{ heroBooking()?.detail?.manager?.fullName || 'Данные менеджера уточняются' }}
                     </h3>
-                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
-                      Вопросы по турам, оплате и документам
-                    </p>
+                    @if (heroBooking()?.detail?.manager?.position; as position) {
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">{{ position }}</p>
+                    }
                   </div>
                 </div>
 
@@ -435,11 +436,16 @@ interface AggregatedPaymentItem {
                     type="button"
                     matRipple
                     (click)="store.navigate('chat')"
-                    class="flex-1 inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                    class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-3 sm:px-6 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
                   >
                     <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
-                    <span>Чат с менеджером</span>
+                    <span class="truncate">Чат с менеджером</span>
                   </button>
+                  @if (heroBooking()?.detail?.manager?.phone; as phone) {
+                    <a [href]="'tel:' + phone" matRipple aria-label="Позвонить менеджеру" class="w-14 h-14 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] inline-flex items-center justify-center shrink-0 m3-state">
+                      <mat-icon>call</mat-icon>
+                    </a>
+                  }
                 </div>
               </section>
             </div>
@@ -467,6 +473,7 @@ interface AggregatedPaymentItem {
                 <!-- 1. Tour Hero, Status Timeline & Payment Summary -->
                 <section class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch" aria-label="Детали бронирования">
                   <div class="relative lg:col-span-5 min-h-[260px] lg:min-h-[384px] bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden">
+                    <app-booking-cover [bookingId]="tour.id" />
                     <div
                       class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
                       aria-hidden="true"
@@ -475,6 +482,13 @@ interface AggregatedPaymentItem {
                       class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
                       aria-hidden="true"
                     ></div>
+                    <span
+                      class="absolute top-4 right-4 max-w-[calc(100%-2rem)] inline-flex items-center gap-2 min-h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+                      [class]="stageChipClass(bookingStage(tour))"
+                    >
+                      <mat-icon class="!text-[18px] !w-[18px] !h-[18px] shrink-0">{{ stageIcon(bookingStage(tour)) }}</mat-icon>
+                      <span>{{ stageLabel(bookingStage(tour)) }}</span>
+                    </span>
                     <div class="absolute inset-x-0 bottom-0 p-6 text-white">
                       <div class="text-base tabular-nums text-white/85">
                         Бронирование №{{ tour.id }}
@@ -493,13 +507,6 @@ interface AggregatedPaymentItem {
                   <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
                     <div class="space-y-6">
                       <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div
-                          class="inline-flex items-center gap-2 text-base font-bold"
-                          [class]="stageColorClass(bookingStage(tour))"
-                        >
-                          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(bookingStage(tour)) }}</mat-icon>
-                          <span>{{ stageLabel(bookingStage(tour)) }}</span>
-                        </div>
                         @if (tour.startDate || tour.endDate) {
                           <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
                             {{ formatDateRange(tour.startDate, tour.endDate) }}@if (nightsCount(tour.startDate, tour.endDate); as nights) { · {{ nights }} {{ pluralRu(nights, 'ночь', 'ночи', 'ночей') }} }
@@ -530,7 +537,7 @@ interface AggregatedPaymentItem {
                                 {{ step.dateLabel }}
                               </span>
                             </div>
-                            <span class="text-base font-medium text-[var(--md-sys-color-on-surface)]">
+                            <span class="text-base font-medium text-[var(--md-sys-color-on-surface)]" [class.ml-2]="step.key === 'payment'">
                               {{ step.label }}
                             </span>
                           </li>
@@ -966,6 +973,7 @@ interface AggregatedPaymentItem {
                         [disabled]="detailLoading()"
                         class="relative block w-full h-56 sm:h-64 text-left bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden cursor-pointer disabled:cursor-wait"
                       >
+                        <app-booking-cover [bookingId]="card.id" />
                         <div
                           class="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
                           aria-hidden="true"
@@ -1903,20 +1911,6 @@ export class CustomerOverviewView {
     }
   }
 
-  stageColorClass(stage: BookingStage): string {
-    switch (stage) {
-      case 'documents_ready':
-      case 'confirmed':
-        return 'text-[var(--md-sys-color-success)]';
-      case 'awaiting_payment':
-        return 'text-[var(--md-sys-color-warning)]';
-      case 'completed':
-        return 'text-[var(--md-sys-color-on-surface-variant)]';
-      default:
-        return 'text-[var(--md-sys-color-primary)]';
-    }
-  }
-
   stageIcon(stage: BookingStage): string {
     switch (stage) {
       case 'documents_ready':
@@ -1946,44 +1940,7 @@ export class CustomerOverviewView {
   }
 
   statusSteps(detail: CustomerBookingDetail | null): BookingStep[] {
-    const hasBalance = !!detail?.financials.balance && detail.financials.balance.amount > 0;
-    const isPaid =
-      !!detail?.financials.paid &&
-      detail.financials.paid.amount > 0 &&
-      (!detail.financials.balance || detail.financials.balance.amount <= 0);
-    const hasServices = !!detail && (detail.services.length > 0 || detail.tourists.length > 0);
-    const hasDocs = !!detail && detail.documents.length > 0;
-
-    return [
-      {
-        key: 'booked',
-        label: 'Бронирование',
-        dateLabel: 'Готово',
-        completed: true,
-        current: false,
-      },
-      {
-        key: 'payment',
-        label: 'Оплата тура',
-        dateLabel: isPaid ? 'Оплачено' : hasBalance ? 'К оплате' : 'В работе',
-        completed: isPaid,
-        current: hasBalance,
-      },
-      {
-        key: 'services',
-        label: 'Состав услуг',
-        dateLabel: hasServices ? 'Подтверждён' : 'Ожидается',
-        completed: hasServices,
-        current: !hasServices && isPaid,
-      },
-      {
-        key: 'documents',
-        label: 'Документы',
-        dateLabel: hasDocs ? `${detail?.documents.length ?? 0} шт.` : 'Ожидаются',
-        completed: hasDocs,
-        current: !hasDocs && isPaid && hasServices,
-      },
-    ];
+    return bookingSteps(detail);
   }
 
   paymentPercent(price: CustomerMoney, paid: CustomerMoney): number {
