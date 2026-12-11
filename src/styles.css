@@ -203,6 +203,10 @@ app-chat-view {
   animation: m3-fade-through var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
 }
 
+.m3-section-fade {
+  animation: m3-fade-through var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
 /* M3 Basic Dialog Open (Emphasized Decelerate) & Close (Emphasized Accelerate) Motion */
 @keyframes m3-dialog-scrim-in {
   from {

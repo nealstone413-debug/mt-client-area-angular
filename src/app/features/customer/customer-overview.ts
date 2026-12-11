@@ -1,200 +1,1605 @@
-import {ChangeDetectionStrategy, Component, computed, inject, output, signal} from '@angular/core';
-import {MatButtonModule} from '@angular/material/button';
+import {TextFieldModule} from '@angular/cdk/text-field';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
+import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
+import {MatRippleModule} from '@angular/material/core';
+import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
-import {MatProgressBarModule} from '@angular/material/progress-bar';
+import {MatInputModule} from '@angular/material/input';
+import {MatSelectModule} from '@angular/material/select';
 import {firstValueFrom} from 'rxjs';
-import {Bitrix24Service} from '../../core/services/bitrix24.service';
-import {PortalStore} from '../../core/portal-store';
 import type {CustomerBookingDetail, CustomerMoney} from '../../../shared/customer-detail.models';
+import type {PaymentMethod} from '../../../shared/portal.models';
+import {PortalStore} from '../../core/portal-store';
+import {Bitrix24Service} from '../../core/services/bitrix24.service';
+import {InlineLoader} from '../../shared/inline-loader';
+
+type TourFilter = 'upcoming' | 'completed';
+type BookingStage = 'booked' | 'awaiting_payment' | 'confirmed' | 'documents_ready' | 'completed';
+
+interface BookingStep {
+  key: string;
+  label: string;
+  dateLabel: string;
+  completed: boolean;
+  current: boolean;
+}
+
+interface BookingCardItem {
+  id: string;
+  title: string;
+  detail: CustomerBookingDetail | null;
+  stage: BookingStage;
+  stageLabel: string;
+  completed: boolean;
+  nights: number | null;
+  daysUntilDeparture: number | null;
+  hotelName: string;
+  roomType: string;
+  mealPlan: string;
+  price: CustomerMoney | null;
+  paid: CustomerMoney | null;
+  balance: CustomerMoney | null;
+  balanceAmount: number;
+}
+
+interface AggregatedPaymentItem {
+  id: string;
+  bookingId: string;
+  bookingTitle: string;
+  amount: number;
+  date: string | null;
+  status: 'held' | 'completed';
+}
 
 @Component({
   selector: 'app-customer-overview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [
+    ReactiveFormsModule,
+    TextFieldModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatIconModule,
+    MatRippleModule,
+    InlineLoader,
+  ],
+  host: {
+    '[class]':
+      "store.activeSection() === 'chat' ? 'flex-1 flex flex-col min-h-0 h-full overflow-hidden' : 'block'",
+  },
   template: `
-    <div class="space-y-2">
-      @if (loading()) { <mat-progress-bar mode="indeterminate" aria-label="Загрузка данных" /> }
-      @if (error()) {
-        <section class="m3-surface-card p-6 space-y-4" role="alert">
-          <p>Не удалось загрузить данные. Попробуйте ещё раз или обратитесь к менеджеру.</p>
-          <button mat-flat-button type="button" (click)="load()">Повторить</button>
-          <button mat-button type="button" (click)="logoutRequested.emit()">Выйти</button>
-        </section>
-      } @else if (data(); as result) {
-        @if (store.activeSection() === 'chat') {
-          <section class="m3-surface-card p-6 space-y-4"><h2 class="font-display text-xl font-bold">Чат с менеджером</h2><p>Чат пока недоступен. Для связи обратитесь к вашему менеджеру.</p></section>
-        } @else if (store.activeSection() === 'payments') {
-          <section class="m3-surface-card p-6 space-y-6">
-            <h2 class="font-display text-2xl font-bold">Оплата</h2>
-            <p class="text-[var(--md-sys-color-on-surface-variant)]">Онлайн-оплата пока недоступна.</p>
-            @if (detailLoading()) { <mat-progress-bar mode="indeterminate" aria-label="Загрузка информации об оплате" /> }
-            @if (detailError()) { <p role="alert">Не удалось загрузить информацию об оплате. Попробуйте ещё раз.</p> }
-            @if (result.bookings.length === 0) { <p>Туров пока нет.</p> }
-            @for (booking of result.bookings; track booking.id) {
-              <div class="m3-surface-tonal p-6 space-y-4">
-                <h3 class="font-display text-lg font-bold">{{ booking.title }}</h3>
-                <button mat-button type="button" (click)="openPayment(booking.id)" [disabled]="detailLoading()">История платежей <mat-icon>arrow_forward</mat-icon></button>
-                @if (paymentDetail(); as paymentTour) {
-                  @if (paymentTour.id === booking.id) {
-                    @if (paymentTour.financials.price; as price) { <p>Стоимость: {{ formatMoney(price) }}</p> }
-                    @if (paymentTour.financials.paid; as paid) { <p>Внесено: {{ formatMoney(paid) }}</p> }
-                    @if (paymentTour.financials.balance; as balance) { <p>К оплате: {{ formatMoney(balance) }}</p> }
-                    @if (financialsInconsistent(paymentTour.financials)) { <p role="status" class="text-[var(--md-sys-color-error)]">Данные об оплате уточняются. Пожалуйста, обратитесь к менеджеру.</p> }
-                    @if (paymentTour.payments === null) { <p>Не удалось загрузить историю платежей. Попробуйте позже.</p> }
-                    @else if (paymentTour.payments.length === 0) { <p>Платежей пока нет.</p> }
-                    @else { <ul class="space-y-2">@for (payment of paymentTour.payments; track payment.id) {
-                      <li class="m3-surface-card p-4 flex flex-wrap items-center justify-between gap-2"><span>{{ payment.status === 'held' ? 'Захолдирован' : 'Зачислен' }} @if (payment.date) { · {{ payment.date }} }</span><strong>{{ formatMoney({amount: payment.amount, currency: 'RUB'}) }}</strong></li>
-                    }</ul> }
-                  }
-                }
+    @if (loading()) {
+      <!-- M3 Initial Loading Skeleton (matches demo shell skeleton 1-to-1) -->
+      <div
+        class="space-y-2"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        aria-label="Загрузка личного кабинета"
+      >
+        <div class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          <div class="lg:col-span-5 min-h-[260px] lg:min-h-[384px] m3-skeleton"></div>
+          <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
+            <div class="space-y-4">
+              <div class="flex items-center gap-3 text-base font-semibold text-[var(--md-sys-color-primary)]">
+                <app-inline-loader [size]="20" label="Загружаем данные из Bitrix24" [decorative]="true" />
+                <span>Загружаем актуальные бронирования и документы...</span>
+              </div>
+              <div class="h-8 w-2/3 rounded-xl m3-skeleton"></div>
+              <div class="h-5 w-1/2 rounded-lg m3-skeleton"></div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                <div class="h-14 rounded-2xl m3-skeleton"></div>
+                <div class="h-14 rounded-2xl m3-skeleton"></div>
+                <div class="h-14 rounded-2xl m3-skeleton"></div>
+                <div class="h-14 rounded-2xl m3-skeleton"></div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-3">
+              <div class="h-14 w-48 rounded-full m3-skeleton"></div>
+              <div class="h-14 w-40 rounded-full m3-skeleton"></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+          <div class="lg:col-span-7 m3-surface-card p-6 space-y-3">
+            <div class="h-6 w-48 rounded-lg m3-skeleton"></div>
+            <div class="h-20 rounded-2xl m3-skeleton"></div>
+            <div class="h-20 rounded-2xl m3-skeleton"></div>
+          </div>
+          <div class="lg:col-span-5 space-y-2">
+            <div class="h-[200px] rounded-3xl m3-skeleton"></div>
+            <div class="h-[148px] rounded-3xl m3-skeleton"></div>
+          </div>
+        </div>
+      </div>
+    } @else if (error()) {
+      <!-- M3 Centered Error Card (matches demo error screen 1-to-1) -->
+      <div role="alert" class="m3-surface-card p-6 max-w-lg mx-auto text-center space-y-4">
+        <mat-icon class="!text-[48px] !w-12 !h-12 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
+        <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+          Не удалось загрузить данные
+        </h2>
+        <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+          Не удалось безопасно загрузить данные из CRM. Попробуйте ещё раз или обратитесь к менеджеру.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            matRipple
+            (click)="load()"
+            class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state cursor-pointer"
+          >
+            Повторить попытку
+          </button>
+          <button
+            type="button"
+            matRipple
+            (click)="logoutRequested.emit()"
+            class="h-12 px-6 rounded-full text-[var(--md-sys-color-primary)] text-base font-semibold m3-state cursor-pointer"
+          >
+            Выйти
+          </button>
+        </div>
+      </div>
+    } @else if (data(); as result) {
+      @switch (store.activeSection()) {
+        <!-- ===================== 1. OVERVIEW (matches OverviewView) ===================== -->
+        @case ('overview') {
+          <div class="space-y-2 m3-section-fade">
+            @if (detailError()) {
+              <div
+                role="alert"
+                class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+              >
+                <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
+                <span>Не удалось загрузить информацию о туре. Попробуйте ещё раз.</span>
               </div>
             }
-          </section>
-        } @else if (store.activeSection() === 'overview' || !detail() || !store.detailTourId()) {
-          <div class="space-y-2">
-            <div><h2 class="font-display text-2xl sm:text-3xl font-extrabold">{{ store.activeSection() === 'overview' ? 'Обзор' : 'Мои туры' }}</h2></div>
-            @if (result.bookings.length === 0) {
-              <section class="m3-surface-card p-6 text-center"><p>Туров пока нет.</p></section>
-            } @else {
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                @for (booking of result.bookings; track booking.id; let first = $first) {
-                  <article class="m3-surface-card overflow-hidden flex flex-col justify-between">
-                    <div class="relative w-full h-56 sm:h-64 bg-gradient-to-br from-[#164d55] to-[#0b2a2f] flex items-end p-6">
-                      <h3 class="font-display text-2xl font-extrabold text-white">{{ booking.title }}</h3>
+
+            @if (heroBooking(); as hero) {
+              <section
+                aria-label="Ближайшее путешествие"
+                class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
+              >
+                <div class="relative lg:col-span-5 min-h-[280px] lg:min-h-[400px] bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden">
+                  <div
+                    class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
+                    aria-hidden="true"
+                  ></div>
+                  <div
+                    class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
+                    aria-hidden="true"
+                  ></div>
+
+                  <!-- M3 Assist Chip: tour status -->
+                  <span
+                    class="absolute top-4 left-4 inline-flex items-center gap-2 h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+                    [class]="stageChipClass(hero.stage)"
+                  >
+                    <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">{{ stageIcon(hero.stage) }}</mat-icon>
+                    <span>{{ hero.stageLabel }}</span>
+                  </span>
+
+                  <div class="absolute inset-x-0 bottom-0 p-6 text-white">
+                    <p class="text-base font-medium text-white/85 tabular-nums">
+                      Бронирование №{{ hero.id }}@if (hero.nights !== null) { · {{ hero.nights }} {{ pluralRu(hero.nights, 'ночь', 'ночи', 'ночей') }} }
+                    </p>
+                    <h2 class="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                      {{ hero.title }}
+                    </h2>
+                    @if (hero.hotelName || hero.roomType) {
+                      <p class="mt-2 text-base text-white/90">
+                        {{ hero.hotelName }}@if (hero.hotelName && hero.roomType) { · }{{ hero.roomType }}
+                      </p>
+                    }
+                  </div>
+                </div>
+
+                <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
+                  <div class="space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                      @if (hero.daysUntilDeparture !== null) {
+                        <span class="tabular-nums text-base font-bold text-[var(--md-sys-color-tertiary)]">
+                          @if (hero.daysUntilDeparture === 0) {
+                            Вылет сегодня
+                          } @else {
+                            Вылет через {{ hero.daysUntilDeparture }} дн.
+                          }
+                        </span>
+                      }
                     </div>
-                    <div class="p-6 flex flex-wrap items-center justify-between gap-4">
-                      @if (first && overviewDetail(); as summary) {
-                        <div class="space-y-1">
-                          @if (summary.startDate || summary.endDate) { <p class="text-[var(--md-sys-color-on-surface-variant)]">{{ formatDateRange(summary.startDate, summary.endDate) }}</p> }
-                          @if (summary.financials.price; as price) { <p class="font-display tabular-nums text-xl font-extrabold">{{ formatMoney(price) }}</p> }
-                          @if (summary.financials.balance; as balance) { <p class="font-semibold text-[var(--md-sys-color-tertiary)]">К оплате {{ formatMoney(balance) }}</p> }
+
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      @if (hero.detail && (hero.detail.startDate || hero.detail.endDate)) {
+                        <span class="font-medium tabular-nums text-[var(--md-sys-color-on-surface)]">
+                          {{ formatDateRange(hero.detail.startDate, hero.detail.endDate) }}
+                        </span>
+                      }
+                      @if (hero.mealPlan) {
+                        @if (hero.detail && (hero.detail.startDate || hero.detail.endDate)) { <span aria-hidden="true">·</span> }
+                        <span>{{ hero.mealPlan }}</span>
+                      }
+                      @if (hero.detail && hero.detail.tourists.length > 0) {
+                        @if ((hero.detail.startDate || hero.detail.endDate) || hero.mealPlan) { <span aria-hidden="true">·</span> }
+                        <span>{{ hero.detail.tourists.length }} {{ pluralRu(hero.detail.tourists.length, 'турист', 'туриста', 'туристов') }}</span>
+                      }
+                    </div>
+
+                    <!-- 4-Step Progress derived from real CRM fields -->
+                    <ol class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                      @for (step of statusSteps(hero.detail); track step.key) {
+                        <li class="flex flex-col gap-2">
+                          <div class="flex items-center gap-2">
+                            <span
+                              class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                              [class]="
+                                step.completed
+                                  ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                                  : step.current
+                                    ? 'bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
+                                    : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                              "
+                            >
+                              <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">
+                                {{ step.completed ? 'check' : step.current ? 'schedule' : 'radio_button_unchecked' }}
+                              </mat-icon>
+                            </span>
+                            <span class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                              {{ step.dateLabel }}
+                            </span>
+                          </div>
+                          <span
+                            class="text-base leading-snug"
+                            [class]="
+                              step.completed || step.current
+                                ? 'font-semibold text-[var(--md-sys-color-on-surface)]'
+                                : 'text-[var(--md-sys-color-on-surface-variant)]'
+                            "
+                          >
+                            {{ step.label }}
+                          </span>
+                        </li>
+                      }
+                    </ol>
+                  </div>
+
+                  <!-- Primary Tour Detail CTA -->
+                  <div class="flex flex-nowrap items-center gap-2">
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="openBooking(hero.id)"
+                      [disabled]="detailLoading()"
+                      [attr.aria-busy]="openingBookingId() === hero.id"
+                      class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      @if (openingBookingId() === hero.id) {
+                        <app-inline-loader [size]="20" label="Загрузка деталей тура" [decorative]="true" />
+                        <span class="truncate">Загрузка...</span>
+                      } @else {
+                        <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">luggage</mat-icon>
+                        <span class="truncate">Детали</span>
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="store.navigate('tours')"
+                      class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                    >
+                      <span class="truncate">Все туры</span>
+                      <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            } @else {
+              <section class="m3-surface-card p-6 text-center space-y-4">
+                <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">luggage</mat-icon>
+                <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                  Активных бронирований пока нет
+                </h2>
+                <p class="text-base text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
+                  Как только менеджер оформит тур в CRM, он автоматически появится в вашем личном кабинете.
+                </p>
+              </section>
+            }
+
+            <!-- 2. Two-Pane Grid (Payment Action & Personal Manager Support) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+              @if (firstUnpaidBooking(); as unpaid) {
+                <section class="lg:col-span-7 m3-surface-tonal p-6 flex flex-col justify-between gap-6">
+                  <div class="space-y-2">
+                    <div class="flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-warning)]">
+                      <mat-icon class="!text-[20px] !w-5 !h-5">schedule</mat-icon>
+                      <span>Ожидает доплаты</span>
+                    </div>
+                    <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                      {{ unpaid.title }}
+                    </h3>
+                    @if (unpaid.hotelName || (unpaid.detail && (unpaid.detail.startDate || unpaid.detail.endDate))) {
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                        @if (unpaid.hotelName) { {{ unpaid.hotelName }} }@if (unpaid.hotelName && unpaid.detail && (unpaid.detail.startDate || unpaid.detail.endDate)) { · }@if (unpaid.detail && (unpaid.detail.startDate || unpaid.detail.endDate)) { {{ formatDateRange(unpaid.detail.startDate, unpaid.detail.endDate) }} }
+                      </p>
+                    }
+                  </div>
+
+                  <div class="space-y-2">
+                    @if (unpaid.balance; as balance) {
+                      <div class="flex items-baseline justify-between text-base">
+                        <span class="text-[var(--md-sys-color-on-surface-variant)]">К оплате</span>
+                        <span class="font-display tabular-nums text-2xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                          {{ formatMoney(balance) }}
+                        </span>
+                      </div>
+                    }
+                    @if (unpaid.price && unpaid.paid) {
+                      <div class="h-3 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
+                        <div
+                          class="h-full rounded-full bg-[var(--md-sys-color-tertiary)] transition-[width] duration-[var(--md-sys-motion-duration-medium2)]"
+                          [style.width.%]="paymentPercent(unpaid.price, unpaid.paid)"
+                        ></div>
+                      </div>
+                      <p class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                        Внесено {{ formatMoney(unpaid.paid) }} из {{ formatMoney(unpaid.price) }} ({{ paymentPercent(unpaid.price, unpaid.paid) }}%)
+                      </p>
+                    }
+                    @if (unpaid.detail && financialsInconsistent(unpaid.detail.financials)) {
+                      <p role="status" class="text-sm font-medium text-[var(--md-sys-color-error)]">
+                        Данные об оплате уточняются. Пожалуйста, обратитесь к менеджеру.
+                      </p>
+                    }
+                  </div>
+
+                  <div class="flex flex-nowrap items-center gap-2">
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="goToPayments(unpaid.id)"
+                      class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-base font-semibold m3-state transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">credit_card</mat-icon>
+                      <span class="truncate">Оплатить</span>
+                    </button>
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="openBooking(unpaid.id)"
+                      [disabled]="detailLoading()"
+                      class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state disabled:opacity-[0.38] whitespace-nowrap cursor-pointer"
+                    >
+                      <span class="truncate">Детали</span>
+                      <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
+                    </button>
+                  </div>
+                </section>
+              } @else {
+                <section class="lg:col-span-7 m3-surface-tonal p-6 flex flex-col justify-between gap-6">
+                  <div class="space-y-2">
+                    <div class="inline-flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-success)]">
+                      <mat-icon class="!text-[20px] !w-5 !h-5">verified</mat-icon>
+                      <span>{{ result.bookings.length > 0 ? 'Задолженности по турам нет' : 'Кабинет готов к работе' }}</span>
+                    </div>
+                    <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                      {{ result.bookings.length > 0 ? 'Активные бронирования готовы' : 'Ваши будущие поездки' }}
+                    </h3>
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      Откройте нужный тур в разделе «Мои туры», чтобы посмотреть ваучеры, авиабилеты, полисы и состав туристов.
+                    </p>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="store.navigate('tours')"
+                      class="inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                    >
+                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">luggage</mat-icon>
+                      <span>Перейти к моим турам</span>
+                    </button>
+                  </div>
+                </section>
+              }
+
+              <section class="lg:col-span-5 m3-surface-card p-6 flex flex-col justify-between gap-6">
+                <div class="flex items-center gap-4">
+                  <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                    <mat-icon class="!text-[30px] !w-[30px] !h-[30px]">support_agent</mat-icon>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-base font-semibold text-[var(--md-sys-color-primary)]">
+                      Персональный менеджер
+                    </div>
+                    <h3 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate mt-1">
+                      Поддержка Megapolus Tours
+                    </h3>
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
+                      Вопросы по турам, оплате и документам
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <button
+                    type="button"
+                    matRipple
+                    (click)="store.navigate('chat')"
+                    class="flex-1 inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                  >
+                    <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
+                    <span>Чат с менеджером</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+        }
+
+        <!-- ===================== 2. TOURS / TOUR DETAIL (matches ToursView & TourDetailView) ===================== -->
+        @case ('tours') {
+          @if (activeDetail(); as tour) {
+              <!-- Tour Detail View (matches TourDetailView 1-to-1) -->
+              <div class="space-y-2 m3-section-fade">
+                <!-- Back Navigation Row -->
+                <div class="flex items-center justify-between gap-4">
+                  <button
+                    type="button"
+                    matRipple
+                    (click)="closeBooking()"
+                    class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-base font-semibold text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <mat-icon class="!text-[20px] !w-5 !h-5">arrow_back</mat-icon>
+                    <span>К списку туров</span>
+                  </button>
+                </div>
+
+                <!-- 1. Tour Hero, Status Timeline & Payment Summary -->
+                <section class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch" aria-label="Детали бронирования">
+                  <div class="relative lg:col-span-5 min-h-[260px] lg:min-h-[384px] bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden">
+                    <div
+                      class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
+                      aria-hidden="true"
+                    ></div>
+                    <div
+                      class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
+                      aria-hidden="true"
+                    ></div>
+                    <div class="absolute inset-x-0 bottom-0 p-6 text-white">
+                      <div class="text-base tabular-nums text-white/85">
+                        Бронирование №{{ tour.id }}
+                      </div>
+                      <h2 class="mt-2 font-display text-3xl font-extrabold text-white">
+                        {{ tour.title }}
+                      </h2>
+                      @if (hotelSummary(tour).hotelName) {
+                        <p class="mt-1 text-base text-white/90">
+                          {{ hotelSummary(tour).hotelName }}
+                        </p>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
+                    <div class="space-y-6">
+                      <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div
+                          class="inline-flex items-center gap-2 text-base font-bold"
+                          [class]="stageColorClass(bookingStage(tour))"
+                        >
+                          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">{{ stageIcon(bookingStage(tour)) }}</mat-icon>
+                          <span>{{ stageLabel(bookingStage(tour)) }}</span>
+                        </div>
+                        @if (tour.startDate || tour.endDate) {
+                          <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                            {{ formatDateRange(tour.startDate, tour.endDate) }}@if (nightsCount(tour.startDate, tour.endDate); as nights) { · {{ nights }} {{ pluralRu(nights, 'ночь', 'ночи', 'ночей') }} }
+                          </span>
+                        }
+                      </div>
+
+                      <!-- 4-Step Booking Status Timeline -->
+                      <ol class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        @for (step of statusSteps(tour); track step.key) {
+                          <li class="flex flex-col gap-2">
+                            <div class="flex items-center gap-2">
+                              <span
+                                class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                [class]="
+                                  step.completed
+                                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                                    : step.current
+                                      ? 'bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
+                                      : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                                "
+                              >
+                                <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">
+                                  {{ step.completed ? 'check' : step.current ? 'schedule' : 'radio_button_unchecked' }}
+                                </mat-icon>
+                              </span>
+                              <span class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                {{ step.dateLabel }}
+                              </span>
+                            </div>
+                            <span class="text-base font-medium text-[var(--md-sys-color-on-surface)]">
+                              {{ step.label }}
+                            </span>
+                          </li>
+                        }
+                      </ol>
+                    </div>
+
+                    <!-- Financial Summary + Actions -->
+                    <div class="space-y-4">
+                      <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex flex-wrap items-center justify-between gap-4">
+                        @if (tour.financials.price; as price) {
+                          <div class="space-y-1">
+                            <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Стоимость по договору</div>
+                            <div class="font-display tabular-nums text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                              {{ formatMoney(price) }}
+                            </div>
+                          </div>
+                        }
+                        <div class="text-left sm:text-right space-y-1">
+                          @if (tour.financials.balance && tour.financials.balance.amount > 0) {
+                            @if (tour.financials.paid; as paid) {
+                              <div class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                Внесено {{ formatMoney(paid) }}
+                              </div>
+                            }
+                            <div class="font-display tabular-nums text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">
+                              К оплате {{ formatMoney(tour.financials.balance) }}
+                            </div>
+                          } @else if (tour.financials.paid && tour.financials.paid.amount > 0) {
+                            <div class="inline-flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-success)]">
+                              <mat-icon class="!text-[20px] !w-5 !h-5">check_circle</mat-icon>
+                              <span>Оплачено 100%</span>
+                            </div>
+                          } @else if (!tour.financials.price && !tour.financials.paid && !tour.financials.balance) {
+                            <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">Информация об оплате пока недоступна.</p>
+                          }
+                        </div>
+                      </div>
+
+                      @if (financialsInconsistent(tour.financials)) {
+                        <p role="status" class="text-sm font-medium text-[var(--md-sys-color-error)]">
+                          Данные об оплате уточняются. Пожалуйста, обратитесь к менеджеру.
+                        </p>
+                      }
+
+                      <div class="flex flex-nowrap items-center gap-2">
+                        @if (tour.financials.balance && tour.financials.balance.amount > 0) {
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="goToPayments(tour.id)"
+                            class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                          >
+                            <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">credit_card</mat-icon>
+                            <span class="truncate">Оплатить</span>
+                          </button>
+                        }
+                        <button
+                          type="button"
+                          matRipple
+                          (click)="store.navigate('chat', tour.id)"
+                          class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
+                        >
+                          <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">forum</mat-icon>
+                          <span class="truncate">Написать</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- 2. Documents for this Tour (matches TourDetailView) -->
+                <section class="m3-surface-card p-6 space-y-6">
+                  <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                        Документы по туру
+                      </h3>
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                        Ваучеры, маршрутные квитанции, полисы и договор бронирования №{{ tour.id }}
+                      </p>
+                    </div>
+                    <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                      Файлов: <strong class="text-[var(--md-sys-color-on-surface)]">{{ tour.documents.length }}</strong>
+                    </span>
+                  </div>
+
+                  @if (downloadError()) {
+                    <div
+                      role="alert"
+                      class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+                    >
+                      <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
+                      <span>Не удалось скачать документ. Попробуйте ещё раз.</span>
+                    </div>
+                  }
+
+                  @if (tour.documents.length === 0) {
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      Документы по этому туру появятся здесь после подтверждения и загрузки менеджером.
+                    </p>
+                  } @else {
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      @for (doc of tour.documents; track doc.id) {
+                        <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-between gap-4">
+                          <div class="flex items-center gap-4 min-w-0">
+                            <div class="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                              <mat-icon class="!text-[24px] !w-6 !h-6">description</mat-icon>
+                            </div>
+                            <div class="min-w-0">
+                              <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                                {{ doc.title }}
+                              </div>
+                              <div class="mt-1 text-base text-[var(--md-sys-color-on-surface-variant)]">
+                                Документ бронирования
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="download(tour.id, doc.id)"
+                            [disabled]="isDownloadingDoc(doc.id)"
+                            [attr.aria-busy]="isDownloadingDoc(doc.id)"
+                            [attr.aria-label]="'Скачать ' + doc.title"
+                            class="inline-flex items-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            @if (isDownloadingDoc(doc.id)) {
+                              <app-inline-loader [size]="18" label="Скачивание документа" [decorative]="true" />
+                              <span class="hidden sm:inline">Загрузка...</span>
+                            } @else {
+                              <mat-icon class="!text-[20px] !w-5 !h-5">download</mat-icon>
+                              <span class="hidden sm:inline">Скачать</span>
+                            }
+                          </button>
                         </div>
                       }
-                      <button mat-flat-button type="button" (click)="openBooking(booking.id)" [disabled]="detailLoading()">Детали <mat-icon>arrow_forward</mat-icon></button>
                     </div>
-                  </article>
-                }
-              </div>
-            }
-            @if (detailLoading()) { <mat-progress-bar mode="indeterminate" aria-label="Загрузка тура" /> }
-            @if (detailError()) { <p role="alert">Не удалось загрузить информацию о туре. Попробуйте ещё раз.</p> }
-          </div>
-        } @else if (detail(); as tour) {
-              <button mat-button type="button" (click)="closeBooking()" class="!h-12 !px-5 !rounded-full !bg-[var(--md-sys-color-surface-container)]"><mat-icon>arrow_back</mat-icon>К списку туров</button>
-              <section class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch" aria-label="Детали бронирования">
-                <div class="relative lg:col-span-5 min-h-[180px] lg:min-h-[240px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f] flex items-end p-6">
-                  <h1 class="font-display text-3xl font-extrabold text-white">{{ tour.title }}</h1>
-                </div>
-                <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
-                  @if (tour.startDate || tour.endDate) { <p class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">{{ formatDateRange(tour.startDate, tour.endDate) }}</p> }
-                  <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex flex-wrap items-center justify-between gap-4">
-                    @if (tour.financials.price; as price) { <div class="space-y-1"><div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Стоимость</div><div class="font-display tabular-nums text-xl font-extrabold">{{ formatMoney(price) }}</div></div> }
-                    <div class="text-left sm:text-right space-y-1">
-                      @if (tour.financials.paid; as paid) { <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Внесено {{ formatMoney(paid) }}</div> }
-                      @if (tour.financials.balance; as balance) { <div class="font-display tabular-nums text-lg font-extrabold text-[var(--md-sys-color-tertiary)]">К оплате {{ formatMoney(balance) }}</div> }
-                      @if (!tour.financials.price && !tour.financials.paid && !tour.financials.balance) { <p>Информация об оплате пока недоступна.</p> }
-                    </div>
-                  </div>
-                  @if (financialsInconsistent(tour.financials)) { <p role="status" class="text-[var(--md-sys-color-error)]">Данные об оплате уточняются. Пожалуйста, обратитесь к менеджеру.</p> }
-                </div>
-              </section>
-                <section class="m3-surface-card p-6 space-y-6">
-                  <h3 class="font-display text-lg font-bold">История платежей</h3>
-                  @if (tour.payments === null) { <p>Не удалось загрузить историю платежей. Попробуйте позже.</p> }
-                  @else if (tour.payments.length === 0) { <p>Платежей пока нет.</p> }
-                  @else { <ul class="space-y-2">@for (payment of tour.payments; track payment.id) {
-                    <li class="m3-surface-tonal p-4 flex flex-wrap items-center justify-between gap-2">
-                      <div><p class="font-semibold">{{ payment.status === 'held' ? 'Захолдирован' : 'Зачислен' }}</p>
-                        @if (payment.date) { <p class="text-[var(--md-sys-color-on-surface-variant)]">{{ payment.date }}</p> }</div>
-                      <span class="font-bold tabular-nums">{{ formatMoney({amount: payment.amount, currency: 'RUB'}) }}</span>
-                    </li>
-                  }</ul> }
+                  }
                 </section>
-              <section class="m3-surface-card p-6 space-y-4">
-                <h2 class="font-display text-xl font-bold">Документы по туру</h2>
-                @if (detailError()) { <p role="alert" class="text-[var(--md-sys-color-error)]">Не удалось скачать документ. Попробуйте ещё раз.</p> }
-                @if (tour.documents.length) { <ul class="grid grid-cols-1 md:grid-cols-2 gap-2">@for (doc of tour.documents; track doc.id) {
-                  <li class="m3-surface-tonal p-4 flex flex-wrap items-center justify-between gap-2"><span class="font-semibold">{{ doc.title }}</span><button mat-button type="button" (click)="download(tour.id, doc.id)" [disabled]="downloading()"><mat-icon>download</mat-icon>{{ downloading() ? 'Загрузка…' : 'Скачать' }}</button></li>
-                }</ul> } @else { <p class="text-[var(--md-sys-color-on-surface-variant)]">Документы пока не загружены.</p> }
-              </section>
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
-                <section class="lg:col-span-7 min-w-0 m3-surface-card p-6 space-y-6" aria-label="Услуги и перелёты">
-                  <div>
-                    <h2 class="font-display text-xl sm:text-2xl font-bold">Услуги и перелёты</h2>
-                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">Проживание, питание, авиаперелёт, трансфер и страхование</p>
+
+                <!-- 3. Services, Flights & Tourists (Two-Pane Layout, matches TourDetailView) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
+                  <section class="lg:col-span-7 min-w-0 m3-surface-card p-6 space-y-6" aria-label="Услуги и перелёты">
+                    <div>
+                      <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                        Услуги и перелёты
+                      </h3>
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                        Проживание, питание, авиаперелёт, трансфер и страхование
+                      </p>
+                    </div>
+
+                    @if (serviceGroups().length) {
+                      @for (group of serviceGroups(); track group.key) {
+                        <section class="space-y-2">
+                          <h4 class="font-display text-base font-bold text-[var(--md-sys-color-on-surface)] break-words">
+                            {{ group.name }}
+                          </h4>
+                          <ul class="space-y-2">
+                            @for (service of group.services; track service.id) {
+                              <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] min-w-0">
+                                @if (isFlightGroup(group.name)) {
+                                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                                    <div class="space-y-1 min-w-0 [overflow-wrap:anywhere]">
+                                      <h5 class="text-base font-semibold text-[var(--md-sys-color-primary)]">
+                                        {{ flightTitle(service) }}
+                                      </h5>
+                                      @if (serviceValue(service, 'Город вылета') || serviceValue(service, 'Город прилёта')) {
+                                        <p class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                                          {{ serviceValue(service, 'Город вылета') || '—' }}@if (serviceValue(service, 'Аэропорт вылета')) { ({{ serviceValue(service, 'Аэропорт вылета') }}) } → {{ serviceValue(service, 'Город прилёта') || '—' }}@if (serviceValue(service, 'Аэропорт прилёта')) { ({{ serviceValue(service, 'Аэропорт прилёта') }}) }
+                                        </p>
+                                      }
+                                    </div>
+                                    <div class="text-left sm:text-right tabular-nums text-base text-[var(--md-sys-color-on-surface)] shrink-0 space-y-1">
+                                      @if (serviceValue(service, 'Вылет'); as departure) {
+                                        <p>Вылет: <strong>{{ formatServiceValue(departure) }}</strong></p>
+                                      }
+                                      @if (serviceValue(service, 'Прилёт'); as arrival) {
+                                        <p class="text-[var(--md-sys-color-on-surface-variant)]">Прилёт: {{ formatServiceValue(arrival) }}</p>
+                                      }
+                                    </div>
+                                  </div>
+                                  @for (item of service.details; track item.label) {
+                                    @if (!isFlightPrimaryField(item.label)) {
+                                      <p class="mt-1 text-base text-[var(--md-sys-color-on-surface-variant)] [overflow-wrap:anywhere]">
+                                        {{ item.label }}: {{ formatServiceValue(item.value, item.label) }}
+                                      </p>
+                                    }
+                                  }
+                                } @else if (isAccommodationGroup(group.name)) {
+                                  <div class="space-y-4 min-w-0 [overflow-wrap:anywhere]">
+                                    <h5 class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                                      {{ service.hotel || service.title }}
+                                    </h5>
+                                    @if (serviceValue(service, 'Категория номера') || service.meal) {
+                                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        @if (serviceValue(service, 'Категория номера'); as room) {
+                                          <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] space-y-1">
+                                            <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Номер и категория</div>
+                                            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ room }}</div>
+                                          </div>
+                                        }
+                                        @if (service.meal) {
+                                          <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] space-y-1">
+                                            <div class="text-base text-[var(--md-sys-color-on-surface-variant)]">Питание</div>
+                                            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">{{ service.meal }}</div>
+                                          </div>
+                                        }
+                                      </div>
+                                    }
+                                    <dl class="text-base text-[var(--md-sys-color-on-surface-variant)] space-y-1">
+                                      @for (item of service.details; track item.label) {
+                                        @if (item.label !== 'Категория номера') {
+                                          <div>
+                                            <dt class="inline">{{ item.label }}: </dt>
+                                            <dd class="inline text-[var(--md-sys-color-on-surface)]">{{ formatServiceValue(item.value, item.label) }}</dd>
+                                          </div>
+                                        }
+                                      }
+                                    </dl>
+                                  </div>
+                                } @else {
+                                  <div class="space-y-2">
+                                    <h5 class="text-base font-bold text-[var(--md-sys-color-on-surface)] break-words [overflow-wrap:anywhere]">
+                                      {{ service.title }}
+                                    </h5>
+                                    <dl class="text-base text-[var(--md-sys-color-on-surface-variant)] space-y-1 min-w-0 [overflow-wrap:anywhere]">
+                                      @if (service.hotel) {
+                                        <div><dt class="inline">Отель: </dt><dd class="inline text-[var(--md-sys-color-on-surface)]">{{ service.hotel }}</dd></div>
+                                      }
+                                      @if (service.meal) {
+                                        <div><dt class="inline">Питание: </dt><dd class="inline text-[var(--md-sys-color-on-surface)]">{{ service.meal }}</dd></div>
+                                      }
+                                      @if (service.transferFrom) {
+                                        <div><dt class="inline">Откуда: </dt><dd class="inline text-[var(--md-sys-color-on-surface)]">{{ service.transferFrom }}</dd></div>
+                                      }
+                                      @for (item of service.details; track item.label) {
+                                        <div><dt class="inline">{{ item.label }}: </dt><dd class="inline text-[var(--md-sys-color-on-surface)]">{{ formatServiceValue(item.value, item.label) }}</dd></div>
+                                      }
+                                    </dl>
+                                  </div>
+                                }
+                              </li>
+                            }
+                          </ul>
+                        </section>
+                      }
+                    } @else {
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">Нет данных об услугах.</p>
+                    }
+                  </section>
+
+                  <!-- Tourists Roster -->
+                  <section class="lg:col-span-5 min-w-0 m3-surface-tonal p-6 space-y-6">
+                    <div>
+                      <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                        Туристы
+                      </h3>
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                        Включены в бронирование №{{ tour.id }} ({{ tour.tourists.length }} чел.)
+                      </p>
+                    </div>
+
+                    @if (tour.tourists.length) {
+                      <ul class="space-y-2">
+                        @for (person of tour.tourists; track person.id; let i = $index) {
+                          <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-center gap-4 min-w-0">
+                            <span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-display text-base font-bold flex items-center justify-center shrink-0">
+                              {{ i + 1 }}
+                            </span>
+                            <div class="min-w-0">
+                              <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] [overflow-wrap:anywhere]">
+                                {{ person.name }}
+                              </div>
+                              <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                                Турист по путёвке
+                              </div>
+                            </div>
+                          </li>
+                        }
+                      </ul>
+                    } @else {
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">Нет данных о туристах.</p>
+                    }
+                  </section>
+                </div>
+
+                <!-- 4. Payment History for this Booking -->
+                <section class="m3-surface-card p-6 space-y-6">
+                  <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                        История платежей
+                      </h3>
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                        Поступления по бронированию №{{ tour.id }}
+                      </p>
+                    </div>
+                    @if (tour.financials.paid; as paid) {
+                      <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                        Внесено: <strong class="text-[var(--md-sys-color-on-surface)]">{{ formatMoney(paid) }}</strong>
+                      </span>
+                    }
                   </div>
-                  @if (serviceGroups().length) { @for (group of serviceGroups(); track group.key) {
-                  <section class="space-y-2">
-                    <h3 class="font-display text-base font-bold break-words">{{ group.name }}</h3>
-                    <ul class="space-y-2">@for (service of group.services; track service.id) {
-                    <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] min-w-0">
-                      @if (isFlightGroup(group.name)) {
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
-                          <div class="space-y-1 min-w-0 [overflow-wrap:anywhere]">
-                            <h4 class="font-semibold text-[var(--md-sys-color-primary)]">{{ flightTitle(service) }}</h4>
-                            @if (serviceValue(service, 'Город вылета') || serviceValue(service, 'Город прилёта')) {
-                              <p class="font-bold">{{ serviceValue(service, 'Город вылета') || '—' }}@if (serviceValue(service, 'Аэропорт вылета')) { ({{ serviceValue(service, 'Аэропорт вылета') }}) } → {{ serviceValue(service, 'Город прилёта') || '—' }}@if (serviceValue(service, 'Аэропорт прилёта')) { ({{ serviceValue(service, 'Аэропорт прилёта') }}) }</p>
+
+                  @if (tour.payments === null) {
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      Не удалось загрузить историю платежей. Попробуйте позже.
+                    </p>
+                  } @else if (tour.payments.length === 0) {
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      Платежей по этому бронированию пока нет.
+                    </p>
+                  } @else {
+                    <ul class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      @for (payment of tour.payments; track payment.id) {
+                        <li class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-start justify-between gap-4">
+                          <div class="min-w-0 space-y-1">
+                            <div class="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                              Платёж №{{ payment.id }}
+                            </div>
+                            @if (payment.date) {
+                              <div class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                                {{ formatSingleDate(payment.date) }}
+                              </div>
                             }
                           </div>
-                          <div class="text-left sm:text-right tabular-nums text-base shrink-0 space-y-1">
-                            @if (serviceValue(service, 'Вылет'); as departure) { <p>Вылет: <strong>{{ formatServiceValue(departure) }}</strong></p> }
-                            @if (serviceValue(service, 'Прилёт'); as arrival) { <p class="text-[var(--md-sys-color-on-surface-variant)]">Прилёт: {{ formatServiceValue(arrival) }}</p> }
-                          </div>
-                        </div>
-                        @for (item of service.details; track item.label) {
-                          @if (!isFlightPrimaryField(item.label)) { <p class="mt-1 text-[var(--md-sys-color-on-surface-variant)] [overflow-wrap:anywhere]">{{ item.label }}: {{ formatServiceValue(item.value, item.label) }}</p> }
-                        }
-                      } @else if (isAccommodationGroup(group.name)) {
-                        <div class="space-y-4 min-w-0 [overflow-wrap:anywhere]">
-                          <h4 class="font-semibold">{{ service.hotel || service.title }}</h4>
-                          @if (serviceValue(service, 'Категория номера') || service.meal) {
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              @if (serviceValue(service, 'Категория номера'); as room) { <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] dark:bg-[var(--md-sys-color-surface-container-highest)]"><p class="text-[var(--md-sys-color-on-surface-variant)]">Номер и категория</p><p class="font-bold mt-1">{{ room }}</p></div> }
-                              @if (service.meal) { <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-high)] dark:bg-[var(--md-sys-color-surface-container-highest)]"><p class="text-[var(--md-sys-color-on-surface-variant)]">Питание</p><p class="font-bold mt-1">{{ service.meal }}</p></div> }
+                          <div class="text-right shrink-0">
+                            <div class="tabular-nums text-base font-extrabold text-[var(--md-sys-color-on-surface)]">
+                              {{ formatMoney({amount: payment.amount, currency: 'RUB'}) }}
                             </div>
-                          }
-                          <dl class="text-[var(--md-sys-color-on-surface-variant)] space-y-1">
-                            @for (item of service.details; track item.label) { @if (item.label !== 'Категория номера') { <div><dt class="inline">{{ item.label }}: </dt><dd class="inline">{{ formatServiceValue(item.value, item.label) }}</dd></div> } }
-                          </dl>
-                        </div>
-                      } @else {
-                      <div class="space-y-2"><h4 class="font-semibold break-words [overflow-wrap:anywhere]">{{ service.title }}</h4>
-                      <dl class="text-[var(--md-sys-color-on-surface-variant)] space-y-1 min-w-0 [overflow-wrap:anywhere]">
-                        @if (service.hotel) { <div><dt class="inline">Отель: </dt><dd class="inline">{{ service.hotel }}</dd></div> }
-                        @if (service.meal) { <div><dt class="inline">Питание: </dt><dd class="inline">{{ service.meal }}</dd></div> }
-                        @if (service.transferFrom) { <div><dt class="inline">Откуда: </dt><dd class="inline">{{ service.transferFrom }}</dd></div> }
-                        @for (item of service.details; track item.label) { <div><dt class="inline">{{ item.label }}: </dt><dd class="inline">{{ formatServiceValue(item.value, item.label) }}</dd></div> }
-                      </dl>
-                      </div>
+                            <div
+                              class="mt-1 inline-flex items-center gap-1 text-xs font-semibold"
+                              [class]="payment.status === 'held' ? 'text-[var(--md-sys-color-warning)]' : 'text-[var(--md-sys-color-success)]'"
+                            >
+                              <mat-icon class="!text-[16px] !w-4 !h-4">
+                                {{ payment.status === 'held' ? 'schedule' : 'check_circle' }}
+                              </mat-icon>
+                              <span>{{ payment.status === 'held' ? 'Захолдирован' : 'Зачислен' }}</span>
+                            </div>
+                          </div>
+                        </li>
                       }
-                    </li>
-                    }</ul>
-                  </section>
-                  } } @else { <p>Нет данных об услугах.</p> }
-                </section>
-                <section class="lg:col-span-5 min-w-0 m3-surface-tonal p-6 space-y-6">
-                  <h2 class="font-display text-xl sm:text-2xl font-bold">Туристы</h2>
-                  @if (tour.tourists.length) { <ul class="space-y-2">@for (person of tour.tourists; track person.id; let i = $index) { <li class="m3-surface-card p-4 flex items-center gap-4 min-w-0"><span class="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">{{ i + 1 }}</span><span class="font-semibold min-w-0 [overflow-wrap:anywhere]">{{ person.name }}</span></li> }</ul> }
-                  @else { <p>Нет данных о туристах.</p> }
+                    </ul>
+                  }
                 </section>
               </div>
+          } @else {
+            <!-- Tours List View (matches ToursView 1-to-1) -->
+            <div class="space-y-2 m3-section-fade">
+              <!-- Header + M3 Segmented Filter -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                    Мои туры
+                  </h2>
+                  <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                    Сначала показаны туры, требующие внимания, затем ближайшие поездки
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Фильтр туров"
+                  class="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--md-sys-color-surface-container)] self-start sm:self-auto"
+                >
+                  <button
+                    type="button"
+                    matRipple
+                    (click)="tourFilter.set('upcoming')"
+                    class="h-12 px-5 rounded-full text-base font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                    [class]="
+                      tourFilter() === 'upcoming'
+                        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                    "
+                  >
+                    Предстоящие ({{ upcomingCount() }})
+                  </button>
+                  <button
+                    type="button"
+                    matRipple
+                    (click)="tourFilter.set('completed')"
+                    class="h-12 px-5 rounded-full text-base font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                    [class]="
+                      tourFilter() === 'completed'
+                        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                    "
+                  >
+                    Архив ({{ completedCount() }})
+                  </button>
+                </div>
+              </div>
+
+              @if (detailError()) {
+                <div
+                  role="alert"
+                  class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+                >
+                  <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
+                  <span>Не удалось загрузить информацию о туре. Попробуйте ещё раз.</span>
+                </div>
+              }
+
+              @if (filteredBookingCards().length === 0) {
+                <div class="m3-surface-card p-6 text-center space-y-4">
+                  <mat-icon class="!text-[44px] !w-11 !h-11 text-[var(--md-sys-color-on-surface-variant)]">luggage</mat-icon>
+                  <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                    {{ result.bookings.length === 0 ? 'Туров пока нет' : 'Туров в этом разделе нет' }}
+                  </h3>
+                  @if (result.bookings.length > 0 && tourFilter() === 'completed') {
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="tourFilter.set('upcoming')"
+                      class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state cursor-pointer"
+                    >
+                      Показать предстоящие
+                    </button>
+                  }
+                </div>
+              } @else {
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  @for (card of filteredBookingCards(); track card.id) {
+                    <article class="m3-surface-card overflow-hidden flex flex-col justify-between m3-card-interactive">
+                      <!-- Clickable Cover Media -->
+                      <button
+                        type="button"
+                        (click)="openBooking(card.id)"
+                        [disabled]="detailLoading()"
+                        class="relative block w-full h-56 sm:h-64 text-left bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden cursor-pointer disabled:cursor-wait"
+                      >
+                        <div
+                          class="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-[#33bdb5]/20 blur-2xl pointer-events-none"
+                          aria-hidden="true"
+                        ></div>
+                        <div
+                          class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
+                          aria-hidden="true"
+                        ></div>
+                        <!-- M3 Assist Chip: tour status -->
+                        <span
+                          class="absolute top-3 left-3 inline-flex items-center gap-2 h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+                          [class]="stageChipClass(card.stage)"
+                        >
+                          <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">{{ stageIcon(card.stage) }}</mat-icon>
+                          <span>{{ card.stageLabel }}</span>
+                        </span>
+                        <div class="absolute inset-x-0 bottom-0 p-6 text-white">
+                          <div class="text-base tabular-nums text-white/85">
+                            Бронирование №{{ card.id }}
+                          </div>
+                          <h3 class="mt-1 font-display text-2xl font-extrabold text-white">
+                            {{ card.title }}
+                          </h3>
+                          @if (card.hotelName) {
+                            <p class="mt-1 text-base text-white/90 truncate">
+                              {{ card.hotelName }}
+                            </p>
+                          }
+                        </div>
+                      </button>
+
+                      <!-- Concise Summary Body -->
+                      <div class="p-6 flex-1 flex flex-col justify-between gap-6">
+                        <div class="space-y-3">
+                          @if (card.detail && (card.detail.startDate || card.detail.endDate)) {
+                            <div class="text-base text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <span class="tabular-nums text-[var(--md-sys-color-on-surface)] font-medium">
+                                {{ formatDateRange(card.detail.startDate, card.detail.endDate) }}
+                              </span>
+                              @if (card.nights !== null) {
+                                <span aria-hidden="true">·</span>
+                                <span>{{ card.nights }} {{ pluralRu(card.nights, 'ночь', 'ночи', 'ночей') }}</span>
+                              }
+                            </div>
+                          }
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                          <div class="space-y-1">
+                            @if (card.price; as price) {
+                              <div class="font-display tabular-nums text-xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                                {{ formatMoney(price) }}
+                              </div>
+                            }
+                            @if (card.balance && card.balance.amount > 0) {
+                              <div class="text-base font-semibold text-[var(--md-sys-color-tertiary)] tabular-nums">
+                                К оплате {{ formatMoney(card.balance) }}
+                              </div>
+                            } @else if (card.paid && card.paid.amount > 0) {
+                              <div class="text-base font-semibold text-[var(--md-sys-color-success)]">
+                                Оплачено полностью
+                              </div>
+                            }
+                          </div>
+
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="openBooking(card.id)"
+                            [disabled]="detailLoading()"
+                            [attr.aria-busy]="openingBookingId() === card.id"
+                            class="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            @if (openingBookingId() === card.id) {
+                              <app-inline-loader [size]="18" label="Загрузка деталей тура" [decorative]="true" />
+                              <span>Загрузка...</span>
+                            } @else {
+                              <span>Подробнее</span>
+                              <mat-icon class="!text-[20px] !w-5 !h-5">arrow_forward</mat-icon>
+                            }
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+
+        <!-- ===================== 3. PAYMENTS (matches PaymentsView) ===================== -->
+        @case ('payments') {
+          <div class="space-y-2 m3-section-fade">
+            <!-- Header -->
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[var(--md-sys-color-on-surface)]">
+                  Онлайн-оплата
+                </h2>
+                <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                  Онлайн-оплата пока не подключена. Отображаются актуальные данные из CRM.
+                </p>
+              </div>
+
+              @if (totalRemainingMoney(); as remainingTotal) {
+                <div class="tabular-nums text-base">
+                  <span class="text-[var(--md-sys-color-on-surface-variant)]">К оплате: </span>
+                  <strong class="text-xl font-extrabold text-[var(--md-sys-color-tertiary)]">
+                    {{ formatMoney(remainingTotal) }}
+                  </strong>
+                </div>
+              }
+            </div>
+
+            <!-- Two-Pane Layout (matches PaymentsView 1-to-1) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
+              <!-- Left: Payment Summary & Checkout Preview -->
+              <section class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 space-y-6">
+                @if (result.bookings.length === 0) {
+                  <div class="py-8 text-center space-y-4">
+                    <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center">
+                      <mat-icon class="!text-[32px] !w-8 !h-8">luggage</mat-icon>
+                    </div>
+                    <h3 class="font-display text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                      Туров пока нет
+                    </h3>
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
+                      После оформления бронирования здесь появится график оплат и список поступлений.
+                    </p>
+                  </div>
+                } @else if (unpaidBookingCards().length === 0) {
+                  <div class="py-8 text-center space-y-4">
+                    <div
+                      class="w-16 h-16 mx-auto rounded-full flex items-center justify-center"
+                      [class]="
+                        hasKnownFinancials()
+                          ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
+                      "
+                    >
+                      <mat-icon class="!text-[32px] !w-8 !h-8">{{ hasKnownFinancials() ? 'verified' : 'schedule' }}</mat-icon>
+                    </div>
+                    <h3 class="font-display text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                      {{ hasKnownFinancials() ? 'Все туры полностью оплачены' : 'Информация об оплате уточняется' }}
+                    </h3>
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
+                      {{
+                        hasKnownFinancials()
+                          ? 'Все поступления по вашим турам отражены в истории справа и в деталях соответствующих бронирований.'
+                          : 'Суммы к оплате по вашим бронированиям пока недоступны в CRM. Для уточнения обратитесь к менеджеру.'
+                      }}
+                    </p>
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="store.navigate('tours')"
+                      class="inline-flex items-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state cursor-pointer"
+                    >
+                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">luggage</mat-icon>
+                      <span>Перейти к моим турам</span>
+                    </button>
+                  </div>
+                } @else {
+                  @if (selectedPayBooking(); as payCard) {
+                    <div class="p-6 rounded-3xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] space-y-4">
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div class="text-base tabular-nums text-[var(--md-sys-color-primary)] font-semibold">
+                            Бронирование №{{ payCard.id }}
+                          </div>
+                          <h3 class="mt-1 font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                            {{ payCard.title }}@if (payCard.hotelName) { · {{ payCard.hotelName }} }
+                          </h3>
+                        </div>
+                        @if (payCard.detail && (payCard.detail.startDate || payCard.detail.endDate)) {
+                          <div class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                            {{ formatDateRange(payCard.detail.startDate, payCard.detail.endDate) }}
+                          </div>
+                        }
+                      </div>
+
+                      @if (unpaidBookingCards().length > 1) {
+                        <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                          <mat-label>Договор к оплате</mat-label>
+                          <mat-select [formControl]="paymentForm.controls.bookingId">
+                            @for (item of unpaidBookingCards(); track item.id) {
+                              <mat-option [value]="item.id">
+                                {{ item.title }} (№{{ item.id }})@if (item.balance; as bal) { — {{ formatMoney(bal) }} }
+                              </mat-option>
+                            }
+                          </mat-select>
+                        </mat-form-field>
+                      }
+
+                      <div class="space-y-2">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2 text-base tabular-nums">
+                          @if (payCard.paid && payCard.price) {
+                            <span class="text-[var(--md-sys-color-on-surface-variant)]">
+                              Внесено {{ formatMoney(payCard.paid) }} из {{ formatMoney(payCard.price) }}
+                            </span>
+                          }
+                          @if (payCard.balance; as bal) {
+                            <strong class="text-base text-[var(--md-sys-color-tertiary)]">
+                              К оплате {{ formatMoney(bal) }}
+                            </strong>
+                          }
+                        </div>
+                        @if (payCard.price && payCard.paid) {
+                          <div class="h-3 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
+                            <div
+                              class="h-full rounded-full bg-[var(--md-sys-color-primary)] transition-[width] duration-[var(--md-sys-motion-duration-medium2)]"
+                              [style.width.%]="paymentPercent(payCard.price, payCard.paid)"
+                            ></div>
+                          </div>
+                        }
+                        @if (payCard.detail && financialsInconsistent(payCard.detail.financials)) {
+                          <p role="status" class="text-sm font-medium text-[var(--md-sys-color-error)]">
+                            Данные об оплате уточняются. Пожалуйста, обратитесь к менеджеру.
+                          </p>
+                        }
+                      </div>
+                    </div>
+
+                    <form [formGroup]="paymentForm" class="space-y-6">
+                      <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                        <mat-label>Сумма к оплате</mat-label>
+                        <input matInput type="number" formControlName="amount" class="tabular-nums" [readonly]="true" />
+                        <span matTextSuffix>{{ currencySymbol(payCard.balance?.currency ?? 'RUB') }}</span>
+                      </mat-form-field>
+
+                      <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                        <mat-label>E-mail для чека</mat-label>
+                        <input matInput type="email" autocomplete="email" formControlName="payerEmail" [readonly]="true" />
+                      </mat-form-field>
+
+                      <!-- Payment Method Tiles (matches PaymentsView) -->
+                      <div class="space-y-3">
+                        <span class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                          Способ оплаты
+                        </span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="paymentMethod.set('sbp')"
+                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
+                            [class]="
+                              paymentMethod() === 'sbp'
+                                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                                : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] m3-state'
+                            "
+                          >
+                            <mat-icon class="!text-[24px] !w-6 !h-6">qr_code_2</mat-icon>
+                            <div>
+                              <div class="text-base font-bold leading-tight">СБП</div>
+                              <div class="text-xs opacity-80 mt-1">По QR-коду</div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="paymentMethod.set('card')"
+                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
+                            [class]="
+                              paymentMethod() === 'card'
+                                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                                : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] m3-state'
+                            "
+                          >
+                            <mat-icon class="!text-[24px] !w-6 !h-6">credit_card</mat-icon>
+                            <div>
+                              <div class="text-base font-bold leading-tight">Карта РФ</div>
+                              <div class="text-xs opacity-80 mt-1">МИР, Visa, MC</div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="paymentMethod.set('mir_pay')"
+                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
+                            [class]="
+                              paymentMethod() === 'mir_pay'
+                                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                                : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] m3-state'
+                            "
+                          >
+                            <mat-icon class="!text-[24px] !w-6 !h-6">contactless</mat-icon>
+                            <div>
+                              <div class="text-base font-bold leading-tight">Mir Pay</div>
+                              <div class="text-xs opacity-80 mt-1">В одно касание</div>
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        matRipple
+                        [disabled]="true"
+                        class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold m3-state disabled:opacity-[0.38] transition-colors cursor-pointer"
+                      >
+                        <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">payments</mat-icon>
+                        <span>
+                          @if (payCard.balance; as bal) {
+                            Оплатить {{ formatMoney(bal) }}
+                          } @else {
+                            Оплатить
+                          }
+                        </span>
+                      </button>
+                    </form>
+                  }
+                }
+              </section>
+
+              <!-- Right: Payment History Ledger (matches PaymentsView 1-to-1) -->
+              <section class="lg:col-span-5 m3-surface-tonal p-6 space-y-6">
+                <div>
+                  <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                    История платежей
+                  </h3>
+                  @if (totalPaidMoney(); as paidTotal) {
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                      Всего оплачено: <strong class="tabular-nums text-[var(--md-sys-color-on-surface)]">{{ formatMoney(paidTotal) }}</strong>
+                    </p>
+                  }
+                </div>
+
+                @if (hasUnavailablePaymentHistory()) {
+                  <p role="status" class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                    Не удалось загрузить историю платежей по части бронирований. Попробуйте позже.
+                  </p>
+                }
+
+                @if (aggregatedPayments().length === 0) {
+                  @if (!hasUnavailablePaymentHistory()) {
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                      Платежей пока нет.
+                    </p>
+                  }
+                } @else {
+                  <div class="space-y-2">
+                    @for (tx of aggregatedPayments(); track tx.bookingId + ':' + tx.id) {
+                      <div class="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] flex items-start justify-between gap-4">
+                        <div class="min-w-0 space-y-1">
+                          <div class="text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                            {{ tx.bookingTitle }}
+                          </div>
+                          <div class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                            @if (tx.date) { {{ formatSingleDate(tx.date) }} · }Платёж №{{ tx.id }}
+                          </div>
+                        </div>
+
+                        <div class="text-right shrink-0">
+                          <div class="tabular-nums text-base font-extrabold text-[var(--md-sys-color-on-surface)]">
+                            {{ formatMoney({amount: tx.amount, currency: 'RUB'}) }}
+                          </div>
+                          <div
+                            class="mt-1 inline-flex items-center gap-1 text-xs font-semibold"
+                            [class]="tx.status === 'held' ? 'text-[var(--md-sys-color-warning)]' : 'text-[var(--md-sys-color-success)]'"
+                          >
+                            <mat-icon class="!text-[16px] !w-4 !h-4">
+                              {{ tx.status === 'held' ? 'schedule' : 'check_circle' }}
+                            </mat-icon>
+                            <span>{{ tx.status === 'held' ? 'Захолдирован' : 'Зачислен' }}</span>
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+            </div>
+          </div>
+        }
+
+        <!-- ===================== 4. CHAT (matches ChatView full-height shell) ===================== -->
+        @case ('chat') {
+          <section
+            aria-label="Чат с персональным менеджером"
+            class="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] m3-section-fade"
+          >
+            <!-- Pinned Top Bar -->
+            <header class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
+              <div class="w-full px-2 py-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-4 min-w-0">
+                  <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                    <mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon>
+                  </div>
+                  <div class="min-w-0">
+                    <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                      Персональный менеджер
+                    </h2>
+                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
+                      Megapolus Tours · Bitrix24
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <!-- Scrollable Chat Canvas -->
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] flex items-center justify-center p-6">
+              <div class="max-w-md text-center space-y-3">
+                <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-primary)] flex items-center justify-center">
+                  <mat-icon class="!text-[32px] !w-8 !h-8">forum</mat-icon>
+                </div>
+                <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                  Чат с менеджером скоро появится
+                </h3>
+                <p role="status" class="text-base text-[var(--md-sys-color-on-surface-variant)]">
+                  Чат с менеджером пока не подключён. Для оперативной связи по бронированиям обратитесь к вашему менеджеру.
+                </p>
+              </div>
+            </div>
+
+            <!-- Pinned Bottom Composer Bar (matches ChatView) -->
+            <footer class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
+              <div class="w-full px-2 py-2 space-y-2">
+                <p role="status" class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                  Чат с менеджером пока не подключён. Отправка сообщений временно недоступна.
+                </p>
+                <div class="flex items-center gap-2 overflow-x-auto pb-1">
+                  @for (prompt of quickPrompts; track prompt) {
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="chatForm.controls.text.setValue(prompt)"
+                      class="h-10 px-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] text-base font-medium text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {{ prompt }}
+                    </button>
+                  }
+                </div>
+
+                <form [formGroup]="chatForm" class="flex items-end gap-3">
+                  <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
+                    <mat-label>Сообщение менеджеру</mat-label>
+                    <textarea
+                      matInput
+                      cdkTextareaAutosize
+                      cdkAutosizeMinRows="1"
+                      cdkAutosizeMaxRows="4"
+                      formControlName="text"
+                    ></textarea>
+                  </mat-form-field>
+                  <button
+                    type="submit"
+                    matRipple
+                    [disabled]="true"
+                    aria-label="Отправить сообщение"
+                    class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
+                  >
+                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">send</mat-icon>
+                    <span class="hidden sm:inline">Отправить</span>
+                  </button>
+                </form>
+              </div>
+            </footer>
+          </section>
         }
       }
-    </div>
+    }
   `,
 })
 export class CustomerOverviewView {
   private readonly api = inject(Bitrix24Service);
+  private readonly destroyRef = inject(DestroyRef);
   readonly store = inject(PortalStore);
   readonly logoutRequested = output<void>();
+
   readonly loading = signal(false);
   readonly error = signal(false);
   readonly detail = signal<CustomerBookingDetail | null>(null);
-  readonly paymentDetail = signal<CustomerBookingDetail | null>(null);
-  readonly overviewDetail = signal<CustomerBookingDetail | null>(null);
+  readonly bookingDetails = signal<Record<string, CustomerBookingDetail>>({});
+  readonly detailLoading = signal(false);
+  readonly openingBookingId = signal<string | null>(null);
+  readonly detailError = signal(false);
+  readonly downloadError = signal(false);
+  readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
+  readonly tourFilter = signal<TourFilter>('upcoming');
+  readonly paymentMethod = signal<PaymentMethod>('sbp');
+  readonly data = signal<Awaited<ReturnType<typeof this.fetchData>> | null>(null);
+
+  readonly quickPrompts = [
+    'Уточнить время трансфера',
+    'Вопрос по документам',
+    'Вопрос по оплате',
+  ];
+
+  readonly paymentForm = new FormGroup({
+    bookingId: new FormControl('', {nonNullable: true}),
+    amount: new FormControl<number>(0, {nonNullable: true}),
+    payerEmail: new FormControl('', {nonNullable: true}),
+  });
+
+  readonly chatForm = new FormGroup({
+    text: new FormControl('', {nonNullable: true}),
+  });
+
+  readonly bookingCards = computed<BookingCardItem[]>(() => {
+    const bookings = this.data()?.bookings ?? [];
+    const details = this.bookingDetails();
+    return bookings.map((booking) => {
+      const detail = details[booking.id] ?? null;
+      const stage = this.bookingStage(detail);
+      const summary = this.hotelSummary(detail);
+      const balance = detail?.financials.balance ?? null;
+      return {
+        id: booking.id,
+        title: detail?.title || booking.title,
+        detail,
+        stage,
+        stageLabel: this.stageLabel(stage),
+        completed: stage === 'completed',
+        nights: detail ? this.nightsCount(detail.startDate, detail.endDate) : null,
+        daysUntilDeparture: detail ? this.daysUntilDeparture(detail.startDate) : null,
+        hotelName: summary.hotelName,
+        roomType: summary.roomType,
+        mealPlan: summary.mealPlan,
+        price: detail?.financials.price ?? null,
+        paid: detail?.financials.paid ?? null,
+        balance,
+        balanceAmount: balance && balance.amount > 0 ? balance.amount : 0,
+      };
+    });
+  });
+
+  readonly upcomingCount = computed(
+    () => this.bookingCards().filter((card) => !card.completed).length,
+  );
+
+  readonly completedCount = computed(
+    () => this.bookingCards().filter((card) => card.completed).length,
+  );
+
+  readonly filteredBookingCards = computed<BookingCardItem[]>(() => {
+    const subset =
+      this.tourFilter() === 'upcoming'
+        ? this.bookingCards().filter((card) => !card.completed)
+        : this.bookingCards().filter((card) => card.completed);
+
+    return [...subset].sort((a, b) => this.compareCardsByPriority(a, b));
+  });
+
+  readonly heroBooking = computed<BookingCardItem | null>(() => {
+    const all = this.bookingCards();
+    return (
+      all.find((card) => card.stage === 'documents_ready') ??
+      all.find((card) => !card.completed) ??
+      all[0] ??
+      null
+    );
+  });
+
+  readonly unpaidBookingCards = computed<BookingCardItem[]>(() =>
+    this.bookingCards().filter((card) => card.balanceAmount > 0),
+  );
+
+  readonly firstUnpaidBooking = computed<BookingCardItem | null>(
+    () => this.unpaidBookingCards()[0] ?? null,
+  );
+
+  readonly selectedPaymentBookingId = signal<string>('');
+
+  readonly selectedPayBooking = computed<BookingCardItem | null>(() => {
+    const unpaid = this.unpaidBookingCards();
+    const chosenId = this.selectedPaymentBookingId();
+    return unpaid.find((card) => card.id === chosenId) ?? unpaid[0] ?? null;
+  });
+
+  readonly totalRemainingMoney = computed<CustomerMoney | null>(() => {
+    const unpaid = this.unpaidBookingCards();
+    if (!unpaid.length) {
+      const hasAnyCurrency = this.bookingCards().find((c) => c.price || c.paid || c.balance);
+      return hasAnyCurrency ? {amount: 0, currency: hasAnyCurrency.price?.currency ?? hasAnyCurrency.paid?.currency ?? 'RUB'} : null;
+    }
+    const currencies = new Set(unpaid.map((c) => c.balance?.currency ?? 'RUB'));
+    if (currencies.size !== 1) return null;
+    const currency = [...currencies][0];
+    const amount = unpaid.reduce((sum, c) => sum + c.balanceAmount, 0);
+    return {amount, currency};
+  });
+
+  readonly totalPaidMoney = computed<CustomerMoney | null>(() => {
+    const paidItems = this.bookingCards()
+      .map((c) => c.paid)
+      .filter((paid): paid is CustomerMoney => paid !== null);
+    if (!paidItems.length) return null;
+    const currencies = new Set(paidItems.map((p) => p.currency));
+    if (currencies.size !== 1) return null;
+    return {
+      amount: paidItems.reduce((sum, p) => sum + p.amount, 0),
+      currency: paidItems[0].currency,
+    };
+  });
+
+  readonly aggregatedPayments = computed<AggregatedPaymentItem[]>(() => {
+    const items: AggregatedPaymentItem[] = [];
+    for (const card of this.bookingCards()) {
+      const payments = card.detail?.payments;
+      if (!payments) continue;
+      for (const payment of payments) {
+        items.push({
+          id: payment.id,
+          bookingId: card.id,
+          bookingTitle: card.title,
+          amount: payment.amount,
+          date: payment.date,
+          status: payment.status,
+        });
+      }
+    }
+    return items.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  });
+
+  readonly activeDetail = computed<CustomerBookingDetail | null>(() =>
+    this.store.detailTourId() ? this.detail() : null,
+  );
+
+  readonly hasKnownFinancials = computed<boolean>(() =>
+    this.bookingCards().some((c) => c.price !== null || c.paid !== null || c.balance !== null),
+  );
+
+  readonly hasUnavailablePaymentHistory = computed<boolean>(() =>
+    this.bookingCards().some((card) => card.detail !== null && card.detail.payments === null),
+  );
+
   readonly serviceGroups = computed(() => {
     const groups = new Map<string, {key: string; name: string; services: CustomerBookingDetail['services']}>();
-    for (const service of this.detail()?.services ?? []) {
+    for (const service of this.activeDetail()?.services ?? []) {
       const key = service.categoryName !== null && service.categoryId !== null ? service.categoryId : 'unknown';
       let group = groups.get(key);
       if (!group) {
@@ -213,114 +1618,469 @@ export class CustomerOverviewView {
     };
     return [...groups.values()].sort((a, b) => priority(a.name) - priority(b.name));
   });
-  readonly detailLoading = signal(false);
-  readonly detailError = signal(false);
-  readonly downloading = signal(false);
-  readonly data = signal<Awaited<ReturnType<typeof this.fetchData>> | null>(null);
 
-  constructor() { void this.load(); }
-  formatMoney(value: CustomerMoney): string {
-    return new Intl.NumberFormat('ru-RU', {style: 'currency', currency: value.currency}).format(value.amount);
+  constructor() {
+    effect(() => {
+      this.store.externalBusy.set(
+        this.loading() || this.detailLoading() || this.downloadingDocIds().size > 0,
+      );
+    });
+
+    effect(() => {
+      const totalBalance = this.unpaidBookingCards().reduce((sum, c) => sum + c.balanceAmount, 0);
+      this.store.externalRemainingBalance.set(totalBalance);
+    });
+
+    // Clear active CRM detail whenever navigation leaves detail mode (e.g. clicking breadcrumb or nav tab)
+    effect(() => {
+      const activeDetailId = this.store.detailTourId();
+      if (!activeDetailId) {
+        this.detail.set(null);
+        this.downloadError.set(false);
+      }
+    });
+
+    // Keep selected payment booking synchronized with store.paymentFocusTourId and unpaid bookings
+    effect(() => {
+      const unpaid = this.unpaidBookingCards();
+      const focusId = this.store.paymentFocusTourId();
+      const email = this.data()?.profile.email ?? '';
+      if (email && this.paymentForm.controls.payerEmail.value !== email) {
+        this.paymentForm.controls.payerEmail.setValue(email, {emitEvent: false});
+      }
+      if (unpaid.length > 0) {
+        const target =
+          unpaid.find((c) => c.id === focusId) ??
+          unpaid.find((c) => c.id === this.selectedPaymentBookingId()) ??
+          unpaid[0];
+        if (this.selectedPaymentBookingId() !== target.id) {
+          this.selectedPaymentBookingId.set(target.id);
+        }
+        if (this.paymentForm.controls.bookingId.value !== target.id) {
+          this.paymentForm.controls.bookingId.setValue(target.id, {emitEvent: false});
+        }
+        if (this.paymentForm.controls.amount.value !== target.balanceAmount) {
+          this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
+        }
+      }
+    });
+
+    const bookingIdSub = this.paymentForm.controls.bookingId.valueChanges.subscribe((id) => {
+      this.selectedPaymentBookingId.set(id);
+      const target = this.unpaidBookingCards().find((c) => c.id === id);
+      if (target) {
+        this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      bookingIdSub.unsubscribe();
+      this.store.externalBusy.set(false);
+      this.store.externalDetailTitle.set(null);
+      this.store.externalRemainingBalance.set(0);
+    });
+
+    void this.load();
   }
-  isFlightGroup(name: string): boolean {
-    const normalized = name.toLocaleLowerCase('ru-RU');
-    return normalized.includes('авиаперел') || normalized.includes('перелёт') || normalized.includes('перелет');
+
+  private fetchData() {
+    return firstValueFrom(this.api.getCustomerOverview());
   }
-  isAccommodationGroup(name: string): boolean {
-    return name.toLocaleLowerCase('ru-RU').includes('проживан');
-  }
-  serviceValue(service: CustomerBookingDetail['services'][number], label: string): string {
-    return service.details.find((item) => item.label === label)?.value ?? '';
-  }
-  flightTitle(service: CustomerBookingDetail['services'][number]): string {
-    return service.title.split('/')[0].trim() || 'Авиаперелёт';
-  }
-  isFlightPrimaryField(label: string): boolean {
-    return ['Рейс', 'Город вылета', 'Аэропорт вылета', 'Город прилёта', 'Аэропорт прилёта', 'Вылет', 'Прилёт'].includes(label);
-  }
-  formatServiceValue(value: string, label = ''): string {
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?$/.exec(value);
-    if (!match) return value;
-    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-    if (Number.isNaN(date.getTime())) return value;
-    const formatted = new Intl.DateTimeFormat('ru-RU', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(date);
-    return label === 'Заезд' || label === 'Выезд' || (match[4] === '00' && match[5] === '00') ? formatted : `${formatted}, ${match[4]}:${match[5]}`;
-  }
-  formatDateRange(start: string | null, end: string | null): string {
-    const format = (value: string | null) => {
-      if (!value) return '—';
-      const parsed = new Date(`${value}T00:00:00Z`);
-      return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat('ru-RU', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(parsed);
-    };
-    return `${format(start)} — ${format(end)}`;
-  }
-  financialsInconsistent(financials: CustomerBookingDetail['financials']): boolean {
-    const {price, paid, balance} = financials;
-    return !!price && !!paid && !!balance && price.currency === paid.currency && paid.currency === balance.currency &&
-      Math.abs(price.amount - paid.amount - balance.amount) >= 0.01;
-  }
-  private fetchData() { return firstValueFrom(this.api.getCustomerOverview()); }
+
   async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(false);
+    this.detailError.set(false);
     try {
       const data = await this.fetchData();
       this.data.set(data);
       const name = data.profile.fullName;
-      this.store.client.set({id: 'customer', fullName: name, shortName: name || 'Клиент', email: data.profile.email,
-        phone: data.profile.phone, contractCode: '', loyaltyLevel: '', bonusPoints: 0, bitrixContactId: ''});
-      this.overviewDetail.set(null);
-      if (data.bookings[0]) {
-        try {
-          const firstTour = await firstValueFrom(this.api.getCustomerBooking(data.bookings[0].id));
-          this.overviewDetail.set(firstTour);
-          this.paymentDetail.set(firstTour);
-        } catch { /* The list remains usable if the summary is temporarily unavailable. */ }
+      this.store.client.set({
+        id: 'customer',
+        fullName: name,
+        shortName: name || 'Клиент',
+        email: data.profile.email,
+        phone: data.profile.phone,
+        contractCode: '',
+        loyaltyLevel: '',
+        bonusPoints: 0,
+        bitrixContactId: '',
+      });
+      this.bookingDetails.set({});
+
+      // Preload up to 12 bookings in parallel so Overview, Tours cards, filters, and Payments have complete real CRM data
+      const toPreload = data.bookings.slice(0, 12);
+      if (toPreload.length > 0) {
+        const settled = await Promise.allSettled(
+          toPreload.map((booking) => firstValueFrom(this.api.getCustomerBooking(booking.id))),
+        );
+        const loadedMap: Record<string, CustomerBookingDetail> = {};
+        for (const result of settled) {
+          if (result.status === 'fulfilled') {
+            loadedMap[result.value.id] = result.value;
+          }
+        }
+        this.bookingDetails.set(loadedMap);
       }
+    } catch {
+      this.error.set(true);
+    } finally {
+      this.loading.set(false);
     }
-    catch { this.error.set(true); }
-    finally { this.loading.set(false); }
   }
 
   async openBooking(id: string): Promise<void> {
     if (this.detailLoading()) return;
-    this.detailLoading.set(true); this.detailError.set(false); this.detail.set(null);
-    try {
-      this.detail.set(await firstValueFrom(this.api.getCustomerBooking(id)));
-      this.store.openTourDetails(id);
+    this.detailError.set(false);
+    this.downloadError.set(false);
+
+    const cached = this.bookingDetails()[id];
+    if (cached) {
+      this.detail.set(cached);
+      this.store.openTourDetails(id, cached.title);
+      return;
     }
-    catch { this.detailError.set(true); }
-    finally { this.detailLoading.set(false); }
+
+    this.detailLoading.set(true);
+    this.openingBookingId.set(id);
+    try {
+      const loaded = await firstValueFrom(this.api.getCustomerBooking(id));
+      this.bookingDetails.update((prev) => ({...prev, [loaded.id]: loaded}));
+      this.detail.set(loaded);
+      this.store.openTourDetails(id, loaded.title);
+    } catch {
+      this.detailError.set(true);
+    } finally {
+      this.detailLoading.set(false);
+      this.openingBookingId.set(null);
+    }
   }
 
   closeBooking(): void {
     this.detail.set(null);
     this.detailError.set(false);
+    this.downloadError.set(false);
     this.store.closeTourDetails();
   }
 
-  async openPayment(id: string): Promise<void> {
-    if (this.detailLoading()) return;
-    this.detailLoading.set(true);
-    this.detailError.set(false);
-    this.paymentDetail.set(null);
-    try { this.paymentDetail.set(await firstValueFrom(this.api.getCustomerBooking(id))); }
-    catch { this.detailError.set(true); }
-    finally { this.detailLoading.set(false); }
+  goToPayments(bookingId: string): void {
+    this.selectedPaymentBookingId.set(bookingId);
+    this.store.navigate('payments', bookingId);
+  }
+
+  isDownloadingDoc(fileId: string): boolean {
+    return this.downloadingDocIds().has(fileId);
   }
 
   async download(bookingId: string, fileId: string): Promise<void> {
-    if (this.downloading()) return;
-    this.downloading.set(true); this.detailError.set(false);
+    if (this.downloadingDocIds().has(fileId)) return;
+    this.downloadError.set(false);
+    this.downloadingDocIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(fileId);
+      return next;
+    });
     try {
       const response = await firstValueFrom(this.api.downloadCustomerDocument(bookingId, fileId));
       if (!response.body) throw new Error('Empty document');
-      const match = /filename="(document\.(?:pdf|docx|doc|jpg|png|zip|xlsx|bin))"/.exec(response.headers.get('content-disposition') ?? '');
+      const match = /filename="(document\.(?:pdf|docx|doc|jpg|png|zip|xlsx|bin))"/.exec(
+        response.headers.get('content-disposition') ?? '',
+      );
       const url = URL.createObjectURL(response.body);
-      const link = document.createElement('a'); link.href = url; link.download = match?.[1] ?? 'document.bin';
-      document.body.appendChild(link); link.click(); link.remove();
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = match?.[1] ?? 'document.bin';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch { this.detailError.set(true); }
-    finally { this.downloading.set(false); }
+      this.store.notify('Документ сохранён');
+    } catch {
+      this.downloadError.set(true);
+    } finally {
+      this.downloadingDocIds.update((prev) => {
+        const next = new Set(prev);
+        next.delete(fileId);
+        return next;
+      });
+    }
+  }
+
+  formatMoney(value: CustomerMoney): string {
+    return new Intl.NumberFormat('ru-RU', {
+      style: 'currency',
+      currency: value.currency,
+      maximumFractionDigits: value.amount % 1 === 0 ? 0 : 2,
+    }).format(value.amount);
+  }
+
+  currencySymbol(currency: string): string {
+    switch (currency) {
+      case 'RUB':
+        return '₽';
+      case 'USD':
+        return '$';
+      case 'EUR':
+        return '€';
+      default:
+        return currency;
+    }
+  }
+
+  pluralRu(count: number, one: string, few: string, many: string): string {
+    const abs = Math.abs(count) % 100;
+    const mod10 = abs % 10;
+    if (abs >= 11 && abs <= 19) return many;
+    if (mod10 === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4) return few;
+    return many;
+  }
+
+  nightsCount(start: string | null, end: string | null): number | null {
+    if (!start || !end) return null;
+    const s = Date.parse(`${start}T00:00:00Z`);
+    const e = Date.parse(`${end}T00:00:00Z`);
+    if (!Number.isFinite(s) || !Number.isFinite(e)) return null;
+    const diff = Math.round((e - s) / 86_400_000);
+    return diff > 0 ? diff : null;
+  }
+
+  daysUntilDeparture(start: string | null): number | null {
+    if (!start) return null;
+    const startMs = Date.parse(`${start}T00:00:00Z`);
+    if (!Number.isFinite(startMs)) return null;
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const diff = Math.round((startMs - todayUtc) / 86_400_000);
+    return diff >= 0 ? diff : null;
+  }
+
+  private isPastDate(isoDate: string | null): boolean {
+    if (!isoDate) return false;
+    const targetMs = Date.parse(`${isoDate}T00:00:00Z`);
+    if (!Number.isFinite(targetMs)) return false;
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    return targetMs < todayUtc;
+  }
+
+  bookingStage(detail: CustomerBookingDetail | null): BookingStage {
+    if (!detail) return 'booked';
+    if (this.isPastDate(detail.endDate)) return 'completed';
+    if (detail.financials.balance && detail.financials.balance.amount > 0) return 'awaiting_payment';
+    if (detail.documents.length > 0) return 'documents_ready';
+    if (detail.financials.paid && detail.financials.paid.amount > 0) return 'confirmed';
+    return 'booked';
+  }
+
+  stageLabel(stage: BookingStage): string {
+    switch (stage) {
+      case 'documents_ready':
+        return 'Документы готовы';
+      case 'confirmed':
+        return 'Оплачено';
+      case 'awaiting_payment':
+        return 'Ожидает доплаты';
+      case 'completed':
+        return 'Завершён';
+      default:
+        return 'Забронировано';
+    }
+  }
+
+  stageChipClass(stage: BookingStage): string {
+    switch (stage) {
+      case 'documents_ready':
+      case 'confirmed':
+        return 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]';
+      case 'awaiting_payment':
+        return 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]';
+      case 'completed':
+        return 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
+      default:
+        return 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
+    }
+  }
+
+  stageColorClass(stage: BookingStage): string {
+    switch (stage) {
+      case 'documents_ready':
+      case 'confirmed':
+        return 'text-[var(--md-sys-color-success)]';
+      case 'awaiting_payment':
+        return 'text-[var(--md-sys-color-warning)]';
+      case 'completed':
+        return 'text-[var(--md-sys-color-on-surface-variant)]';
+      default:
+        return 'text-[var(--md-sys-color-primary)]';
+    }
+  }
+
+  stageIcon(stage: BookingStage): string {
+    switch (stage) {
+      case 'documents_ready':
+        return 'verified';
+      case 'confirmed':
+        return 'check_circle';
+      case 'awaiting_payment':
+        return 'schedule';
+      case 'completed':
+        return 'task_alt';
+      default:
+        return 'hourglass_top';
+    }
+  }
+
+  hotelSummary(detail: CustomerBookingDetail | null): {hotelName: string; roomType: string; mealPlan: string} {
+    if (!detail) return {hotelName: '', roomType: '', mealPlan: ''};
+    const accommodation =
+      detail.services.find((s) => s.categoryName && this.isAccommodationGroup(s.categoryName)) ??
+      detail.services.find((s) => Boolean(s.hotel));
+    if (!accommodation) return {hotelName: '', roomType: '', mealPlan: ''};
+    return {
+      hotelName: accommodation.hotel || accommodation.title,
+      roomType: this.serviceValue(accommodation, 'Категория номера'),
+      mealPlan: accommodation.meal,
+    };
+  }
+
+  statusSteps(detail: CustomerBookingDetail | null): BookingStep[] {
+    const hasBalance = !!detail?.financials.balance && detail.financials.balance.amount > 0;
+    const isPaid =
+      !!detail?.financials.paid &&
+      detail.financials.paid.amount > 0 &&
+      (!detail.financials.balance || detail.financials.balance.amount <= 0);
+    const hasServices = !!detail && (detail.services.length > 0 || detail.tourists.length > 0);
+    const hasDocs = !!detail && detail.documents.length > 0;
+
+    return [
+      {
+        key: 'booked',
+        label: 'Бронирование',
+        dateLabel: 'Готово',
+        completed: true,
+        current: false,
+      },
+      {
+        key: 'payment',
+        label: 'Оплата тура',
+        dateLabel: isPaid ? 'Оплачено' : hasBalance ? 'К оплате' : 'В работе',
+        completed: isPaid,
+        current: hasBalance,
+      },
+      {
+        key: 'services',
+        label: 'Состав услуг',
+        dateLabel: hasServices ? 'Подтверждён' : 'Ожидается',
+        completed: hasServices,
+        current: !hasServices && isPaid,
+      },
+      {
+        key: 'documents',
+        label: 'Документы',
+        dateLabel: hasDocs ? `${detail?.documents.length ?? 0} шт.` : 'Ожидаются',
+        completed: hasDocs,
+        current: !hasDocs && isPaid && hasServices,
+      },
+    ];
+  }
+
+  paymentPercent(price: CustomerMoney, paid: CustomerMoney): number {
+    if (price.amount <= 0) return 100;
+    return Math.min(100, Math.max(0, Math.round((paid.amount / price.amount) * 100)));
+  }
+
+  private compareCardsByPriority(a: BookingCardItem, b: BookingCardItem): number {
+    if (a.completed && b.completed) {
+      return (b.detail?.endDate ?? '').localeCompare(a.detail?.endDate ?? '');
+    }
+    const score = (item: BookingCardItem): number => {
+      let base = 100;
+      if (item.stage === 'awaiting_payment' || item.balanceAmount > 0) base = 400;
+      else if (item.stage === 'documents_ready') base = 300;
+      else if (item.stage === 'confirmed') base = 200;
+      if (item.daysUntilDeparture !== null && item.daysUntilDeparture <= 7) base += 150;
+      return base;
+    };
+    const diff = score(b) - score(a);
+    if (diff !== 0) return diff;
+    const aDays = a.daysUntilDeparture ?? Number.MAX_SAFE_INTEGER;
+    const bDays = b.daysUntilDeparture ?? Number.MAX_SAFE_INTEGER;
+    if (aDays !== bDays) return aDays - bDays;
+    return (a.detail?.startDate ?? '9999').localeCompare(b.detail?.startDate ?? '9999');
+  }
+
+  isFlightGroup(name: string): boolean {
+    const normalized = name.toLocaleLowerCase('ru-RU');
+    return normalized.includes('авиаперел') || normalized.includes('перелёт') || normalized.includes('перелет');
+  }
+
+  isAccommodationGroup(name: string): boolean {
+    return name.toLocaleLowerCase('ru-RU').includes('проживан');
+  }
+
+  serviceValue(service: CustomerBookingDetail['services'][number], label: string): string {
+    return service.details.find((item) => item.label === label)?.value ?? '';
+  }
+
+  flightTitle(service: CustomerBookingDetail['services'][number]): string {
+    return service.title.split('/')[0].trim() || 'Авиаперелёт';
+  }
+
+  isFlightPrimaryField(label: string): boolean {
+    return [
+      'Рейс',
+      'Город вылета',
+      'Аэропорт вылета',
+      'Город прилёта',
+      'Аэропорт прилёта',
+      'Вылет',
+      'Прилёт',
+    ].includes(label);
+  }
+
+  formatServiceValue(value: string, label = ''): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?$/.exec(value);
+    if (!match) return value;
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (Number.isNaN(date.getTime())) return value;
+    const formatted = new Intl.DateTimeFormat('ru-RU', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date);
+    return label === 'Заезд' || label === 'Выезд' || (match[4] === '00' && match[5] === '00')
+      ? formatted
+      : `${formatted}, ${match[4]}:${match[5]}`;
+  }
+
+  formatSingleDate(value: string | null): string {
+    if (!value) return '—';
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(parsed.getTime())
+      ? value
+      : new Intl.DateTimeFormat('ru-RU', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(parsed);
+  }
+
+  formatDateRange(start: string | null, end: string | null): string {
+    return `${this.formatSingleDate(start)} — ${this.formatSingleDate(end)}`;
+  }
+
+  financialsInconsistent(financials: CustomerBookingDetail['financials']): boolean {
+    const {price, paid, balance} = financials;
+    return (
+      !!price &&
+      !!paid &&
+      !!balance &&
+      price.currency === paid.currency &&
+      paid.currency === balance.currency &&
+      Math.abs(price.amount - paid.amount - balance.amount) >= 0.01
+    );
   }
 }
