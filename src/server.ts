@@ -183,6 +183,19 @@ app.post('/api/auth/session', (req: Request, res: Response) => {
   res.json(response);
 });
 
+// Explicitly opt in only on a private development server; never enable in production.
+app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
+  const accountId = process.env['DEV_CRM_ACCOUNT_ID'] ?? '';
+  const contactId = process.env['DEV_CRM_CONTACT_ID'] ?? '';
+  if (process.env['NODE_ENV'] !== 'development' || process.env['ENABLE_DEV_CRM_LOGIN'] !== 'true' ||
+      !/^[1-9]\d*$/.test(accountId) || !/^[1-9]\d*$/.test(contactId)) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(signSessionToken(`crm:${accountId}:${contactId}`));
+});
+
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   const token = req.headers.authorization!.slice(7).trim();
   activeSessions.delete(token);

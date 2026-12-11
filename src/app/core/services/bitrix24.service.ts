@@ -59,6 +59,11 @@ export class Bitrix24Service {
     return this.http.post<{challengeId: string}>('/api/auth/email/request', {email});
   }
 
+  startDevelopmentSession(): Observable<{token: string; expiresAt: string}> {
+    return this.http.post<{token: string; expiresAt: string}>('/api/auth/dev-session', {})
+      .pipe(tap((session) => this.sessionToken.set(session.token)));
+  }
+
   verifyEmailCode(challengeId: string, code: string): Observable<{token: string; expiresAt: string}> {
     return this.http.post<{token: string; expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
       .pipe(tap((session) => this.sessionToken.set(session.token)));

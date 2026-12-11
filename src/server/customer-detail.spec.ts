@@ -4,21 +4,32 @@ import {downloadCustomerDocument, loadCustomerBookingDetail} from './customer-de
 const account = {id: 87, contactId: 8229, contactIds: [8229], ufCrm71Email: 'client@example.com'};
 const booking = {id: 15, title: 'Путешествие', contactId: 8229, categoryId: 11};
 const deal = {...booking, ufCrm_1625731524: '2027-01-01', ufCrm_1625731552: '2027-01-08',
+  ufCrm_1657185878132: '145200|RUB', ufCrm_1657035345335: '100000|RUB', ufCrm_1657035369942: '44089|RUB',
   ufCrm_1670873443: [{id: 99, url: 'https://secret.invalid'}, {id: 100}],
   ufCrm_1677344018905: {id: 101}, ufCrm_1668808431275: 'https://contract.invalid'};
 const page = (data: unknown[]) => new Response(JSON.stringify({success: true, data, meta: {hasMore: false}}));
 const requestForDetail = (record = deal) => vi.fn<typeof fetch>().mockResolvedValueOnce(page([account])).mockResolvedValueOnce(page([booking])).mockResolvedValueOnce(page([record]))
   .mockResolvedValueOnce(page([{id: 5, parentId2: 15, ufCrm27_1675709281765: 'Иванова', ufCrm27_1675709297351: 'Анна'}]))
-  .mockResolvedValueOnce(page([{id: 6, parentId2: 15, title: 'Проживание', ufCrm29_1654423422178: 'Отель'}]));
+  .mockResolvedValueOnce(page([{id: 6, parentId2: 15, title: 'Отель', categoryId: 7, ufCrm29_1654423422178: 'Отель'}]))
+  .mockResolvedValueOnce(page([{id: 7, name: 'Проживание'}]))
+  .mockResolvedValueOnce(page([]));
 
 describe('customer booking details', () => {
   it('maps linked information without exposing CRM file URLs', async () => {
     const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', requestForDetail());
     expect(detail.tourists[0].name).toBe('Иванова Анна');
     expect(detail.services[0].hotel).toBe('Отель');
+    expect(detail.services[0]).toMatchObject({categoryId: '7', categoryName: 'Проживание'});
+    expect(detail.financials).toEqual({price: {amount: 145200, currency: 'RUB'}, paid: {amount: 100000, currency: 'RUB'}, balance: {amount: 44089, currency: 'RUB'}});
     expect(detail.documents).toEqual([{id: '99', title: 'Документ 1'}, {id: '100', title: 'Документ 2'}]);
     expect(JSON.stringify(detail)).not.toContain('secret.invalid');
     expect(JSON.stringify(detail)).not.toContain('contract.invalid');
+  });
+
+  it('distinguishes zero from missing or malformed financial values', async () => {
+    const request = requestForDetail({...deal, ufCrm_1657185878132: '0|RUB', ufCrm_1657035345335: '', ufCrm_1657035369942: 'invalid'});
+    const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', request);
+    expect(detail.financials).toEqual({price: {amount: 0, currency: 'RUB'}, paid: null, balance: null});
   });
 
   it('handles an empty document field without treating contracts as tour documents', async () => {
@@ -50,9 +61,32 @@ describe('customer booking details', () => {
     const result = await downloadCustomerDocument('key', '87', '8229', '15', '99', request);
     expect(result.filename).toBe('document.pdf');
     expect(new TextDecoder().decode(result.body)).toBe('test');
-    expect(String(request.mock.calls[5][0])).toBe('https://vibecode.bitrix24.tech/v1/deals/15/files/ufCrm_1670873443/99/download');
+    expect(String(request.mock.calls[7][0])).toBe('https://vibecode.bitrix24.tech/v1/deals/15/files/ufCrm_1670873443/99/download');
     const denied = requestForDetail();
     await expect(downloadCustomerDocument('key', '87', '8229', '15', '101', denied)).rejects.toThrow('NOT_FOUND');
-    expect(denied).toHaveBeenCalledTimes(5);
+    expect(denied).toHaveBeenCalledTimes(7);
+  });
+
+  it('keeps services and documents available if category lookup fails', async () => {
+    const request = requestForDetail();
+    request.mockReset().mockResolvedValueOnce(page([account])).mockResolvedValueOnce(page([booking])).mockResolvedValueOnce(page([deal]))
+      .mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([{id: 6, parentId2: 15, categoryId: 7}]))
+      .mockRejectedValueOnce(new Error('unavailable'));
+    const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', request);
+    expect(detail.services[0]).toMatchObject({categoryId: '7', categoryName: null});
+    expect(detail.documents).toHaveLength(2);
+  });
+
+  it('only exposes held and completed payments belonging to the booking', async () => {
+    const request = requestForDetail();
+    request.mockReset().mockResolvedValueOnce(page([account])).mockResolvedValueOnce(page([booking])).mockResolvedValueOnce(page([deal]))
+      .mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([
+        {id: 1, parentId2: 15, stageId: 'DT146_79:PREPARATION', ufCrm51_1664552552396: 100},
+        {id: 2, parentId2: 15, stageId: 'DT146_79:SUCCESS', ufCrm51_1664552552396: 200},
+        {id: 3, parentId2: 15, stageId: 'DT146_79:FAIL', ufCrm51_1664552552396: 300},
+      ]));
+    const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', request);
+    expect(detail.payments).toEqual([{id: '1', amount: 100, date: null, status: 'held'}, {id: '2', amount: 200, date: null, status: 'completed'}]);
+    expect(detail.financials.paid).toEqual({amount: 100000, currency: 'RUB'});
   });
 });

@@ -149,7 +149,7 @@ import type {TourBooking} from '../../../shared/portal.models';
 
             <div class="space-y-2">
               <div class="flex items-baseline justify-between text-base">
-                <span class="text-[var(--md-sys-color-on-surface-variant)]">Остаток по договору</span>
+                <span class="text-[var(--md-sys-color-on-surface-variant)]">К оплате</span>
                 <span class="font-display tabular-nums text-2xl font-extrabold text-[var(--md-sys-color-on-surface)]">
                   {{ unpaid.totalAmount - unpaid.paidAmount | rub }}
                 </span>
