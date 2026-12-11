@@ -184,6 +184,25 @@ export class PortalStore {
     this.notify('Профиль сохранён');
   }
 
+  async loadCustomerAvatar(): Promise<void> {
+    const originalClient = this.client();
+    const blob = await firstValueFrom(this.bitrix24.getCustomerAvatar());
+    if (!blob.size) return;
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Invalid image'));
+      reader.onerror = () => reject(new Error('Invalid image'));
+      reader.readAsDataURL(blob);
+    });
+    this.client.update((client) => client && client === originalClient ? {...client, avatarUrl: data} : client);
+  }
+
+  async saveCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Promise<void> {
+    const updated = await firstValueFrom(this.bitrix24.updateCustomerProfile(profile));
+    this.client.update((client) => client ? {...client, ...updated, shortName: updated.fullName, ...(profile.avatar !== undefined ? {avatarUrl: profile.avatar ?? undefined} : {})} : null);
+    this.notify('Профиль сохранён');
+  }
+
   navigate(section: PortalSection, tourId?: string): void {
     this.activeSection.set(section);
     if (section === 'tours') {

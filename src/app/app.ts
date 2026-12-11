@@ -78,6 +78,10 @@ export class App {
   readonly isNavExpanded = signal(false);
   readonly accountSubmitting = signal(false);
   readonly accountError = signal<string | null>(null);
+  readonly emailChallengeId = signal<string | null>(null);
+  readonly emailCode = new FormControl('', {nonNullable: true, validators: [Validators.pattern(/^\d{6}$/)]});
+  readonly avatarChanged = signal(false);
+  private originalEmail = '';
   private accountCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly avatarPreview = signal<string | null>(null);
@@ -91,6 +95,8 @@ export class App {
     const changeDetector = inject(ChangeDetectorRef);
     const destroyRef = inject(DestroyRef);
     this.accountForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.emailCode.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.accountForm.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => { this.emailChallengeId.set(null); this.emailCode.reset(''); });
     destroyRef.onDestroy(() => this.clearAccountCloseTimer());
     afterNextRender(() => {
       void firstValueFrom(this.api.startDevelopmentSession())
@@ -155,6 +161,10 @@ export class App {
     this.clearAccountCloseTimer();
     this.accountModalClosing.set(false);
     this.accountForm.reset({fullName: client.fullName, phone: client.phone, email: client.email});
+    this.originalEmail = client.email.trim().toLowerCase();
+    this.emailChallengeId.set(null);
+    this.emailCode.reset('');
+    this.avatarChanged.set(false);
     this.avatarPreview.set(client.avatarUrl ?? null);
     this.accountError.set(null);
     this.showAccountModal.set(true);
@@ -209,7 +219,7 @@ export class App {
     }
     this.accountError.set(null);
     const reader = new FileReader();
-    reader.onload = () => { if (typeof reader.result === 'string') this.avatarPreview.set(reader.result); };
+    reader.onload = () => { if (typeof reader.result === 'string') { this.avatarPreview.set(reader.result); this.avatarChanged.set(true); } };
     reader.onerror = () => this.accountError.set('Не удалось прочитать фотографию.');
     reader.readAsDataURL(file);
     input.value = '';
@@ -217,10 +227,6 @@ export class App {
 
   async saveProfile(): Promise<void> {
     if (this.accountForm.invalid || this.accountSubmitting()) return;
-    if (!this.isDemo()) {
-      this.accountError.set('Изменение данных профиля пока недоступно. Обратитесь к менеджеру.');
-      return;
-    }
     const values = this.accountForm.getRawValue();
     if (!values.fullName.trim() || !values.phone.trim()) {
       this.accountError.set('Заполните ФИО и телефон.');
@@ -229,12 +235,40 @@ export class App {
     this.accountSubmitting.set(true);
     this.accountError.set(null);
     try {
-      await this.store.updateProfile({...values, avatarUrl: this.avatarPreview()});
+      if (this.isDemo()) {
+        await this.store.updateProfile({...values, avatarUrl: this.avatarPreview()});
+      } else {
+        const emailChanged = values.email.trim().toLowerCase() !== this.originalEmail;
+        if (emailChanged && (!this.emailChallengeId() || !/^\d{6}$/.test(this.emailCode.value))) {
+          this.accountError.set('Подтвердите новый email кодом из письма.');
+          return;
+        }
+        await this.store.saveCustomerProfile({...values,
+          ...(this.avatarChanged() ? {avatar: this.avatarPreview()} : {}),
+          ...(emailChanged ? {challengeId: this.emailChallengeId()!, code: this.emailCode.value} : {})});
+      }
       this.closeAccountModal(true);
-    } catch {
-      this.accountError.set('Не удалось сохранить профиль. Попробуйте ещё раз.');
+    } catch (error: unknown) {
+      const message = (error as {error?: {error?: unknown}})?.error?.error;
+      this.accountError.set(typeof message === 'string' ? message : 'Не удалось сохранить профиль. Попробуйте ещё раз.');
+      if (!this.isDemo() && this.emailChanged() && (error as {status?: number})?.status === 503) {
+        this.emailChallengeId.set(null);
+        this.emailCode.reset('');
+      }
     } finally {
       this.accountSubmitting.set(false);
     }
+  }
+
+  emailChanged(): boolean {
+    return this.accountForm.controls.email.value.trim().toLowerCase() !== this.originalEmail;
+  }
+
+  async requestProfileCode(): Promise<void> {
+    if (this.accountSubmitting() || this.accountForm.controls.email.invalid) return;
+    this.accountSubmitting.set(true); this.accountError.set(null);
+    try { this.emailChallengeId.set((await firstValueFrom(this.api.requestProfileEmailCode(this.accountForm.controls.email.value.trim()))).challengeId); this.emailCode.reset(''); }
+    catch (error: unknown) { const message = (error as {error?: {error?: unknown}})?.error?.error; this.accountError.set(typeof message === 'string' ? message : 'Не удалось отправить код. Попробуйте позже.'); }
+    finally { this.accountSubmitting.set(false); }
   }
 }
