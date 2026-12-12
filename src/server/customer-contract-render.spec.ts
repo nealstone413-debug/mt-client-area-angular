@@ -29,7 +29,28 @@ describe('contract template', () => {
   it('accepts a passport issue date in the CRM local date format', () => {
     expect(renderContract({...fixture, requisite: {...fixture.requisite, rqIdentDocDate: '02.01.2020'}})).toContain('02.01.2020');
   });
-  it('renders an actual PDF from the populated template', async () => {
+  it('removes mid-body page breaks and places breaks only before annexes', () => {
+    const html = renderContract(fixture);
+    expect(html).not.toContain('id="page-break"');
+    expect(html).not.toContain('id="facsimile"');
+    const breakMatches = html.match(/class="page-break"/g) ?? [];
+    expect(breakMatches.length).toBe(3);
+  });
+  it('picks the first complete client address and omits empty airport parentheses', () => {
+    const html = renderContract({
+      ...fixture,
+      addresses: [{city: '', address1: ''}, {city: 'Москва', address1: 'Тверская 1'}],
+      services: [
+        ...fixture.services,
+        {categoryId: 59, ufCrm29_1654423188836: 'SU100', ufCrm29_1654423207119: 'Москва', ufCrm29_1654423219062: 'Дубай'},
+      ],
+    });
+    expect(html).toContain('Москва, Тверская 1');
+    expect(html).toContain('Москва — Дубай');
+    expect(html).not.toContain('Москва ()');
+    expect(html).not.toContain('Дубай ()');
+  });
+  it('renders an actual PDF from the populated template without empty stub pages', async () => {
     const pdf = await renderContractPdf(renderContract(fixture));
     expect(Buffer.from(pdf).subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.length).toBeGreaterThan(10000);

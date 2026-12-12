@@ -3,23 +3,96 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Договор — Megapolus Tours</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; background: #eff6f5; color: #102020; }
-    body { margin: 0; }
-    header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 20px; background: #e1efee; box-shadow: 0 1px 4px #0002; }
-    h1 { margin: 0; font-size: 18px; }
-    a { color: #fff; background: #096b66; border-radius: 999px; padding: 10px 20px; text-decoration: none; font-weight: 600; }
-    a[hidden] { display: none; }
-    main { max-width: 960px; margin: auto; padding: 16px; }
-    #status { text-align: center; padding: 24px; }
-    canvas { display: block; width: 100%; height: auto; background: white; box-shadow: 0 1px 6px #0003; margin: 0 auto 16px; }
-    @media (prefers-color-scheme: dark) { :root { background: #0b1719; color: #d4e4e4; } header { background: #142628; } a { color: #003735; background: #58d5cd; } }
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f4faf9;
+      color: #161d1d;
+      --surface: #ffffff;
+      --surface-variant: #dde5e4;
+      --primary: #006a67;
+      --on-primary: #ffffff;
+      --on-surface-variant: #3f4948;
+      --error: #ba1a1a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        background: #0e1514;
+        color: #dde4e3;
+        --surface: #1a2121;
+        --surface-variant: #252c2b;
+        --primary: #4cdad4;
+        --on-primary: #003735;
+        --on-surface-variant: #bec9c7;
+        --error: #ffb4ab;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    main {
+      width: min(100%, 440px);
+      background: var(--surface);
+      border-radius: 28px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.08);
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 20px;
+      border-radius: 50%;
+      border: 3.5px solid var(--surface-variant);
+      border-top-color: var(--primary);
+      animation: spin 0.9s linear infinite;
+    }
+    .spinner[hidden] { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--on-surface-variant);
+    }
+    p.is-error { color: var(--error); }
+    button {
+      margin-top: 24px;
+      height: 44px;
+      padding: 0 24px;
+      border: none;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--on-primary);
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button[hidden] { display: none; }
   </style>
 </head>
 <body>
-  <header><h1>Договор</h1><a id="download" hidden download="contract.pdf">Скачать PDF</a></header>
-  <main><p id="status" role="status">Подготавливаем договор…</p><div id="pages"></div></main>
+  <main>
+    <div id="spinner" class="spinner" aria-hidden="true"></div>
+    <h1 id="title">Подготавливаем договор…</h1>
+    <p id="status" role="status">Документ откроется автоматически сразу после формирования.</p>
+    <button id="close-btn" type="button" hidden>Закрыть вкладку</button>
+  </main>
   <script type="module" src="/contract-viewer.mjs"></script>
 </body>
 </html>

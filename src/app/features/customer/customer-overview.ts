@@ -626,10 +626,18 @@ interface AggregatedPaymentItem {
                     </span>
                   </div>
 
-                  <button type="button" matRipple (click)="downloadContract(tour.id)" [disabled]="contractLoading()" [attr.aria-busy]="contractLoading()" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
-                    @if (contractLoading()) { <app-inline-loader [size]="18" label="Подготовка договора" [decorative]="true" /><span>Подготовка договора...</span> }
-                    @else { <mat-icon class="!text-[20px] !w-5 !h-5">open_in_new</mat-icon><span>Открыть договор</span> }
-                  </button>
+                  <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" matRipple (click)="downloadContract(tour.id)" [disabled]="contractLoading()" [attr.aria-busy]="contractLoading()" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
+                      @if (contractLoading()) { <app-inline-loader [size]="18" label="Подготовка договора" [decorative]="true" /><span>Подготовка договора...</span> }
+                      @else { <mat-icon class="!text-[20px] !w-5 !h-5">open_in_new</mat-icon><span>Открыть договор</span> }
+                    </button>
+                    @if (readyContractUrl(); as contractUrl) {
+                      <a [href]="contractUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] text-base font-semibold m3-state">
+                        <mat-icon class="!text-[20px] !w-5 !h-5">description</mat-icon>
+                        <span>Открыть в новой вкладке</span>
+                      </a>
+                    }
+                  </div>
                   @if (contractError(); as message) { <p role="alert" class="text-[var(--md-sys-color-error)] text-base">{{ message }}</p> }
 
                   @if (downloadError()) {
@@ -1449,6 +1457,8 @@ export class CustomerOverviewView {
   readonly downloadError = signal(false);
   readonly contractLoading = signal(false);
   readonly contractError = signal<string | null>(null);
+  readonly readyContractUrl = signal<string | null>(null);
+  private readyContractTimer: number | null = null;
   readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
   readonly tourFilter = signal<TourFilter>('upcoming');
   readonly paymentMethod = signal<PaymentMethod>('sbp');
@@ -1623,7 +1633,7 @@ export class CustomerOverviewView {
   constructor() {
     effect(() => {
       this.store.externalBusy.set(
-        this.loading() || this.detailLoading() || this.downloadingDocIds().size > 0,
+        this.loading() || this.detailLoading() || this.contractLoading() || this.downloadingDocIds().size > 0,
       );
     });
 
@@ -1638,6 +1648,7 @@ export class CustomerOverviewView {
       if (!activeDetailId) {
         this.detail.set(null);
         this.downloadError.set(false);
+        this.clearReadyContractUrl();
       }
     });
 
@@ -1676,6 +1687,7 @@ export class CustomerOverviewView {
 
     this.destroyRef.onDestroy(() => {
       bookingIdSub.unsubscribe();
+      this.clearReadyContractUrl();
       this.store.externalBusy.set(false);
       this.store.externalDetailTitle.set(null);
       this.store.externalRemainingBalance.set(0);
@@ -1764,7 +1776,27 @@ export class CustomerOverviewView {
     this.detailError.set(false);
     this.downloadError.set(false);
     this.contractError.set(null);
+    this.clearReadyContractUrl();
     this.store.closeTourDetails();
+  }
+
+  private clearReadyContractUrl(): void {
+    if (this.readyContractTimer !== null) {
+      window.clearTimeout(this.readyContractTimer);
+      this.readyContractTimer = null;
+    }
+    this.readyContractUrl.set(null);
+  }
+
+  private setReadyContractUrl(url: string, expiresAtIso?: string): void {
+    this.clearReadyContractUrl();
+    this.readyContractUrl.set(url);
+    const parsedExpiry = expiresAtIso ? Date.parse(expiresAtIso) : Number.NaN;
+    const ttlMs = Number.isFinite(parsedExpiry) ? Math.max(5000, parsedExpiry - Date.now()) : 115000;
+    this.readyContractTimer = window.setTimeout(() => {
+      this.readyContractTimer = null;
+      this.readyContractUrl.set(null);
+    }, ttlMs);
   }
 
   goToPayments(bookingId: string): void {
@@ -1778,42 +1810,63 @@ export class CustomerOverviewView {
 
   async downloadContract(bookingId: string): Promise<void> {
     if (this.contractLoading()) return;
-    // Open the viewer during the click so popup blockers permit the new tab.
-    const preview = window.open('/contract-viewer.html', '_blank');
-    let stopWaiting: (() => void) | undefined;
-    const viewerReady = new Promise<boolean>((resolve) => {
-      if (!preview) { resolve(false); return; }
-      const onMessage = (event: MessageEvent) => {
-        if (event.origin === window.location.origin && event.source === preview && event.data?.type === 'contract-viewer-ready') finish(true);
-      };
-      const timer = window.setTimeout(() => finish(false), 15000);
-      const finish = (ready: boolean) => { window.clearTimeout(timer); window.removeEventListener('message', onMessage); resolve(ready); };
-      stopWaiting = () => finish(false);
-      window.addEventListener('message', onMessage);
-    });
+    const channelId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    const channel = typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel(`megapolus-contract-${channelId}`)
+      : null;
+    // Open the loading tab synchronously during the user click so popup blockers permit it.
+    const preview = window.open(`/contract-viewer.html#${encodeURIComponent(channelId)}`, '_blank');
     this.contractLoading.set(true);
     this.contractError.set(null);
+    this.clearReadyContractUrl();
     try {
-      const response = await firstValueFrom(this.api.downloadCustomerContract(bookingId));
-      if (!response.body || response.body.type !== 'application/pdf') throw new Error('Invalid document');
-      if (await viewerReady && preview && !preview.closed) {
-        const buffer = await response.body.arrayBuffer();
-        preview.postMessage({type: 'contract-pdf', buffer}, window.location.origin, [buffer]);
-      } else {
-        if (preview && !preview.closed) preview.close();
-        const url = URL.createObjectURL(response.body);
+      const {viewUrl, expiresAt} = await firstValueFrom(this.api.createCustomerContractLink(bookingId));
+      if (!/^\/api\/customer\/contracts\/[A-Za-z0-9_-]{32,64}$/.test(viewUrl)) {
+        throw new Error('Invalid contract URL');
+      }
+      const absoluteUrl = new URL(viewUrl, window.location.origin).href;
+      let opened = false;
+      if (preview && !preview.closed) {
+        try {
+          preview.location.replace(absoluteUrl);
+          preview.focus();
+          opened = true;
+        } catch {
+          opened = false;
+        }
+      }
+      if (!opened && channel && preview && !preview.closed) {
+        channel.postMessage({type: 'open', viewUrl});
+        opened = true;
+      }
+      if (!opened && !(preview && preview.closed)) {
+        this.setReadyContractUrl(viewUrl, expiresAt);
         const link = document.createElement('a');
-        link.href = url; link.download = 'contract.pdf'; document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        this.store.notify('Не удалось открыть вкладку. Договор скачан.');
+        link.href = viewUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        this.store.notify('Договор сформирован. Если новая вкладка не открылась, нажмите «Открыть в новой вкладке».');
       }
     } catch (error) {
-      stopWaiting?.();
-      if (preview && !preview.closed) preview.close();
-      this.contractError.set(error instanceof HttpErrorResponse && error.status === 422
+      const message = error instanceof HttpErrorResponse && error.status === 422
         ? 'Для формирования договора не хватает данных. Пожалуйста, обратитесь к менеджеру.'
-        : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.');
-    } finally { this.contractLoading.set(false); }
+        : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.';
+      channel?.postMessage({type: 'error', message});
+      if (preview && !preview.closed) {
+        try { preview.close(); } catch { /* ignore cross-context close restrictions */ }
+      }
+      this.contractError.set(message);
+    } finally {
+      if (channel) {
+        window.setTimeout(() => channel.close(), 1500);
+      }
+      this.contractLoading.set(false);
+    }
   }
 
   async download(bookingId: string, fileId: string): Promise<void> {

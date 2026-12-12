@@ -130,6 +130,14 @@ export class Bitrix24Service {
     )));
   }
 
+  createCustomerContractLink(bookingId: string): Observable<{viewUrl: string; expiresAt: string}> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<{viewUrl: string; expiresAt: string}>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/contract-link`,
+      {},
+      {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
   /**
    * Ensures a valid in-memory Bearer token is available before calling protected Bitrix24 endpoints.
    */

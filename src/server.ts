@@ -14,6 +14,7 @@ import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {loadCustomerOverview} from './server/customer-overview';
 import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/customer-detail';
 import {createCustomerContractPdf} from './server/customer-contract-pdf';
+import {ContractViewTickets} from './server/contract-view-tickets';
 import {CustomerCoverService} from './server/customer-cover';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {
@@ -63,6 +64,7 @@ const emailLogin = new EmailLogin(
 );
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
+const contractViewTickets = new ContractViewTickets();
 
 // Demo data must never trigger CRM reads or writes.
 async function syncDemoBookings(clientId: string) {
@@ -205,6 +207,7 @@ app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   const token = req.headers.authorization!.slice(7).trim();
   activeSessions.delete(token);
+  contractViewTickets.revokeForClient(req.portalSession!.clientId);
   res.json({ok: true});
 });
 
@@ -370,13 +373,47 @@ app.get('/api/customer/bookings/:id/contract', requireClientSession, async (req:
     const pdf = await createCustomerContractPdf(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Disposition', 'attachment; filename="contract.pdf"');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Disposition', 'inline; filename="contract.pdf"');
     res.send(Buffer.from(pdf));
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
     if (error instanceof Error && error.message === 'CONTRACT_DATA_INCOMPLETE') { res.status(422).end(); return; }
     res.status(503).end();
   }
+});
+
+app.post('/api/customer/bookings/:id/contract-link', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req);
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!identity) { res.status(403).end(); return; }
+  try {
+    const pdf = await createCustomerContractPdf(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
+    const ticket = contractViewTickets.issue(req.portalSession!.clientId, pdf);
+    res.json({
+      viewUrl: `/api/customer/contracts/${ticket.token}`,
+      expiresAt: new Date(ticket.expiresAt).toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    if (error instanceof Error && error.message === 'CONTRACT_DATA_INCOMPLETE') { res.status(422).end(); return; }
+    res.status(503).end();
+  }
+});
+
+app.get('/api/customer/contracts/:token', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  const pdf = contractViewTickets.read(String(req.params['token'] ?? ''));
+  if (!pdf) {
+    res.status(404).type('text/plain; charset=utf-8').send('Ссылка на договор истекла. Откройте договор заново из личного кабинета.');
+    return;
+  }
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'inline; filename="contract.pdf"');
+  res.send(pdf);
 });
 
 app.get('/api/customer/bookings/:id/documents/:fileId', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
