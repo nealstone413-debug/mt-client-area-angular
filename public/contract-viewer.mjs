@@ -1,5 +1,7 @@
-const CONTRACT_URL_PATTERN = /^\/api\/customer\/contracts\/[A-Za-z0-9_-]{32,64}$/;
-const CHANNEL_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+const TICKET_ID_PATTERN = /^[A-Za-z0-9_-]{32,64}$/;
+const POLL_INTERVAL_MS = 500;
+const MISSING_GRACE_MS = 10_000;
+const TOTAL_TIMEOUT_MS = 90_000;
 
 const spinner = document.getElementById('spinner');
 const titleEl = document.getElementById('title');
@@ -19,42 +21,76 @@ function showError(heading, message) {
 }
 
 const rawHash = window.location.hash.replace(/^#/, '');
-const channelId = CHANNEL_ID_PATTERN.test(rawHash) ? rawHash : '';
+const ticketId = TICKET_ID_PATTERN.test(rawHash) ? rawHash : '';
 
-if (!channelId) {
+if (!ticketId) {
   showError('Договор не выбран', 'Откройте договор из личного кабинета.');
 } else {
-  let channel = null;
-  const timeout = window.setTimeout(() => {
-    channel?.close();
-    showError(
-      'Не удалось дождаться формирования договора',
-      'Пожалуйста, вернитесь в личный кабинет и попробуйте открыть договор ещё раз.',
-    );
-  }, 60000);
+  const startedAt = Date.now();
+  let stopped = false;
+  let sawPending = false;
+  let timer = null;
 
-  if (typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel(`megapolus-contract-${channelId}`);
-    channel.addEventListener('message', (event) => {
-      const payload = event.data;
-      if (!payload || typeof payload !== 'object') return;
-      if (payload.type === 'open' && typeof payload.viewUrl === 'string' && CONTRACT_URL_PATTERN.test(payload.viewUrl)) {
-        window.clearTimeout(timeout);
-        channel?.close();
-        window.location.replace(payload.viewUrl);
-      } else if (payload.type === 'error') {
-        window.clearTimeout(timeout);
-        channel?.close();
-        const message = typeof payload.message === 'string' && payload.message.trim()
-          ? payload.message.trim()
-          : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.';
-        showError('Не удалось открыть договор', message);
+  const statusUrl = `/api/customer/contracts/${encodeURIComponent(ticketId)}/status`;
+  const pdfUrl = `/api/customer/contracts/${encodeURIComponent(ticketId)}`;
+
+  async function poll() {
+    if (stopped) return;
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= TOTAL_TIMEOUT_MS) {
+      stopped = true;
+      showError(
+        'Не удалось дождаться формирования договора',
+        'Пожалуйста, вернитесь в личный кабинет и попробуйте открыть договор ещё раз.',
+      );
+      return;
+    }
+
+    try {
+      const response = await fetch(statusUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.status === 'ready') {
+          stopped = true;
+          window.location.replace(pdfUrl);
+          return;
+        }
+        if (data?.status === 'error') {
+          stopped = true;
+          const message = typeof data.message === 'string' && data.message.trim()
+            ? data.message.trim()
+            : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.';
+          showError('Не удалось подготовить договор', message);
+          return;
+        }
+        if (data?.status === 'pending') {
+          sawPending = true;
+        } else if (data?.status === 'missing' && (sawPending || elapsed >= MISSING_GRACE_MS)) {
+          stopped = true;
+          showError(
+            'Ссылка на договор недействительна',
+            'Срок действия ссылки истёк. Вернитесь в личный кабинет и откройте договор заново.',
+          );
+          return;
+        }
       }
-    });
+    } catch {
+      // Transient network hiccup; retry until timeout.
+    }
+
+    if (!stopped) {
+      timer = window.setTimeout(poll, POLL_INTERVAL_MS);
+    }
   }
 
   window.addEventListener('pagehide', () => {
-    window.clearTimeout(timeout);
-    channel?.close();
+    stopped = true;
+    if (timer !== null) window.clearTimeout(timer);
   });
+
+  void poll();
 }

@@ -387,18 +387,38 @@ app.post('/api/customer/bookings/:id/contract-link', requireClientSession, async
   const identity = customerIdentity(req);
   res.setHeader('Cache-Control', 'private, no-store');
   if (!identity) { res.status(403).end(); return; }
+  const requestedToken = typeof req.body?.ticketId === 'string' ? req.body.ticketId : undefined;
+  const ticket = contractViewTickets.begin(req.portalSession!.clientId, requestedToken);
   try {
     const pdf = await createCustomerContractPdf(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
-    const ticket = contractViewTickets.issue(req.portalSession!.clientId, pdf);
+    const completed = contractViewTickets.complete(ticket.token, pdf);
+    if (!completed) { res.status(503).end(); return; }
     res.json({
-      viewUrl: `/api/customer/contracts/${ticket.token}`,
-      expiresAt: new Date(ticket.expiresAt).toISOString(),
+      viewUrl: `/api/customer/contracts/${completed.token}`,
+      expiresAt: new Date(completed.expiresAt).toISOString(),
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
-    if (error instanceof Error && error.message === 'CONTRACT_DATA_INCOMPLETE') { res.status(422).end(); return; }
+    if (error instanceof Error && error.message === 'NOT_FOUND') {
+      contractViewTickets.fail(ticket.token, 'Бронирование не найдено. Вернитесь в личный кабинет.');
+      res.status(404).end();
+      return;
+    }
+    if (error instanceof Error && error.message === 'CONTRACT_DATA_INCOMPLETE') {
+      contractViewTickets.fail(ticket.token, 'Для формирования договора не хватает данных. Пожалуйста, обратитесь к менеджеру.');
+      res.status(422).end();
+      return;
+    }
+    contractViewTickets.fail(ticket.token, 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.');
     res.status(503).end();
   }
+});
+
+app.get('/api/customer/contracts/:token/status', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.json(contractViewTickets.getStatus(String(req.params['token'] ?? '')));
 });
 
 app.get('/api/customer/contracts/:token', (req: Request, res: Response) => {

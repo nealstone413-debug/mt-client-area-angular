@@ -1808,63 +1808,48 @@ export class CustomerOverviewView {
     return this.downloadingDocIds().has(fileId);
   }
 
+  private createContractTicketId(): string {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
   async downloadContract(bookingId: string): Promise<void> {
     if (this.contractLoading()) return;
-    const channelId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID().replace(/-/g, '')
-      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
-    const channel = typeof BroadcastChannel !== 'undefined'
-      ? new BroadcastChannel(`megapolus-contract-${channelId}`)
-      : null;
-    // Open the loading tab synchronously during the user click so popup blockers permit it.
-    const preview = window.open(`/contract-viewer.html#${encodeURIComponent(channelId)}`, '_blank');
+    const ticketId = this.createContractTicketId();
+    // Open the waiting tab synchronously during the user click so popup blockers permit it.
+    const preview = window.open(`/contract-viewer.html#${encodeURIComponent(ticketId)}`, '_blank');
     this.contractLoading.set(true);
     this.contractError.set(null);
     this.clearReadyContractUrl();
     try {
-      const {viewUrl, expiresAt} = await firstValueFrom(this.api.createCustomerContractLink(bookingId));
+      const {viewUrl, expiresAt} = await firstValueFrom(this.api.createCustomerContractLink(bookingId, ticketId));
       if (!/^\/api\/customer\/contracts\/[A-Za-z0-9_-]{32,64}$/.test(viewUrl)) {
         throw new Error('Invalid contract URL');
       }
       const absoluteUrl = new URL(viewUrl, window.location.origin).href;
-      let opened = false;
       if (preview && !preview.closed) {
         try {
           preview.location.replace(absoluteUrl);
           preview.focus();
-          opened = true;
         } catch {
-          opened = false;
+          // The opened tab polls /api/customer/contracts/:token/status and redirects itself.
         }
-      }
-      if (!opened && channel && preview && !preview.closed) {
-        channel.postMessage({type: 'open', viewUrl});
-        opened = true;
-      }
-      if (!opened && !(preview && preview.closed)) {
+      } else if (!preview) {
+        // Expose a direct 1-click link in case the browser blocked the popup window.
         this.setReadyContractUrl(viewUrl, expiresAt);
-        const link = document.createElement('a');
-        link.href = viewUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        this.store.notify('Договор сформирован. Если новая вкладка не открылась, нажмите «Открыть в новой вкладке».');
       }
     } catch (error) {
       const message = error instanceof HttpErrorResponse && error.status === 422
         ? 'Для формирования договора не хватает данных. Пожалуйста, обратитесь к менеджеру.'
         : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.';
-      channel?.postMessage({type: 'error', message});
       if (preview && !preview.closed) {
-        try { preview.close(); } catch { /* ignore cross-context close restrictions */ }
+        try { preview.close(); } catch { /* viewer tab displays the server error on next poll */ }
       }
       this.contractError.set(message);
     } finally {
-      if (channel) {
-        window.setTimeout(() => channel.close(), 1500);
-      }
       this.contractLoading.set(false);
     }
   }
