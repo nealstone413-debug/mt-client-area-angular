@@ -13,6 +13,7 @@ import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {loadCustomerOverview} from './server/customer-overview';
 import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/customer-detail';
+import {createCustomerContractPdf} from './server/customer-contract-pdf';
 import {CustomerCoverService} from './server/customer-cover';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {
@@ -358,6 +359,23 @@ app.get('/api/customer/bookings/:id', requireClientSession, async (req: Authenti
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
     res.status(503).json({error: 'Не удалось загрузить информацию о туре.'});
+  }
+});
+
+app.get('/api/customer/bookings/:id/contract', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req);
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!identity) { res.status(403).end(); return; }
+  try {
+    const pdf = await createCustomerContractPdf(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'attachment; filename="contract.pdf"');
+    res.send(Buffer.from(pdf));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    if (error instanceof Error && error.message === 'CONTRACT_DATA_INCOMPLETE') { res.status(422).end(); return; }
+    res.status(503).end();
   }
 });
 

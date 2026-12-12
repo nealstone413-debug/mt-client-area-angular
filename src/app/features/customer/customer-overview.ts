@@ -1,4 +1,5 @@
 import {TextFieldModule} from '@angular/cdk/text-field';
+import {HttpErrorResponse} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -625,6 +626,12 @@ interface AggregatedPaymentItem {
                     </span>
                   </div>
 
+                  <button type="button" matRipple (click)="downloadContract(tour.id)" [disabled]="contractLoading()" [attr.aria-busy]="contractLoading()" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold m3-state disabled:opacity-[0.38] cursor-pointer">
+                    @if (contractLoading()) { <app-inline-loader [size]="18" label="Подготовка договора" [decorative]="true" /><span>Подготовка договора...</span> }
+                    @else { <mat-icon class="!text-[20px] !w-5 !h-5">open_in_new</mat-icon><span>Открыть договор</span> }
+                  </button>
+                  @if (contractError(); as message) { <p role="alert" class="text-[var(--md-sys-color-error)] text-base">{{ message }}</p> }
+
                   @if (downloadError()) {
                     <div
                       role="alert"
@@ -1215,7 +1222,7 @@ interface AggregatedPaymentItem {
                         <span class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
                           Способ оплаты
                         </span>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <button
                             type="button"
                             matRipple
@@ -1252,23 +1259,7 @@ interface AggregatedPaymentItem {
                             </div>
                           </button>
 
-                          <button
-                            type="button"
-                            matRipple
-                            (click)="paymentMethod.set('mir_pay')"
-                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
-                            [class]="
-                              paymentMethod() === 'mir_pay'
-                                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                                : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] m3-state'
-                            "
-                          >
-                            <mat-icon class="!text-[24px] !w-6 !h-6">contactless</mat-icon>
-                            <div>
-                              <div class="text-base font-bold leading-tight">Mir Pay</div>
-                              <div class="text-xs opacity-80 mt-1">В одно касание</div>
-                            </div>
-                          </button>
+
                         </div>
                       </div>
 
@@ -1456,6 +1447,8 @@ export class CustomerOverviewView {
   readonly openingBookingId = signal<string | null>(null);
   readonly detailError = signal(false);
   readonly downloadError = signal(false);
+  readonly contractLoading = signal(false);
+  readonly contractError = signal<string | null>(null);
   readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
   readonly tourFilter = signal<TourFilter>('upcoming');
   readonly paymentMethod = signal<PaymentMethod>('sbp');
@@ -1742,6 +1735,7 @@ export class CustomerOverviewView {
     if (this.detailLoading()) return;
     this.detailError.set(false);
     this.downloadError.set(false);
+    this.contractError.set(null);
 
     const cached = this.bookingDetails()[id];
     if (cached) {
@@ -1769,6 +1763,7 @@ export class CustomerOverviewView {
     this.detail.set(null);
     this.detailError.set(false);
     this.downloadError.set(false);
+    this.contractError.set(null);
     this.store.closeTourDetails();
   }
 
@@ -1779,6 +1774,46 @@ export class CustomerOverviewView {
 
   isDownloadingDoc(fileId: string): boolean {
     return this.downloadingDocIds().has(fileId);
+  }
+
+  async downloadContract(bookingId: string): Promise<void> {
+    if (this.contractLoading()) return;
+    // Open the viewer during the click so popup blockers permit the new tab.
+    const preview = window.open('/contract-viewer.html', '_blank');
+    let stopWaiting: (() => void) | undefined;
+    const viewerReady = new Promise<boolean>((resolve) => {
+      if (!preview) { resolve(false); return; }
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin === window.location.origin && event.source === preview && event.data?.type === 'contract-viewer-ready') finish(true);
+      };
+      const timer = window.setTimeout(() => finish(false), 15000);
+      const finish = (ready: boolean) => { window.clearTimeout(timer); window.removeEventListener('message', onMessage); resolve(ready); };
+      stopWaiting = () => finish(false);
+      window.addEventListener('message', onMessage);
+    });
+    this.contractLoading.set(true);
+    this.contractError.set(null);
+    try {
+      const response = await firstValueFrom(this.api.downloadCustomerContract(bookingId));
+      if (!response.body || response.body.type !== 'application/pdf') throw new Error('Invalid document');
+      if (await viewerReady && preview && !preview.closed) {
+        const buffer = await response.body.arrayBuffer();
+        preview.postMessage({type: 'contract-pdf', buffer}, window.location.origin, [buffer]);
+      } else {
+        if (preview && !preview.closed) preview.close();
+        const url = URL.createObjectURL(response.body);
+        const link = document.createElement('a');
+        link.href = url; link.download = 'contract.pdf'; document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.store.notify('Не удалось открыть вкладку. Договор скачан.');
+      }
+    } catch (error) {
+      stopWaiting?.();
+      if (preview && !preview.closed) preview.close();
+      this.contractError.set(error instanceof HttpErrorResponse && error.status === 422
+        ? 'Для формирования договора не хватает данных. Пожалуйста, обратитесь к менеджеру.'
+        : 'Не удалось подготовить договор. Попробуйте ещё раз или обратитесь к менеджеру.');
+    } finally { this.contractLoading.set(false); }
   }
 
   async download(bookingId: string, fileId: string): Promise<void> {

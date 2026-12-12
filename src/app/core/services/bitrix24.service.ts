@@ -123,6 +123,13 @@ export class Bitrix24Service {
     )));
   }
 
+  downloadCustomerContract(bookingId: string) {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/contract`,
+      {headers: this.buildAuthHeaders(token), observe: 'response', responseType: 'blob'},
+    )));
+  }
+
   /**
    * Ensures a valid in-memory Bearer token is available before calling protected Bitrix24 endpoints.
    */

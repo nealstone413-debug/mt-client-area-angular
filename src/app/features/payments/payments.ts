@@ -150,7 +150,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                 <span class="block text-base font-semibold text-[var(--md-sys-color-on-surface)]">
                   Способ оплаты
                 </span>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     matRipple
@@ -187,23 +187,7 @@ import type {PaymentMethod, TourBooking} from '../../../shared/portal.models';
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    matRipple
-                    (click)="selectMethod('mir_pay')"
-                    class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
-                    [class]="
-                      method() === 'mir_pay'
-                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                        : 'bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] m3-state'
-                    "
-                  >
-                    <mat-icon class="!text-[24px] !w-6 !h-6">contactless</mat-icon>
-                    <div>
-                      <div class="text-base font-bold leading-tight">Mir Pay</div>
-                      <div class="text-xs opacity-80 mt-1">В одно касание</div>
-                    </div>
-                  </button>
+
                 </div>
               </div>
 

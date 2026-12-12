@@ -13,7 +13,7 @@ export type DocumentType =
   | 'memo'
   | 'receipt';
 
-export type PaymentMethod = 'card' | 'sbp' | 'mir_pay';
+export type PaymentMethod = 'card' | 'sbp';
 
 export type PaymentStatus = 'succeeded' | 'pending';
 

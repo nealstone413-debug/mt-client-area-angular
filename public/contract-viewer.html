@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Договор — Megapolus Tours</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; background: #eff6f5; color: #102020; }
+    body { margin: 0; }
+    header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 20px; background: #e1efee; box-shadow: 0 1px 4px #0002; }
+    h1 { margin: 0; font-size: 18px; }
+    a { color: #fff; background: #096b66; border-radius: 999px; padding: 10px 20px; text-decoration: none; font-weight: 600; }
+    a[hidden] { display: none; }
+    main { max-width: 960px; margin: auto; padding: 16px; }
+    #status { text-align: center; padding: 24px; }
+    canvas { display: block; width: 100%; height: auto; background: white; box-shadow: 0 1px 6px #0003; margin: 0 auto 16px; }
+    @media (prefers-color-scheme: dark) { :root { background: #0b1719; color: #d4e4e4; } header { background: #142628; } a { color: #003735; background: #58d5cd; } }
+  </style>
+</head>
+<body>
+  <header><h1>Договор</h1><a id="download" hidden download="contract.pdf">Скачать PDF</a></header>
+  <main><p id="status" role="status">Подготавливаем договор…</p><div id="pages"></div></main>
+  <script type="module" src="/contract-viewer.mjs"></script>
+</body>
+</html>
