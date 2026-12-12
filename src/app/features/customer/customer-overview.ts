@@ -484,7 +484,7 @@ interface AggregatedPaymentItem {
                       aria-hidden="true"
                     ></div>
                     <span
-                      class="absolute top-4 right-4 max-w-[calc(100%-2rem)] inline-flex items-center gap-2 min-h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
+                      class="absolute top-4 left-4 max-w-[calc(100%-2rem)] inline-flex items-center gap-2 min-h-8 pl-2 pr-3 rounded-lg text-base font-semibold shadow-sm"
                       [class]="stageChipClass(bookingStage(tour))"
                     >
                       <mat-icon class="!text-[18px] !w-[18px] !h-[18px] shrink-0">{{ stageIcon(bookingStage(tour)) }}</mat-icon>
