@@ -43,7 +43,10 @@ export async function sendOtpEmail(
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) throw new Error('MAIL_DELIVERY_FAILED');
+  if (!response.ok) {
+    console.warn('Mail API rejected request:', response.status);
+    throw new Error('MAIL_DELIVERY_FAILED');
+  }
   const payload: unknown = await response.json();
   if (typeof payload !== 'object' || payload === null || !('success' in payload) || payload.success !== true ||
       !('data' in payload) || typeof payload.data !== 'object' || payload.data === null ||

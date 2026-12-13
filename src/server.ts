@@ -203,9 +203,21 @@ function requireClientSession(
     res.status(401).json({error: 'Требуется авторизация в личном кабинете.'});
     return;
   }
-  if (cookie && !authHeader && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin') {
-    res.status(403).json({error: 'Запрос отклонён.'});
-    return;
+  if (cookie && !authHeader && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const fetchSite = req.get('Sec-Fetch-Site');
+    const origin = req.get('Origin');
+    const configuredOrigin = process.env['OPENLINE_AVATAR_BASE_URL'];
+    let matchesOrigin = false;
+    try {
+      const parsed = origin ? new URL(origin) : null;
+      matchesOrigin = Boolean(parsed && ((configuredOrigin && parsed.origin === new URL(configuredOrigin).origin) ||
+        (process.env['NODE_ENV'] !== 'production' && parsed.host === req.get('Host'))));
+    } catch { /* Invalid origins never pass validation. */ }
+    if ((origin && !matchesOrigin) || (fetchSite && fetchSite !== 'same-origin' && !matchesOrigin)) {
+      console.warn('Client session request rejected: origin check', {fetchSite: fetchSite ?? 'missing', originProvided: Boolean(origin)});
+      res.status(403).json({error: 'Запрос отклонён.'});
+      return;
+    }
   }
   const session = verifySessionToken(token);
   if (!session) {
@@ -294,9 +306,12 @@ app.post('/api/auth/email/request', async (req: Request, res: Response) => {
     res.json({challengeId});
   } catch (error) {
     if (error instanceof Error && error.message === 'RATE_LIMITED') {
+      console.warn('Email login request rate limited');
       res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'});
       return;
     }
+    const code = error instanceof Error && ['CRM_NOT_CONFIGURED', 'CRM_UNAVAILABLE', 'MAIL_NOT_CONFIGURED', 'MAIL_DELIVERY_FAILED'].includes(error.message) ? error.message : 'UNAVAILABLE';
+    console.warn('Email login request failed:', code);
     // Do not disclose account existence or delivery failures to unauthenticated callers.
     res.setHeader('Cache-Control', 'no-store');
     res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
@@ -468,6 +483,7 @@ app.post('/api/customer/bookings/:id/chat/messages', requireClientSession, async
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
     if (error instanceof Error && error.message === 'INVALID_MESSAGE') { res.status(400).end(); return; }
     if (error instanceof Error && error.message === 'IDEMPOTENCY_CONFLICT') { res.status(409).end(); return; }
+    console.warn('Chat send failed before delivery', error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'UNKNOWN');
     res.status(503).json({error: 'Не удалось отправить сообщение.'});
   }
 });
