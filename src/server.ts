@@ -6,6 +6,8 @@ import {
 } from '@angular/ssr/node';
 import crypto from 'node:crypto';
 import express, {NextFunction, Request, Response} from 'express';
+import {readFile} from 'node:fs/promises';
+import {isAbsolute, resolve, sep} from 'node:path';
 import {join} from 'node:path';
 import {EmailLogin} from './server/email-login';
 import {findAccountByEmail} from './server/crm-account';
@@ -16,6 +18,10 @@ import {downloadCustomerDocument, loadCustomerBookingDetail} from './server/cust
 import {createCustomerContractPdf} from './server/customer-contract-pdf';
 import {ContractViewTickets} from './server/contract-view-tickets';
 import {CustomerCoverService} from './server/customer-cover';
+import {SessionStore} from './server/session-store';
+import {OpenLineChatService} from './server/openline-chat-service';
+import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
+import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {
   buildDashboardBookingData,
@@ -52,11 +58,14 @@ function getSessionSigningKey(): Buffer {
   return EPHEMERAL_FALLBACK_KEY;
 }
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const SESSION_COOKIE = 'megapolus_session';
+const sessionCookieOptions = {httpOnly: true, secure: process.env['NODE_ENV'] === 'production', sameSite: 'strict' as const, path: '/'};
 
 const store = createInitialPortalStore();
-// Sessions are process-local, like the rest of the MVP store.
-const activeSessions = new Map<string, number>();
+// In production keep revocation and active sessions on the persistent volume.
+const sessionDbPath = process.env['OPENLINE_DB_PATH'];
+const activeSessions = new SessionStore(sessionDbPath && isAbsolute(sessionDbPath) ? `${sessionDbPath}.sessions` : ':memory:');
 const emailLogin = new EmailLogin(
   new OtpChallenges(),
   (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
@@ -64,6 +73,54 @@ const emailLogin = new EmailLogin(
 );
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
+
+// Fail closed unless all credentials and a durable database are explicitly configured.
+interface OpenLineRuntime {chat: OpenLineChatService; oauth: OpenLineOAuthProvider | null; applicationToken: string; memberId: string}
+let openLineService: OpenLineRuntime | null = null;
+let openLineInitializing: Promise<OpenLineRuntime | null> | null = null;
+async function getOpenLineService(): Promise<OpenLineRuntime | null> {
+  if (openLineService) return openLineService;
+  if (openLineInitializing) return openLineInitializing;
+  openLineInitializing = initializeOpenLineService();
+  try { openLineService = await openLineInitializing; return openLineService; }
+  finally { openLineInitializing = null; }
+}
+async function initializeOpenLineService(): Promise<OpenLineRuntime | null> {
+  const env = process.env;
+  const dbPath = env['OPENLINE_DB_PATH'] ?? '';
+  const tokenPath = env['OPENLINE_OAUTH_TOKEN_FILE'] ?? '';
+  const secret = env['OPENLINE_IDENTITY_SECRET'] ?? '';
+  let appToken = env['OPENLINE_APPLICATION_TOKEN'] ?? '';
+  let memberId = env['OPENLINE_MEMBER_ID'] ?? '';
+  const managed = env['OPENLINE_OAUTH_MODE'] === 'managed';
+  const publicRoot = resolve('public') + sep;
+  const browserRoot = resolve('dist/app/browser') + sep;
+  if (env['OPENLINE_ENABLED'] !== 'true' || !isAbsolute(dbPath) || (!managed && !isAbsolute(tokenPath)) || resolve(dbPath).startsWith(publicRoot) || resolve(dbPath).startsWith(browserRoot) || Buffer.byteLength(secret) < 32 || !env['VIBE_API_KEY'] || !env['VIBECODE_API_KEY']) return null;
+  if (managed && (!env['OPENLINE_BITRIX_CLIENT_ID'] || !env['OPENLINE_BITRIX_CLIENT_SECRET'] || !env['OPENLINE_OAUTH_ENCRYPTION_KEY'])) return null;
+  try {
+    if (!await validateVibeOAuthKey(env['VIBECODE_API_KEY'])) return null;
+    if (managed && !await validateVibeAppClient(env['VIBECODE_API_KEY'], env['VIBE_API_KEY'], env['OPENLINE_BITRIX_CLIENT_ID']!)) return null;
+    const {OpenLineStore} = await import('./server/openline-store');
+    const store = new OpenLineStore(dbPath);
+    if (!appToken && !memberId && managed) {
+      const identity = readBootstrapIdentity(store, env['OPENLINE_OAUTH_ENCRYPTION_KEY']!);
+      appToken = identity?.applicationToken ?? '';
+      memberId = identity?.memberId ?? '';
+    }
+    if (!appToken || !memberId) { store.close(); return null; }
+    let oauth: OpenLineOAuthProvider | null = null;
+    if (managed) {
+      try { oauth = new OpenLineOAuthProvider(store, {clientId: env['OPENLINE_BITRIX_CLIENT_ID']!, clientSecret: env['OPENLINE_BITRIX_CLIENT_SECRET']!, encryptionKey: env['OPENLINE_OAUTH_ENCRYPTION_KEY']!, memberId}); }
+      catch { store.close(); return null; }
+    }
+    const provider = oauth;
+    const chat = new OpenLineChatService({apiKey: env['VIBE_API_KEY'], identitySecret: secret, applicationToken: appToken, memberId, publicBaseUrl: env['OPENLINE_AVATAR_BASE_URL']}, store, async () => {
+      if (provider) return provider.getAccessToken();
+      try { const token = (await readFile(tokenPath, 'utf8')).trim(); return token.length <= 8192 ? token : ''; } catch { return ''; }
+    });
+    return {chat, oauth, applicationToken: appToken, memberId};
+  } catch { return null; }
+}
 const contractViewTickets = new ContractViewTickets();
 
 // Demo data must never trigger CRM reads or writes.
@@ -79,6 +136,7 @@ interface VerifiedSession {
 
 interface AuthenticatedRequest extends Request {
   portalSession?: VerifiedSession;
+  portalSessionToken?: string;
 }
 
 function signSessionToken(clientId: string): {token: string; expiresAt: string} {
@@ -91,19 +149,12 @@ function signSessionToken(clientId: string): {token: string; expiresAt: string} 
     .update(payload)
     .digest('base64url');
   const token = `${payload}.${sig}`;
-  for (const [existing, expiry] of activeSessions) {
-    if (expiry <= Date.now()) activeSessions.delete(existing);
-  }
-  activeSessions.set(token, exp);
+  activeSessions.add(token, exp);
   return {token, expiresAt: new Date(exp).toISOString()};
 }
 
 function verifySessionToken(token: string): VerifiedSession | null {
-  const expiry = activeSessions.get(token);
-  if (!expiry || expiry <= Date.now()) {
-    activeSessions.delete(token);
-    return null;
-  }
+  if (!activeSessions.has(token)) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, signature] = parts;
@@ -146,11 +197,16 @@ function requireClientSession(
   next: NextFunction,
 ): void {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${SESSION_COOKIE}=`));
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : cookie?.slice(SESSION_COOKIE.length + 1) ?? '';
+  if (!token) {
     res.status(401).json({error: 'Требуется авторизация в личном кабинете.'});
     return;
   }
-  const token = authHeader.slice(7).trim();
+  if (cookie && !authHeader && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site') !== 'same-origin') {
+    res.status(403).json({error: 'Запрос отклонён.'});
+    return;
+  }
   const session = verifySessionToken(token);
   if (!session) {
     res
@@ -159,8 +215,23 @@ function requireClientSession(
     return;
   }
   req.portalSession = session;
+  req.portalSessionToken = token;
   next();
 }
+
+app.get('/api/auth/current', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({expiresAt: new Date(req.portalSession!.exp).toISOString()});
+});
+
+app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.headers.authorization?.startsWith('Bearer ') || !req.portalSession!.clientId.startsWith('crm:')) { res.status(403).end(); return; }
+  const nextSession = signSessionToken(req.portalSession!.clientId);
+  activeSessions.delete(req.portalSessionToken!);
+  res.setHeader('Cache-Control', 'no-store');
+  res.cookie(SESSION_COOKIE, nextSession.token, {...sessionCookieOptions, maxAge: SESSION_TTL_MS});
+  res.json({expiresAt: nextSession.expiresAt});
+});
 
 function escapeHtml(value: string): string {
   return value
@@ -205,8 +276,8 @@ app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
 });
 
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
-  const token = req.headers.authorization!.slice(7).trim();
-  activeSessions.delete(token);
+  activeSessions.delete(req.portalSessionToken!);
+  res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
   contractViewTickets.revokeForClient(req.portalSession!.clientId);
   res.json({ok: true});
 });
@@ -247,7 +318,8 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
     }
     const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
     res.setHeader('Cache-Control', 'no-store');
-    res.json(session);
+    res.cookie(SESSION_COOKIE, session.token, {...sessionCookieOptions, maxAge: SESSION_TTL_MS});
+    res.json({expiresAt: session.expiresAt});
   } catch {
     res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});
   }
@@ -257,7 +329,7 @@ function customerIdentity(req: AuthenticatedRequest): RegExpExecArray | null {
   return /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
 }
 function profileChallengeIdentity(req: AuthenticatedRequest, email: string): string {
-  const tokenHash = crypto.createHash('sha256').update(req.headers.authorization ?? '').digest('hex');
+  const tokenHash = crypto.createHash('sha256').update(req.portalSessionToken ?? '').digest('hex');
   return JSON.stringify({clientId: req.portalSession!.clientId, tokenHash, email: email.trim().toLowerCase()});
 }
 async function ensureEmailAvailable(email: string): Promise<void> {
@@ -362,6 +434,119 @@ app.get('/api/customer/bookings/:id', requireClientSession, async (req: Authenti
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
     res.status(503).json({error: 'Не удалось загрузить информацию о туре.'});
+  }
+});
+
+app.get('/api/customer/bookings/:id/chat/messages', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  const chat = await getOpenLineService();
+  if (!chat) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
+  if (!await chat.chat.ready()) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
+  try {
+    const who = {accountId: identity[1], contactId: identity[2]}, bookingId = String(req.params['id']);
+    const [messages, manager] = await Promise.all([chat.chat.list(who, bookingId), chat.chat.manager(who, bookingId)]);
+    res.json({messages, manager});
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    res.status(503).json({error: 'Не удалось загрузить переписку.'});
+  }
+});
+
+app.post('/api/customer/bookings/:id/chat/messages', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  const chat = await getOpenLineService();
+  if (!chat) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
+  if (!req.body || typeof req.body.text !== 'string' || typeof req.body.requestId !== 'string') { res.status(400).end(); return; }
+  try {
+    const result = await chat.chat.send({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), req.body.requestId, req.body.text);
+    res.status(result.status === 'uncertain' || result.status === 'sending' ? 202 : 200).json(result);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    if (error instanceof Error && error.message === 'INVALID_MESSAGE') { res.status(400).end(); return; }
+    if (error instanceof Error && error.message === 'IDEMPOTENCY_CONFLICT') { res.status(409).end(); return; }
+    res.status(503).json({error: 'Не удалось отправить сообщение.'});
+  }
+});
+
+app.post('/api/customer/bookings/:id/chat/read', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const identity = customerIdentity(req), ids: unknown = req.body?.ids;
+  if (!identity) { res.status(403).end(); return; }
+  if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string')) { res.status(400).end(); return; }
+  const runtime = await getOpenLineService();
+  if (!runtime) { res.status(503).end(); return; }
+  try { await runtime.chat.markVisible({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), ids); res.status(204).end(); }
+  catch (error) { res.status(error instanceof Error && error.message === 'NOT_FOUND' ? 404 : error instanceof Error && error.message === 'INVALID_MESSAGE' ? 400 : 503).end(); }
+});
+
+app.get('/api/openline/avatar/:id/:expires/:signature', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const runtime = await getOpenLineService();
+  if (!runtime) { res.status(404).end(); return; }
+  try {
+    const avatar = await runtime.chat.avatar(String(req.params['id']), String(req.params['expires']), String(req.params['signature']));
+    if (!avatar) { res.status(404).end(); return; }
+    res.type(avatar.type).send(avatar.bytes);
+  } catch { res.status(503).end(); }
+});
+
+// Bitrix24 sends application/x-www-form-urlencoded events; authentication is inside the event body.
+app.post('/api/openline/events', express.urlencoded({extended: true, limit: '64kb', parameterLimit: 1000}), async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const chat = await getOpenLineService();
+  if (!chat) { res.status(503).end(); return; }
+  try { chat.chat.receive(req.body); res.status(200).end(); }
+  catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_EVENT') { res.status(403).end(); return; }
+    res.status(503).end();
+  }
+});
+
+// Disabled by default. The random path is a temporary bearer secret: do not log it.
+app.post('/api/openline/oauth/bootstrap/:secret', express.urlencoded({extended: true, limit: '64kb', parameterLimit: 1000}), async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const env = process.env, dbPath = env['OPENLINE_DB_PATH'] ?? '', deadline = Number(env['OPENLINE_BOOTSTRAP_DEADLINE']);
+  const encryptionKey = env['OPENLINE_OAUTH_ENCRYPTION_KEY'] ?? '', clientId = env['OPENLINE_BITRIX_CLIENT_ID'] ?? '', clientSecret = env['OPENLINE_BITRIX_CLIENT_SECRET'] ?? '';
+  if (env['OPENLINE_BOOTSTRAP_ENABLED'] !== 'true' || env['OPENLINE_OAUTH_MODE'] !== 'managed' || !isAbsolute(dbPath) || resolve(dbPath).startsWith(resolve('public') + sep) || resolve(dbPath).startsWith(resolve('dist/app/browser') + sep) || !clientId || !clientSecret || !encryptionKey || !env['VIBE_API_KEY'] || !env['VIBECODE_API_KEY']) { res.status(404).end(); return; }
+  console.info('OpenLine installation callback received');
+  try {
+    const installation = await verifyBootstrapInstallation(req.body, String(req.params['secret']), env['OPENLINE_BOOTSTRAP_SECRET'] ?? '', deadline, clientId);
+    if (!await validateVibeOAuthKey(env['VIBECODE_API_KEY']) || !await validateVibeAppClient(env['VIBECODE_API_KEY'], env['VIBE_API_KEY'], clientId)) { res.status(503).end(); return; }
+    const {OpenLineStore} = await import('./server/openline-store');
+    const store = new OpenLineStore(dbPath);
+    try {
+      const oauth = new OpenLineOAuthProvider(store, {clientId, clientSecret, encryptionKey, memberId: installation.tokens.memberId});
+      if (!oauth.initializeBootstrap(installation)) { console.warn('OpenLine installation callback already processed'); res.status(409).end(); return; }
+      console.info('OpenLine installation credentials saved');
+      res.status(200).end();
+    } finally { store.close(); }
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    const invalid = ['INVALID_INSTALL_EVENT', 'INVALID_BOOTSTRAP_SECRET', 'INVALID_BOOTSTRAP_DEADLINE'].includes(code);
+    console.warn('OpenLine installation callback failed:', invalid ? code : 'INSTALLATION_UNAVAILABLE');
+    if (invalid) { res.status(403).end(); return; }
+    res.status(503).end();
+  }
+});
+
+// Installation events are authenticated before a token pair is stored; existing credentials are never overwritten.
+app.post('/api/openline/oauth/install', express.urlencoded({extended: true, limit: '64kb', parameterLimit: 1000}), async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const runtime = await getOpenLineService();
+  if (!runtime?.oauth) { res.status(503).end(); return; }
+  try {
+    const tokens = parseOAuthInstallation(req.body, runtime.applicationToken, runtime.memberId);
+    if (!await verifyInstallationAccess(tokens.accessToken, process.env['OPENLINE_BITRIX_CLIENT_ID'] ?? '')) { res.status(403).end(); return; }
+    runtime.oauth.initialize(tokens);
+    res.status(200).end();
+  } catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_INSTALL_EVENT') { res.status(403).end(); return; }
+    res.status(503).end();
   }
 });
 

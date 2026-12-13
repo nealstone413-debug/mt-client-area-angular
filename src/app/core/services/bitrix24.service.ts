@@ -1,7 +1,8 @@
 import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
 import {Injectable, computed, inject, signal} from '@angular/core';
-import {Observable, firstValueFrom, of, switchMap, tap, throwError} from 'rxjs';
+import {Observable, catchError, firstValueFrom, of, switchMap, tap, throwError} from 'rxjs';
 import type {CustomerBookingDetail} from '../../../shared/customer-detail.models';
+import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
 import type {
   AuthSessionResponse,
   BitrixConnectionStatus,
@@ -24,14 +25,14 @@ export interface BitrixSessionCredentials {
 /**
  * Angular service for connecting to the Bitrix24 CRM API via the authenticated server-side
  * VibeCode proxy. Credentials (VIBECODE_API_KEY) remain strictly on the server; client
- * requests authenticate with an in-memory server-signed Bearer session token.
+ * requests authenticate with a server-signed Bearer session token.
  */
 @Injectable({providedIn: 'root'})
 export class Bitrix24Service {
   private readonly http = inject(HttpClient);
 
-  // Kept strictly in memory (never persisted to localStorage/sessionStorage)
   private readonly sessionToken = signal<string | null>(null);
+  private readonly cookieSession = 'cookie-session';
   private readonly coverRequests = new Map<string, Promise<string | null>>();
   private readonly coverUrls = new Set<string>();
   private coverSession = 0;
@@ -39,8 +40,33 @@ export class Bitrix24Service {
   readonly connectionStatus = signal<BitrixConnectionStatus | null>(null);
   readonly isAuthenticated = computed(() => this.sessionToken() !== null);
 
+  private restoreSession(): string | null {
+    try {
+      if (typeof sessionStorage === 'undefined') return null;
+      const value = JSON.parse(sessionStorage.getItem('megapolus.session') ?? 'null');
+      if (typeof value?.token === 'string' && Date.parse(value.expiresAt) > Date.now()) return value.token;
+      sessionStorage.removeItem('megapolus.session');
+    } catch { /* Storage may be unavailable in private browsing. */ }
+    return null;
+  }
+
+  private saveCookieSession(): void {
+    this.sessionToken.set(this.cookieSession);
+    try { sessionStorage.removeItem('megapolus.session'); } catch { /* Storage may be unavailable. */ }
+  }
+
+  restoreAuthenticatedSession(): Observable<boolean> {
+    const legacy = this.restoreSession();
+    const request = legacy
+      ? this.http.post<{expiresAt: string}>('/api/auth/upgrade', {}, {headers: new HttpHeaders({Authorization: `Bearer ${legacy}`})}).pipe(
+          catchError(() => this.http.get<{expiresAt: string}>('/api/auth/current')),
+        )
+      : this.http.get<{expiresAt: string}>('/api/auth/current');
+    return request.pipe(tap(() => this.saveCookieSession()), switchMap(() => of(true)), catchError(() => of(false)));
+  }
+
   private buildAuthHeaders(token: string): HttpHeaders {
-    return new HttpHeaders({Authorization: `Bearer ${token}`});
+    return token === this.cookieSession ? new HttpHeaders() : new HttpHeaders({Authorization: `Bearer ${token}`});
   }
 
   /**
@@ -67,9 +93,9 @@ export class Bitrix24Service {
       .pipe(tap((session) => this.sessionToken.set(session.token)));
   }
 
-  verifyEmailCode(challengeId: string, code: string): Observable<{token: string; expiresAt: string}> {
-    return this.http.post<{token: string; expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
-      .pipe(tap((session) => this.sessionToken.set(session.token)));
+  verifyEmailCode(challengeId: string, code: string): Observable<{expiresAt: string}> {
+    return this.http.post<{expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
+      .pipe(tap(() => this.saveCookieSession()));
   }
 
   getCustomerOverview(): Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> {
@@ -81,6 +107,24 @@ export class Bitrix24Service {
   getCustomerBooking(id: string): Observable<CustomerBookingDetail> {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<CustomerBookingDetail>(
       `/api/customer/bookings/${encodeURIComponent(id)}`, {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  getCustomerChat(bookingId: string): Observable<{messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null}> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.get<{messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null}>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/messages`, {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  markCustomerChatRead(bookingId: string, ids: string[]): Observable<void> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<void>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/read`, {ids}, {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  sendCustomerChatMessage(bookingId: string, requestId: string, text: string): Observable<{id: string; status: string}> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<{id: string; status: string}>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/messages`, {requestId, text}, {headers: this.buildAuthHeaders(token)},
     )));
   }
 
@@ -154,6 +198,7 @@ export class Bitrix24Service {
    */
   clearSession(): void {
     this.sessionToken.set(null);
+    try { sessionStorage.removeItem('megapolus.session'); } catch { /* Storage may be unavailable. */ }
     this.coverSession++;
     for (const url of this.coverUrls) URL.revokeObjectURL(url);
     this.coverUrls.clear();

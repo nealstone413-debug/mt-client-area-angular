@@ -99,9 +99,12 @@ export class App {
     this.accountForm.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => { this.emailChallengeId.set(null); this.emailCode.reset(''); });
     destroyRef.onDestroy(() => this.clearAccountCloseTimer());
     afterNextRender(() => {
-      void firstValueFrom(this.api.startDevelopmentSession())
-        .then(() => this.openCustomer())
-        .catch(() => undefined);
+      void firstValueFrom(this.api.restoreAuthenticatedSession()).then(restored => {
+        if (restored) { this.openCustomer(); return; }
+        void firstValueFrom(this.api.startDevelopmentSession())
+          .then(() => this.openCustomer())
+          .catch(() => undefined);
+      });
     });
   }
 

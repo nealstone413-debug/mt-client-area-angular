@@ -5,7 +5,7 @@ type Row = Record<string, unknown>;
 const FIELD = 'ufCrm_1670873443';
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
-async function loadManagerPhoto(value: unknown, request: typeof fetch): Promise<string | null> {
+export async function loadManagerPhoto(value: unknown, request: typeof fetch): Promise<string | null> {
   try {
     const url = new URL(str(value));
     if (url.protocol !== 'https:' || url.hostname !== 'cdn-ru.bitrix24.ru' || url.port || url.username || url.password || url.search || url.hash || !/^\/b\d+\//.test(url.pathname)) return null;

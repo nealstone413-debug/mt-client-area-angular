@@ -10,7 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
+import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
@@ -18,6 +18,7 @@ import {MatInputModule} from '@angular/material/input';
 import {MatSelectModule} from '@angular/material/select';
 import {firstValueFrom} from 'rxjs';
 import type {CustomerBookingDetail, CustomerMoney} from '../../../shared/customer-detail.models';
+import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
 import type {PaymentMethod} from '../../../shared/portal.models';
 import {PortalStore} from '../../core/portal-store';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
@@ -1362,15 +1363,14 @@ interface AggregatedPaymentItem {
             <header class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
               <div class="w-full px-2 py-2 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-4 min-w-0">
-                  <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
-                    <mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon>
-                  </div>
+                  @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-12 h-12 rounded-full object-cover shrink-0" /> }
+                  @else { <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0"><mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon></div> }
                   <div class="min-w-0">
                     <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                      Персональный менеджер
+                      {{ chatManager()?.fullName || 'Ожидаем менеджера' }}
                     </h2>
                     <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
-                      Megapolus Tours · Bitrix24
+                      {{ chatManager()?.position || 'Megapolus Tours' }}
                     </p>
                   </div>
                 </div>
@@ -1378,26 +1378,49 @@ interface AggregatedPaymentItem {
             </header>
 
             <!-- Scrollable Chat Canvas -->
-            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] flex items-center justify-center p-6">
-              <div class="max-w-md text-center space-y-3">
-                <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-primary)] flex items-center justify-center">
-                  <mat-icon class="!text-[32px] !w-8 !h-8">forum</mat-icon>
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] p-4" aria-live="polite" (scroll)="acknowledgeVisibleChatMessages()">
+              @if (!chatBookingId()) {
+                <p role="status" class="text-center text-[var(--md-sys-color-on-surface-variant)]">Переписка станет доступна, когда появится путёвка.</p>
+              } @else if (chatState() === 'loading') {
+                <p role="status" class="text-center text-[var(--md-sys-color-on-surface-variant)]">Загружаем переписку…</p>
+              } @else if (chatState() === 'unavailable') {
+                <div class="max-w-md mx-auto text-center space-y-3 py-8">
+                  <mat-icon class="!text-[32px] !w-8 !h-8 text-[var(--md-sys-color-primary)]">forum</mat-icon>
+                  <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">Чат с менеджером пока недоступен</h3>
+                  <p role="status" class="text-base text-[var(--md-sys-color-on-surface-variant)]">Попробуйте позже или свяжитесь с вашим менеджером.</p>
                 </div>
-                <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-                  Чат с менеджером скоро появится
-                </h3>
-                <p role="status" class="text-base text-[var(--md-sys-color-on-surface-variant)]">
-                  Чат с менеджером пока не подключён. Для оперативной связи по бронированиям обратитесь к вашему менеджеру.
-                </p>
-              </div>
+              } @else if (!chatMessages().length) {
+                <p class="text-center text-[var(--md-sys-color-on-surface-variant)]">Здесь появится переписка по выбранной путёвке.</p>
+              } @else {
+                <div class="flex flex-col gap-3">
+                  @for (message of chatMessages(); track message.id) {
+                    <div class="flex items-end gap-2 max-w-[95%]" [class.self-end]="message.sender === 'client'" [class.self-start]="message.sender === 'manager'">
+                    @if (message.sender === 'manager') { @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
+                    <div class="rounded-3xl px-4 py-3 whitespace-pre-wrap break-words min-w-0" [attr.data-chat-message]="message.sender === 'manager' ? message.id : null" [class]="message.sender === 'client' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'">
+                      <p>{{ message.sender === 'manager' ? chatMessageText(message.text) : message.text }}</p>
+                      @if (message.sender === 'client' && message.status !== 'sent') { <p class="text-xs mt-1">{{ chatMessageStatus(message.status) }}</p> }
+                    </div>
+                    @if (message.sender === 'client') { @if (store.client()?.avatarUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
+                    </div>
+                  }
+                </div>
+              }
             </div>
 
             <!-- Pinned Bottom Composer Bar (matches ChatView) -->
             <footer class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
               <div class="w-full px-2 py-2 space-y-2">
-                <p role="status" class="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                  Чат с менеджером пока не подключён. Отправка сообщений временно недоступна.
-                </p>
+                @if (bookingCards().length) {
+                  <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                    <mat-label>Путёвка</mat-label>
+                    <mat-select [value]="chatBookingId()" (selectionChange)="selectChatBooking($event.value)">
+                      @for (booking of bookingCards(); track booking.id) {
+                        <mat-option [value]="booking.id">{{ booking.title }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                }
+                @if (chatSendError(); as message) { <p role="alert" class="text-sm text-[var(--md-sys-color-error)]">{{ message }}</p> }
                 <div class="flex items-center gap-2 overflow-x-auto pb-1">
                   @for (prompt of quickPrompts; track prompt) {
                     <button
@@ -1411,7 +1434,7 @@ interface AggregatedPaymentItem {
                   }
                 </div>
 
-                <form [formGroup]="chatForm" class="flex items-end gap-3">
+                <form [formGroup]="chatForm" (ngSubmit)="sendChatMessage()" class="flex items-end gap-3">
                   <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
                     <mat-label>Сообщение менеджеру</mat-label>
                     <textarea
@@ -1421,11 +1444,14 @@ interface AggregatedPaymentItem {
                       cdkAutosizeMaxRows="4"
                       formControlName="text"
                     ></textarea>
+                    @if (chatForm.controls.text.hasError('maxlength')) {
+                      <mat-error>Сообщение должно содержать не более 2000 символов</mat-error>
+                    }
                   </mat-form-field>
                   <button
                     type="submit"
                     matRipple
-                    [disabled]="true"
+                    [disabled]="chatState() !== 'available' || chatSending() || chatForm.invalid || !chatForm.controls.text.value.trim()"
                     aria-label="Отправить сообщение"
                     class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
                   >
@@ -1477,8 +1503,15 @@ export class CustomerOverviewView {
   });
 
   readonly chatForm = new FormGroup({
-    text: new FormControl('', {nonNullable: true}),
+    text: new FormControl('', {nonNullable: true, validators: [Validators.maxLength(2000)]}),
   });
+  readonly chatMessages = signal<CustomerChatMessage[]>([]);
+  readonly chatState = signal<'loading' | 'available' | 'unavailable'>('loading');
+  readonly chatSending = signal(false);
+  readonly chatSendError = signal<string | null>(null);
+  private readonly refreshingChats = new Set<string>();
+  private pendingChatRequest: {bookingId: string; text: string; id: string} | null = null;
+  private previousChatBookingId: string | null = null;
 
   readonly bookingCards = computed<BookingCardItem[]>(() => {
     const bookings = this.data()?.bookings ?? [];
@@ -1534,6 +1567,74 @@ export class CustomerOverviewView {
       null
     );
   });
+
+  readonly chatBookingId = computed(() => {
+    const selected = this.store.selectedTourId();
+    return this.bookingCards().some((booking) => booking.id === selected) ? selected : this.heroBooking()?.id ?? '';
+  });
+
+  readonly chatManager = signal<{fullName: string; position: string; photoUrl: string | null} | null>(null);
+
+  chatMessageStatus(status: CustomerChatMessage['status']): string {
+    return status === 'rejected' ? 'Не отправлено' : status === 'uncertain' ? 'Доставка уточняется' : 'Отправляется';
+  }
+
+  async sendChatMessage(): Promise<void> {
+    const bookingId = this.chatBookingId();
+    const text = this.chatForm.controls.text.value.trim();
+    if (!bookingId || this.chatState() !== 'available' || this.chatSending() || this.chatForm.invalid || !text) return;
+    const previous = this.pendingChatRequest;
+    const request = previous?.bookingId === bookingId && previous.text === text ? previous : {bookingId, text, id: crypto.randomUUID()};
+    this.pendingChatRequest = request;
+    this.chatSending.set(true); this.chatSendError.set(null);
+    try {
+      const result = await firstValueFrom(this.api.sendCustomerChatMessage(bookingId, request.id, text));
+      if (this.chatBookingId() !== bookingId) return;
+      if (result.status === 'sent' || result.status === 'uncertain' || result.status === 'sending') {
+        if (this.chatForm.controls.text.value.trim() === text) this.chatForm.controls.text.reset();
+        this.pendingChatRequest = null;
+        await this.refreshChat(bookingId);
+      } else {
+        this.pendingChatRequest = null;
+        this.chatSendError.set('Сообщение не отправлено. Попробуйте позже.');
+        await this.refreshChat(bookingId);
+      }
+    } catch {
+      if (this.chatBookingId() === bookingId) this.chatSendError.set('Не удалось проверить отправку. Повторите попытку позже.');
+    } finally { this.chatSending.set(false); }
+  }
+
+  private async refreshChat(bookingId: string): Promise<void> {
+    if (this.refreshingChats.has(bookingId)) return;
+    this.refreshingChats.add(bookingId);
+    try {
+      const data = await firstValueFrom(this.api.getCustomerChat(bookingId));
+      if (this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) { this.chatMessages.set(data.messages); this.chatManager.set(data.manager); this.chatState.set('available'); requestAnimationFrame(() => this.acknowledgeVisibleChatMessages()); }
+    } catch {
+      if (this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) this.chatState.set('unavailable');
+    } finally { this.refreshingChats.delete(bookingId); }
+  }
+
+  chatMessageText(text: string): string {
+    return text.replace(/\[br\s*\/?\]/gi, '\n').replace(/\[\/?(?:b|i|u|s)\]/gi, '');
+  }
+
+  acknowledgeVisibleChatMessages(): void {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible' || this.store.activeSection() !== 'chat') return;
+    const bookingId = this.chatBookingId();
+    if (!bookingId) return;
+    const ids = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-message]')).filter(element => {
+      const rect = element.getBoundingClientRect(), parent = element.closest('[aria-live]')?.getBoundingClientRect();
+      return Boolean(parent && rect.height > 0 && rect.bottom > parent.top && rect.top < parent.bottom && rect.bottom > 0 && rect.top < window.innerHeight);
+    }).map(element => element.dataset['chatMessage']).filter((id): id is string => Boolean(id)).slice(0, 100);
+    if (ids.length) this.api.markCustomerChatRead(bookingId, ids).subscribe({error: () => { /* Retry on the next visible refresh. */ }});
+  }
+
+  selectChatBooking(id: string): void {
+    if (!this.bookingCards().some((booking) => booking.id === id) || this.chatBookingId() === id) return;
+    this.store.selectedTourId.set(id);
+    this.chatForm.controls.text.reset();
+  }
 
   readonly unpaidBookingCards = computed<BookingCardItem[]>(() =>
     this.bookingCards().filter((card) => card.balanceAmount > 0),
@@ -1631,6 +1732,20 @@ export class CustomerOverviewView {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const section = this.store.activeSection();
+      const bookingId = this.chatBookingId();
+      if (section !== 'chat' || !bookingId || typeof window === 'undefined') return;
+      this.chatMessages.set([]); this.chatManager.set(null); this.chatState.set('loading'); this.chatSendError.set(null);
+      void this.refreshChat(bookingId);
+      const timer = window.setInterval(() => { void this.refreshChat(bookingId); }, 10000);
+      onCleanup(() => window.clearInterval(timer));
+    });
+    effect(() => {
+      const id = this.chatBookingId();
+      if (this.previousChatBookingId && id !== this.previousChatBookingId) this.chatForm.controls.text.reset();
+      this.previousChatBookingId = id;
+    });
     effect(() => {
       this.store.externalBusy.set(
         this.loading() || this.detailLoading() || this.contractLoading() || this.downloadingDocIds().size > 0,
