@@ -116,6 +116,87 @@ export class Bitrix24Service {
     )));
   }
 
+  openCustomerChatStream(
+    bookingId: string,
+    handlers: {
+      onOpen?: () => void;
+      onSync: (data: {messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null}) => void;
+      onError?: (status: number | null) => void;
+    },
+  ): () => void {
+    const controller = new AbortController();
+    const token = this.sessionToken();
+    if (!token || typeof fetch === 'undefined') {
+      queueMicrotask(() => handlers.onError?.(401));
+      return () => controller.abort();
+    }
+
+    const headers: Record<string, string> = {Accept: 'text/event-stream'};
+    if (token !== this.cookieSession) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    void (async () => {
+      try {
+        const response = await fetch(`/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/stream`, {
+          method: 'GET',
+          headers,
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) {
+          if (!controller.signal.aborted) handlers.onError?.(response.status || null);
+          return;
+        }
+        handlers.onOpen?.();
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        const processFrame = (frame: string) => {
+          let eventType = 'message';
+          const dataLines: string[] = [];
+          for (const rawLine of frame.split('\n')) {
+            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+            if (!line || line.startsWith(':')) continue;
+            if (line.startsWith('event:')) eventType = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+          }
+          if (eventType !== 'sync' || !dataLines.length) return;
+          try {
+            const parsed = JSON.parse(dataLines.join('\n')) as {
+              messages: CustomerChatMessage[];
+              manager: {fullName: string; position: string; photoUrl: string | null} | null;
+            };
+            if (Array.isArray(parsed?.messages)) {
+              handlers.onSync(parsed);
+            }
+          } catch { /* Ignore malformed frames. */ }
+        };
+
+        while (!controller.signal.aborted) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true}).replace(/\r\n/g, '\n');
+          let separator = buffer.indexOf('\n\n');
+          while (separator !== -1) {
+            const frame = buffer.slice(0, separator);
+            buffer = buffer.slice(separator + 2);
+            if (frame.trim()) processFrame(frame);
+            separator = buffer.indexOf('\n\n');
+          }
+        }
+        if (!controller.signal.aborted) handlers.onError?.(null);
+      } catch {
+        if (!controller.signal.aborted) handlers.onError?.(null);
+      }
+    })();
+
+    return () => controller.abort();
+  }
+
   markCustomerChatRead(bookingId: string, ids: string[]): Observable<void> {
     return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<void>(
       `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/read`, {ids}, {headers: this.buildAuthHeaders(token)},

@@ -7,11 +7,34 @@ import type {OpenLineStore, StoredChatMessage} from './openline-store';
 
 export interface OpenLineIdentity {accountId: string; contactId: string}
 export interface OpenLineConfig {apiKey: string; identitySecret: string; applicationToken: string; memberId: string; publicBaseUrl?: string}
+export interface ChatManagerProfile {fullName: string; position: string; photoUrl: string | null}
+export interface ChatSnapshot {messages: StoredChatMessage[]; manager: ChatManagerProfile | null}
+
+const OWNERSHIP_CACHE_TTL_MS = 15_000;
+const MANAGER_CACHE_TTL_MS = 60_000;
+const MANAGER_NULL_CACHE_TTL_MS = 15_000;
+const MANAGER_COLD_WAIT_MS = 1_200;
+const HISTORY_RECONCILE_COOLDOWN_MS = 8_000;
+const MAX_CACHE_ENTRIES = 500;
+const MAX_LISTENERS_PER_CHAT = 10;
+const MAX_TOTAL_LISTENERS = 500;
+
+function managersEqual(a: ChatManagerProfile | null, b: ChatManagerProfile | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.fullName === b.fullName && a.position === b.position && a.photoUrl === b.photoUrl;
+}
 
 export class OpenLineChatService {
-  private readonly managers = new Map<string, {until: number; value: {fullName: string; position: string; photoUrl: string | null} | null}>();
+  private readonly managers = new Map<string, {until: number; value: ChatManagerProfile | null}>();
+  private readonly managersInFlight = new Map<string, Promise<ChatManagerProfile | null>>();
+  private readonly ownedBookings = new Map<string, {until: number; bookings: Set<string>}>();
+  private readonly ownershipInFlight = new Map<string, Promise<Set<string>>>();
   private readonly historyChecks = new Map<string, number>();
   private readonly historiesInFlight = new Set<string>();
+  private readonly listeners = new Map<string, Set<() => void>>();
+  private totalListeners = 0;
+
   constructor(private readonly config: OpenLineConfig, private readonly store: OpenLineStore,
     private readonly getAccessToken: () => Promise<string>, private readonly request: typeof fetch = fetch) {}
 
@@ -19,10 +42,107 @@ export class OpenLineChatService {
     try { return Boolean(await this.getAccessToken()); } catch { return false; }
   }
 
-  async list(identity: OpenLineIdentity, bookingId: string): Promise<StoredChatMessage[]> {
-    const overview = await loadCustomerOverview(this.config.apiKey, identity.accountId, identity.contactId, this.request);
-    if (!overview.bookings.some(booking => booking.id === bookingId)) throw new Error('NOT_FOUND');
+  private setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= MAX_CACHE_ENTRIES) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, value);
+  }
+
+  private async loadOwnedBookings(identity: OpenLineIdentity): Promise<Set<string>> {
+    const key = `${identity.accountId}:${identity.contactId}`;
+    const cached = this.ownedBookings.get(key);
+    if (cached && cached.until > Date.now()) return cached.bookings;
+    const existing = this.ownershipInFlight.get(key);
+    if (existing) return existing;
+    const job = loadCustomerOverview(this.config.apiKey, identity.accountId, identity.contactId, this.request)
+      .then(overview => {
+        const bookings = new Set(overview.bookings.map(booking => booking.id));
+        this.setBounded(this.ownedBookings, key, {until: Date.now() + OWNERSHIP_CACHE_TTL_MS, bookings});
+        return bookings;
+      })
+      .finally(() => { this.ownershipInFlight.delete(key); });
+    this.ownershipInFlight.set(key, job);
+    return job;
+  }
+
+  async verifyAccess(identity: OpenLineIdentity, bookingId: string): Promise<string> {
+    const bookings = await this.loadOwnedBookings(identity);
+    if (!bookings.has(bookingId)) throw new Error('NOT_FOUND');
+    return openLineExternalId(this.config.identitySecret, identity.contactId, bookingId);
+  }
+
+  subscribe(externalId: string, listener: () => void): (() => void) | null {
+    if (this.totalListeners >= MAX_TOTAL_LISTENERS) return null;
+    let bucket = this.listeners.get(externalId);
+    if (!bucket) {
+      bucket = new Set();
+      this.listeners.set(externalId, bucket);
+    }
+    if (bucket.size >= MAX_LISTENERS_PER_CHAT) return null;
+    bucket.add(listener);
+    this.totalListeners++;
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      const current = this.listeners.get(externalId);
+      if (current?.delete(listener)) {
+        this.totalListeners = Math.max(0, this.totalListeners - 1);
+        if (current.size === 0) this.listeners.delete(externalId);
+      }
+    };
+  }
+
+  private notify(externalId: string): void {
+    const bucket = this.listeners.get(externalId);
+    if (!bucket || bucket.size === 0) return;
+    for (const listener of [...bucket]) {
+      try { listener(); } catch { /* Ignore failing stream callbacks. */ }
+    }
+  }
+
+  readCachedSnapshot(identity: OpenLineIdentity, bookingId: string): ChatSnapshot {
     const externalId = openLineExternalId(this.config.identitySecret, identity.contactId, bookingId);
+    const messages = this.store.list(externalId, identity.accountId, identity.contactId, bookingId);
+    const manager = this.managers.get(externalId)?.value ?? null;
+    return {messages, manager};
+  }
+
+  triggerReconcile(externalId: string): void {
+    void this.reconcileHistory(externalId);
+  }
+
+  triggerManagerRefresh(externalId: string): void {
+    const cached = this.managers.get(externalId);
+    if (!cached || cached.until <= Date.now()) void this.refreshManager(externalId);
+  }
+
+  async snapshot(identity: OpenLineIdentity, bookingId: string): Promise<ChatSnapshot> {
+    const externalId = await this.verifyAccess(identity, bookingId);
+    void this.reconcileHistory(externalId);
+    const messages = this.store.list(externalId, identity.accountId, identity.contactId, bookingId);
+    const cached = this.managers.get(externalId);
+    if (cached) {
+      if (cached.until <= Date.now()) void this.refreshManager(externalId);
+      return {messages, manager: cached.value};
+    }
+    const lookup = this.refreshManager(externalId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const manager = await Promise.race([
+      lookup,
+      new Promise<ChatManagerProfile | null>(resolve => {
+        timer = setTimeout(() => resolve(null), MANAGER_COLD_WAIT_MS);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    return {messages, manager};
+  }
+
+  async list(identity: OpenLineIdentity, bookingId: string): Promise<StoredChatMessage[]> {
+    const externalId = await this.verifyAccess(identity, bookingId);
     void this.reconcileHistory(externalId);
     return this.store.list(externalId, identity.accountId, identity.contactId, bookingId);
   }
@@ -32,7 +152,7 @@ export class OpenLineChatService {
     const chatId = this.store.latestBitrixChatId(externalId);
     if (!chatId || this.historiesInFlight.has(externalId) || (this.historyChecks.get(externalId) ?? 0) > Date.now()) return;
     this.historiesInFlight.add(externalId);
-    this.historyChecks.set(externalId, Date.now() + 30000);
+    this.setBounded(this.historyChecks, externalId, Date.now() + HISTORY_RECONCILE_COOLDOWN_MS);
     try {
       const response = await this.request('https://vibecode.bitrix24.tech/v1/openlines/sessions/history', {method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Api-Key': this.config.apiKey}, body: JSON.stringify({chatId}), signal: AbortSignal.timeout(10000), redirect: 'error'});
@@ -56,7 +176,14 @@ export class OpenLineChatService {
         if (!/^[1-9]\d*$/.test(id) || String(message['chatId']) !== chatId || !employees.has(senderId) || typeof text !== 'string' || !text.trim() || text.length > 10000 || typeof date !== 'string' || !Number.isFinite(Date.parse(date)) || hasAttachments) return [];
         return [{externalChatId: externalId, bitrixChatId: chatId, bitrixMessageId: id, text, createdAt: date}];
       });
-      this.store.recordRecoveredManagerMessages(recovered);
+      const recoveredCount = this.store.recordRecoveredManagerMessages(recovered);
+      if (recoveredCount > 0) {
+        if (this.managers.get(externalId)?.value === null) {
+          this.managers.delete(externalId);
+          void this.refreshManager(externalId);
+        }
+        this.notify(externalId);
+      }
     } catch { /* Real-time callbacks remain primary; retry history on the next refresh. */ }
     finally { this.historiesInFlight.delete(externalId); }
   }
@@ -68,6 +195,7 @@ export class OpenLineChatService {
     if (!token) throw new Error('CHAT_UNAVAILABLE');
     const entry = this.store.reserve({externalId: prepared.externalChatId, ...identity, bookingId, requestId, text});
     if (!entry.created) return {id: entry.id, status: entry.status};
+    this.notify(prepared.externalChatId);
     try {
       if (this.config.publicBaseUrl) {
         const base = new URL(this.config.publicBaseUrl);
@@ -77,12 +205,20 @@ export class OpenLineChatService {
         prepared.payload.user.picture = {url: `${base.origin}/api/openline/avatar/${prepared.externalChatId}/${expires}/${signature}`};
       }
       const chatId = await sendPreparedClientMessage(token, prepared, this.request);
-      if (chatId) this.store.rememberBitrixChat(prepared.externalChatId, chatId);
+      if (chatId) {
+        this.store.rememberBitrixChat(prepared.externalChatId, chatId);
+        if (this.managers.get(prepared.externalChatId)?.value === null) {
+          this.managers.delete(prepared.externalChatId);
+          void this.refreshManager(prepared.externalChatId);
+        }
+      }
       this.store.finish(entry.id, 'sent');
+      this.notify(prepared.externalChatId);
       return {id: entry.id, status: 'sent'};
     } catch (error) {
       const status = error instanceof Error && error.message === 'DELIVERY_REJECTED' ? 'rejected' : 'uncertain';
       this.store.finish(entry.id, status);
+      this.notify(prepared.externalChatId);
       return {id: entry.id, status};
     }
   }
@@ -98,25 +234,51 @@ export class OpenLineChatService {
 
   receive(body: unknown): number {
     const messages = parseManagerMessages(body, this.config.applicationToken, this.config.memberId);
-    return this.store.recordManagerMessages(messages);
+    const created = this.store.recordManagerMessages(messages);
+    const touched = new Set(messages.map(message => message.externalChatId));
+    for (const externalId of touched) {
+      if (this.managers.get(externalId)?.value === null) {
+        this.managers.delete(externalId);
+        void this.refreshManager(externalId);
+      }
+      this.notify(externalId);
+    }
+    return created;
   }
   async markVisible(identity: OpenLineIdentity, bookingId: string, ids: string[]): Promise<void> {
-    const overview = await loadCustomerOverview(this.config.apiKey, identity.accountId, identity.contactId, this.request);
-    if (!overview.bookings.some(booking => booking.id === bookingId)) throw new Error('NOT_FOUND');
-    const externalId = openLineExternalId(this.config.identitySecret, identity.contactId, bookingId);
+    const externalId = await this.verifyAccess(identity, bookingId);
     const pending = this.store.pendingReceipts(externalId, identity.accountId, identity.contactId, bookingId, ids);
     if (!pending.length) return;
     await acknowledgeVisibleMessages(await this.getAccessToken(), externalId, pending, this.request);
     this.store.confirmReceipts(pending.map(item => item.id));
   }
-  async manager(identity: OpenLineIdentity, bookingId: string): Promise<{fullName: string; position: string; photoUrl: string | null} | null> {
-    const overview = await loadCustomerOverview(this.config.apiKey, identity.accountId, identity.contactId, this.request);
-    if (!overview.bookings.some(booking => booking.id === bookingId)) throw new Error('NOT_FOUND');
-    const externalId = openLineExternalId(this.config.identitySecret, identity.contactId, bookingId);
+  async manager(identity: OpenLineIdentity, bookingId: string): Promise<ChatManagerProfile | null> {
+    const externalId = await this.verifyAccess(identity, bookingId);
     const cached = this.managers.get(externalId);
     if (cached && cached.until > Date.now()) return cached.value;
+    return this.refreshManager(externalId);
+  }
+
+  private refreshManager(externalId: string): Promise<ChatManagerProfile | null> {
+    const existing = this.managersInFlight.get(externalId);
+    if (existing) return existing;
+    const previous = this.managers.get(externalId)?.value ?? null;
+    const job = this.fetchManager(externalId)
+      .then(value => {
+        const ttl = value ? MANAGER_CACHE_TTL_MS : MANAGER_NULL_CACHE_TTL_MS;
+        this.setBounded(this.managers, externalId, {until: Date.now() + ttl, value});
+        if (!managersEqual(previous, value)) this.notify(externalId);
+        return value;
+      })
+      .finally(() => { this.managersInFlight.delete(externalId); });
+    this.managersInFlight.set(externalId, job);
+    return job;
+  }
+
+  private async fetchManager(externalId: string): Promise<ChatManagerProfile | null> {
     try {
       const token = await this.getAccessToken();
+      if (!token) return null;
       const chatId = this.store.latestBitrixChatId(externalId);
       const response = await this.request('https://megapolus.bitrix24.ru/rest/imopenlines.dialog.get', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...(chatId ? {CHAT_ID: chatId} : {USER_CODE: `megapolus_cabinet|17|${externalId}|${externalId}`}), auth: token}), signal: AbortSignal.timeout(10000), redirect: 'error'});
@@ -136,9 +298,7 @@ export class OpenLineChatService {
       const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
       const fullName = [clean(user['name']), clean(user['lastName'])].filter(Boolean).join(' ');
       if (!fullName) return null;
-      const value = {fullName, position: clean(user['workPosition']), photoUrl: await loadManagerPhoto(user['personalPhoto'], this.request)};
-      this.managers.set(externalId, {until: Date.now() + 30000, value});
-      return value;
+      return {fullName, position: clean(user['workPosition']), photoUrl: await loadManagerPhoto(user['personalPhoto'], this.request)};
     } catch { return null; }
   }
 }

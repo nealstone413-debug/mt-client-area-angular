@@ -461,12 +461,86 @@ app.get('/api/customer/bookings/:id/chat/messages', requireClientSession, async 
   if (!await chat.chat.ready()) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
   try {
     const who = {accountId: identity[1], contactId: identity[2]}, bookingId = String(req.params['id']);
-    const [messages, manager] = await Promise.all([chat.chat.list(who, bookingId), chat.chat.manager(who, bookingId)]);
-    res.json({messages, manager});
+    res.json(await chat.chat.snapshot(who, bookingId));
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
     res.status(503).json({error: 'Не удалось загрузить переписку.'});
   }
+});
+
+app.get('/api/customer/bookings/:id/chat/stream', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store, no-transform');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  const sessionToken = req.portalSessionToken ?? '';
+  const chat = await getOpenLineService();
+  if (!chat) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
+  if (!await chat.chat.ready()) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
+  const who = {accountId: identity[1], contactId: identity[2]}, bookingId = String(req.params['id']);
+  let externalId: string;
+  try {
+    externalId = await chat.chat.verifyAccess(who, bookingId);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    res.status(503).json({error: 'Не удалось подключить обновления чата.'});
+    return;
+  }
+
+  let closed = false;
+  let lastPayload = '';
+  let syncTimer: ReturnType<typeof setInterval> | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let unsubscribe: (() => void) | null = null;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+    if (!res.writableEnded) res.end();
+  };
+
+  const pushSync = (force = false) => {
+    if (closed || res.writableEnded) return;
+    if (!verifySessionToken(sessionToken)) { cleanup(); return; }
+    try {
+      const serialized = JSON.stringify(chat.chat.readCachedSnapshot(who, bookingId));
+      if (!force && serialized === lastPayload) return;
+      lastPayload = serialized;
+      res.write(`event: sync\ndata: ${serialized}\n\n`);
+    } catch { cleanup(); }
+  };
+
+  unsubscribe = chat.chat.subscribe(externalId, () => pushSync(false));
+  if (!unsubscribe) { res.status(503).json({error: 'Превышен лимит активных подключений чата.'}); return; }
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  req.on('close', cleanup);
+  req.on('error', cleanup);
+  res.on('error', cleanup);
+
+  pushSync(true);
+  chat.chat.triggerReconcile(externalId);
+  chat.chat.triggerManagerRefresh(externalId);
+
+  // Lightweight local SQLite check handles multi-instance writes without external API calls.
+  syncTimer = setInterval(() => pushSync(false), 3_000);
+  // Keepalive ping, session validity enforcement, and Bitrix history fallback recovery.
+  heartbeatTimer = setInterval(() => {
+    if (closed || res.writableEnded) return;
+    if (!verifySessionToken(sessionToken)) { cleanup(); return; }
+    try {
+      res.write(': keepalive\n\n');
+      chat.chat.triggerReconcile(externalId);
+      chat.chat.triggerManagerRefresh(externalId);
+    } catch { cleanup(); }
+  }, 10_000);
 });
 
 app.post('/api/customer/bookings/:id/chat/messages', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {

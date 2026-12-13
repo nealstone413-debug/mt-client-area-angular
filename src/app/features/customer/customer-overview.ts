@@ -4,11 +4,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
@@ -1378,7 +1380,7 @@ interface AggregatedPaymentItem {
             </header>
 
             <!-- Scrollable Chat Canvas -->
-            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] p-4" aria-live="polite" (scroll)="acknowledgeVisibleChatMessages()">
+            <div #chatScrollContainer class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] p-4" aria-live="polite" (scroll)="scheduleAcknowledgeVisibleChatMessages()">
               @if (!chatBookingId()) {
                 <p role="status" class="text-center text-[var(--md-sys-color-on-surface-variant)]">Переписка станет доступна, когда появится путёвка.</p>
               } @else if (chatState() === 'loading') {
@@ -1502,6 +1504,7 @@ export class CustomerOverviewView {
     payerEmail: new FormControl('', {nonNullable: true}),
   });
 
+  readonly chatScrollContainer = viewChild<ElementRef<HTMLElement>>('chatScrollContainer');
   readonly chatForm = new FormGroup({
     text: new FormControl('', {nonNullable: true, validators: [Validators.maxLength(2000)]}),
   });
@@ -1510,6 +1513,23 @@ export class CustomerOverviewView {
   readonly chatSending = signal(false);
   readonly chatSendError = signal<string | null>(null);
   private readonly refreshingChats = new Set<string>();
+  private readonly queuedChatRefreshes = new Set<string>();
+  private readonly acknowledgedChatIds = new Set<string>();
+  private readonly acknowledgingChatIds = new Set<string>();
+  private chatServerMessages: CustomerChatMessage[] = [];
+  private chatOptimisticMessages: {
+    tempId: string;
+    bookingId: string;
+    text: string;
+    status: CustomerChatMessage['status'];
+    createdAt: string;
+    resolvedId: string | null;
+    knownIdsAtSend: Set<string>;
+  }[] = [];
+  private chatGeneration = 0;
+  private chatHasLoaded = false;
+  private chatConsecutiveErrors = 0;
+  private chatAckTimer: number | null = null;
   private pendingChatRequest: {bookingId: string; text: string; id: string} | null = null;
   private previousChatBookingId: string | null = null;
 
@@ -1579,6 +1599,87 @@ export class CustomerOverviewView {
     return status === 'rejected' ? 'Не отправлено' : status === 'uncertain' ? 'Доставка уточняется' : 'Отправляется';
   }
 
+  private isChatNearBottom(): boolean {
+    const el = this.chatScrollContainer()?.nativeElement;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
+
+  private scrollChatToBottom(): void {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    requestAnimationFrame(() => {
+      const el = this.chatScrollContainer()?.nativeElement;
+      if (el) el.scrollTop = el.scrollHeight;
+      this.acknowledgeVisibleChatMessages();
+    });
+  }
+
+  private mergeChatMessages(bookingId: string, serverMessages: CustomerChatMessage[]): CustomerChatMessage[] {
+    const serverIds = new Set(serverMessages.map(m => m.id));
+    const claimedServerIds = new Set<string>();
+    const remainingOptimistic: typeof this.chatOptimisticMessages = [];
+
+    for (const item of this.chatOptimisticMessages) {
+      if (item.bookingId !== bookingId) continue;
+      if (item.resolvedId && serverIds.has(item.resolvedId)) continue;
+      if (!item.resolvedId) {
+        const matched = serverMessages.find(
+          m =>
+            m.sender === 'client' &&
+            m.text === item.text &&
+            !item.knownIdsAtSend.has(m.id) &&
+            !claimedServerIds.has(m.id),
+        );
+        if (matched) {
+          claimedServerIds.add(matched.id);
+          continue;
+        }
+      }
+      remainingOptimistic.push(item);
+    }
+
+    this.chatOptimisticMessages = remainingOptimistic;
+    const optimisticAsMessages: CustomerChatMessage[] = remainingOptimistic.map(item => ({
+      id: item.resolvedId ?? item.tempId,
+      text: item.text,
+      sender: 'client',
+      status: item.status,
+      createdAt: item.createdAt,
+    }));
+    return [...serverMessages, ...optimisticAsMessages];
+  }
+
+  private applyChatSnapshot(
+    bookingId: string,
+    generation: number,
+    data: {messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null},
+  ): void {
+    if (generation !== this.chatGeneration || this.store.activeSection() !== 'chat' || this.chatBookingId() !== bookingId) {
+      return;
+    }
+    const wasLoaded = this.chatHasLoaded;
+    const shouldAutoScroll = !wasLoaded || this.isChatNearBottom();
+    const prevMessages = this.chatMessages();
+    const prevLastId = prevMessages[prevMessages.length - 1]?.id ?? null;
+
+    this.chatHasLoaded = true;
+    this.chatConsecutiveErrors = 0;
+    this.chatServerMessages = data.messages;
+    const merged = this.mergeChatMessages(bookingId, data.messages);
+    this.chatMessages.set(merged);
+    if (data.manager !== null || !wasLoaded) {
+      this.chatManager.set(data.manager);
+    }
+    this.chatState.set('available');
+
+    const nextLastId = merged[merged.length - 1]?.id ?? null;
+    if (shouldAutoScroll && (!wasLoaded || merged.length > prevMessages.length || nextLastId !== prevLastId)) {
+      this.scrollChatToBottom();
+    } else if (typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => this.acknowledgeVisibleChatMessages());
+    }
+  }
+
   async sendChatMessage(): Promise<void> {
     const bookingId = this.chatBookingId();
     const text = this.chatForm.controls.text.value.trim();
@@ -1586,48 +1687,126 @@ export class CustomerOverviewView {
     const previous = this.pendingChatRequest;
     const request = previous?.bookingId === bookingId && previous.text === text ? previous : {bookingId, text, id: crypto.randomUUID()};
     this.pendingChatRequest = request;
-    this.chatSending.set(true); this.chatSendError.set(null);
+    this.chatSending.set(true);
+    this.chatSendError.set(null);
+
+    const tempId = `local:${request.id}`;
+    const optimisticEntry = {
+      tempId,
+      bookingId,
+      text,
+      status: 'sending' as CustomerChatMessage['status'],
+      createdAt: new Date().toISOString(),
+      resolvedId: null as string | null,
+      knownIdsAtSend: new Set(this.chatServerMessages.map(m => m.id)),
+    };
+    this.chatOptimisticMessages = [
+      ...this.chatOptimisticMessages.filter(item => item.tempId !== tempId),
+      optimisticEntry,
+    ];
+    this.chatMessages.set(this.mergeChatMessages(bookingId, this.chatServerMessages));
+    this.chatForm.controls.text.reset();
+    this.scrollChatToBottom();
+
+    const sendGeneration = this.chatGeneration;
     try {
       const result = await firstValueFrom(this.api.sendCustomerChatMessage(bookingId, request.id, text));
-      if (this.chatBookingId() !== bookingId) return;
-      if (result.status === 'sent' || result.status === 'uncertain' || result.status === 'sending') {
-        if (this.chatForm.controls.text.value.trim() === text) this.chatForm.controls.text.reset();
+      if (sendGeneration !== this.chatGeneration || this.chatBookingId() !== bookingId) return;
+      const status = (['sending', 'sent', 'rejected', 'uncertain'].includes(result.status)
+        ? result.status
+        : 'uncertain') as CustomerChatMessage['status'];
+
+      this.chatOptimisticMessages = this.chatOptimisticMessages.map(item =>
+        item.tempId === tempId ? {...item, resolvedId: result.id, status} : item,
+      );
+      this.chatMessages.set(this.mergeChatMessages(bookingId, this.chatServerMessages));
+
+      const alreadySynced = this.chatServerMessages.some(m => m.id === result.id && m.status === status);
+      if (status === 'sent' || status === 'uncertain' || status === 'sending') {
         this.pendingChatRequest = null;
-        await this.refreshChat(bookingId);
+        if (!alreadySynced) void this.refreshChat(bookingId, sendGeneration, true);
       } else {
         this.pendingChatRequest = null;
         this.chatSendError.set('Сообщение не отправлено. Попробуйте позже.');
-        await this.refreshChat(bookingId);
+        if (!alreadySynced) void this.refreshChat(bookingId, sendGeneration, true);
       }
     } catch {
-      if (this.chatBookingId() === bookingId) this.chatSendError.set('Не удалось проверить отправку. Повторите попытку позже.');
-    } finally { this.chatSending.set(false); }
+      if (sendGeneration === this.chatGeneration && this.chatBookingId() === bookingId) {
+        this.chatOptimisticMessages = this.chatOptimisticMessages.filter(item => item.tempId !== tempId);
+        this.chatMessages.set(this.mergeChatMessages(bookingId, this.chatServerMessages));
+        if (!this.chatForm.controls.text.value.trim()) {
+          this.chatForm.controls.text.setValue(text);
+        }
+        this.chatSendError.set('Не удалось проверить отправку. Повторите попытку позже.');
+      }
+    } finally {
+      this.chatSending.set(false);
+    }
   }
 
-  private async refreshChat(bookingId: string): Promise<void> {
-    if (this.refreshingChats.has(bookingId)) return;
+  private async refreshChat(bookingId: string, generation = this.chatGeneration, force = false): Promise<void> {
+    if (this.refreshingChats.has(bookingId)) {
+      if (force) this.queuedChatRefreshes.add(bookingId);
+      return;
+    }
     this.refreshingChats.add(bookingId);
     try {
       const data = await firstValueFrom(this.api.getCustomerChat(bookingId));
-      if (this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) { this.chatMessages.set(data.messages); this.chatManager.set(data.manager); this.chatState.set('available'); requestAnimationFrame(() => this.acknowledgeVisibleChatMessages()); }
-    } catch {
-      if (this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) this.chatState.set('unavailable');
-    } finally { this.refreshingChats.delete(bookingId); }
+      this.applyChatSnapshot(bookingId, generation, data);
+    } catch (error) {
+      if (generation === this.chatGeneration && this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) {
+        this.chatConsecutiveErrors++;
+        const isNotFound = error instanceof HttpErrorResponse && error.status === 404;
+        if (!this.chatHasLoaded || isNotFound || this.chatConsecutiveErrors >= 3) {
+          this.chatState.set('unavailable');
+        }
+      }
+    } finally {
+      this.refreshingChats.delete(bookingId);
+      if (this.queuedChatRefreshes.delete(bookingId) && generation === this.chatGeneration && this.store.activeSection() === 'chat' && this.chatBookingId() === bookingId) {
+        void this.refreshChat(bookingId, generation, false);
+      }
+    }
   }
 
   chatMessageText(text: string): string {
     return text.replace(/\[br\s*\/?\]/gi, '\n').replace(/\[\/?(?:b|i|u|s)\]/gi, '');
   }
 
+  scheduleAcknowledgeVisibleChatMessages(): void {
+    if (typeof window === 'undefined') return;
+    if (this.chatAckTimer !== null) window.clearTimeout(this.chatAckTimer);
+    this.chatAckTimer = window.setTimeout(() => {
+      this.chatAckTimer = null;
+      this.acknowledgeVisibleChatMessages();
+    }, 150);
+  }
+
   acknowledgeVisibleChatMessages(): void {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible' || this.store.activeSection() !== 'chat') return;
     const bookingId = this.chatBookingId();
     if (!bookingId) return;
-    const ids = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-message]')).filter(element => {
-      const rect = element.getBoundingClientRect(), parent = element.closest('[aria-live]')?.getBoundingClientRect();
-      return Boolean(parent && rect.height > 0 && rect.bottom > parent.top && rect.top < parent.bottom && rect.bottom > 0 && rect.top < window.innerHeight);
-    }).map(element => element.dataset['chatMessage']).filter((id): id is string => Boolean(id)).slice(0, 100);
-    if (ids.length) this.api.markCustomerChatRead(bookingId, ids).subscribe({error: () => { /* Retry on the next visible refresh. */ }});
+    const ids = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-message]'))
+      .filter(element => {
+        const rect = element.getBoundingClientRect(), parent = element.closest('[aria-live]')?.getBoundingClientRect();
+        return Boolean(parent && rect.height > 0 && rect.bottom > parent.top && rect.top < parent.bottom && rect.bottom > 0 && rect.top < window.innerHeight);
+      })
+      .map(element => element.dataset['chatMessage'])
+      .filter((id): id is string => typeof id === 'string' && id.length > 0 && !this.acknowledgedChatIds.has(id) && !this.acknowledgingChatIds.has(id))
+      .slice(0, 100);
+    if (!ids.length) return;
+    for (const id of ids) this.acknowledgingChatIds.add(id);
+    this.api.markCustomerChatRead(bookingId, ids).subscribe({
+      next: () => {
+        for (const id of ids) {
+          this.acknowledgingChatIds.delete(id);
+          this.acknowledgedChatIds.add(id);
+        }
+      },
+      error: () => {
+        for (const id of ids) this.acknowledgingChatIds.delete(id);
+      },
+    });
   }
 
   selectChatBooking(id: string): void {
@@ -1736,10 +1915,96 @@ export class CustomerOverviewView {
       const section = this.store.activeSection();
       const bookingId = this.chatBookingId();
       if (section !== 'chat' || !bookingId || typeof window === 'undefined') return;
-      this.chatMessages.set([]); this.chatManager.set(null); this.chatState.set('loading'); this.chatSendError.set(null);
-      void this.refreshChat(bookingId);
-      const timer = window.setInterval(() => { void this.refreshChat(bookingId); }, 10000);
-      onCleanup(() => window.clearInterval(timer));
+
+      const generation = ++this.chatGeneration;
+      this.chatHasLoaded = false;
+      this.chatConsecutiveErrors = 0;
+      this.chatServerMessages = [];
+      this.chatOptimisticMessages = [];
+      this.chatMessages.set([]);
+      this.chatManager.set(null);
+      this.chatState.set('loading');
+      this.chatSendError.set(null);
+
+      let disposed = false;
+      let streamConnected = false;
+      let retryDelayMs = 1_000;
+      let retryTimer: number | null = null;
+      let closeStream: (() => void) | null = null;
+
+      const clearRetry = () => {
+        if (retryTimer !== null) {
+          window.clearTimeout(retryTimer);
+          retryTimer = null;
+        }
+      };
+
+      const connectStream = () => {
+        if (disposed || generation !== this.chatGeneration) return;
+        clearRetry();
+        closeStream?.();
+        closeStream = this.api.openCustomerChatStream(bookingId, {
+          onOpen: () => {
+            if (disposed || generation !== this.chatGeneration) return;
+            streamConnected = true;
+            retryDelayMs = 1_000;
+          },
+          onSync: (data) => {
+            if (disposed || generation !== this.chatGeneration) return;
+            streamConnected = true;
+            retryDelayMs = 1_000;
+            this.applyChatSnapshot(bookingId, generation, data);
+          },
+          onError: (status) => {
+            if (disposed || generation !== this.chatGeneration) return;
+            streamConnected = false;
+            if (status === 404 || status === 401 || status === 403) {
+              if (!this.chatHasLoaded) this.chatState.set('unavailable');
+              return;
+            }
+            if (!this.chatHasLoaded) {
+              void this.refreshChat(bookingId, generation, false);
+            }
+            const delay = retryDelayMs;
+            retryDelayMs = Math.min(retryDelayMs * 2, 15_000);
+            retryTimer = window.setTimeout(connectStream, delay);
+          },
+        });
+      };
+
+      connectStream();
+
+      // Lightweight fallback poll only when the live SSE stream is disconnected.
+      const fallbackTimer = window.setInterval(() => {
+        if (!disposed && !streamConnected && document.visibilityState === 'visible') {
+          void this.refreshChat(bookingId, generation, false);
+        }
+      }, 10_000);
+
+      const onVisibilityChange = () => {
+        if (disposed || document.visibilityState !== 'visible') return;
+        if (!streamConnected) {
+          retryDelayMs = 1_000;
+          connectStream();
+          void this.refreshChat(bookingId, generation, false);
+        } else {
+          this.acknowledgeVisibleChatMessages();
+        }
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      onCleanup(() => {
+        disposed = true;
+        clearRetry();
+        window.clearInterval(fallbackTimer);
+        if (this.chatAckTimer !== null) {
+          window.clearTimeout(this.chatAckTimer);
+          this.chatAckTimer = null;
+        }
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        closeStream?.();
+        closeStream = null;
+      });
     });
     effect(() => {
       const id = this.chatBookingId();

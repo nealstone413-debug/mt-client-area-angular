@@ -105,4 +105,59 @@ describe('open line chat service', () => {
     expect(fetcher.mock.calls.filter(c => String(c[0]).includes('imconnector.send.messages'))).toHaveLength(1);
     store.close();
   });
+  it('notifies subscribers immediately on client send, manager callback, and history recovery', async () => {
+    const store = new OpenLineStore(':memory:');
+    const external = openLineExternalId(config.identitySecret, '8229', '15');
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/items/1048') return page([{id: 87, contactId: 8229, contactIds: [8229]}]);
+      if (url.pathname === '/v1/deals') return page([{id: 15, contactId: 8229, categoryId: 11}]);
+      if (url.pathname === '/rest/imconnector.send.messages') return new Response(JSON.stringify({result: {SUCCESS: true, DATA: {RESULT: [{SUCCESS: true, session: {CHAT_ID: '4'}}]}}}));
+      if (url.pathname === '/rest/imopenlines.dialog.get') return new Response(JSON.stringify({result: {}}));
+      if (url.pathname === '/v1/openlines/sessions/history') return new Response(JSON.stringify({success: true, data: {chatId: 4,
+        users: [{id: 1, connector: false, type: 'user'}],
+        messages: [{id: 20, chatId: 4, senderId: 1, text: 'Восстановленное сообщение', date: new Date(Date.now() + 60_000).toISOString()}]}}));
+      throw new Error('Unexpected request');
+    });
+    try {
+      const service = new OpenLineChatService(config, store, async () => 'oauth-token', fetcher);
+      const listener = vi.fn();
+      const unsubscribe = service.subscribe(external, listener);
+      expect(unsubscribe).not.toBeNull();
+
+      await service.send(identity, '15', requestId, 'Привет');
+      expect(listener).toHaveBeenCalledTimes(2); // reserve + finish
+
+      const event = {event: 'ONIMCONNECTORMESSAGEADD', auth: {application_token: 'app-token', member_id: 'member'}, data: {CONNECTOR: 'megapolus_cabinet', LINE: '17', MESSAGES: [{im: {chat_id: '4', message_id: '8'}, chat: {id: external}, message: {text: 'Ответ'}}]}};
+      service.receive(event);
+      expect(listener).toHaveBeenCalledTimes(3);
+
+      service.triggerReconcile(external);
+      await vi.waitFor(() => expect(listener.mock.calls.length).toBeGreaterThanOrEqual(4));
+      expect(service.readCachedSnapshot(identity, '15').messages.map(m => m.text)).toEqual(['Привет', 'Ответ', 'Восстановленное сообщение']);
+
+      unsubscribe?.();
+    } finally { store.close(); }
+  });
+  it('deduplicates ownership checks and caches empty manager lookups across snapshots', async () => {
+    const store = new OpenLineStore(':memory:');
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/items/1048') return page([{id: 87, contactId: 8229, contactIds: [8229]}]);
+      if (url.pathname === '/v1/deals') return page([{id: 15, contactId: 8229, categoryId: 11}]);
+      if (url.pathname === '/rest/imopenlines.dialog.get') return new Response(JSON.stringify({result: {}}));
+      throw new Error('Unexpected request');
+    });
+    try {
+      const service = new OpenLineChatService(config, store, async () => 'oauth-token', fetcher);
+      const first = await service.snapshot(identity, '15');
+      const second = await service.snapshot(identity, '15');
+      expect(first.manager).toBeNull();
+      expect(second.manager).toBeNull();
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('/v1/items/1048'))).toHaveLength(1);
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('/v1/deals'))).toHaveLength(1);
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('imopenlines.dialog.get'))).toHaveLength(1);
+      await expect(service.snapshot(identity, '999')).rejects.toThrow('NOT_FOUND');
+    } finally { store.close(); }
+  });
 });
