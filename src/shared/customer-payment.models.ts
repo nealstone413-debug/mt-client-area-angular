@@ -29,4 +29,5 @@ export interface CreateCustomerPaymentLinkResponse {
   gatewayMethod: PaymentGatewayMethod;
   orderId: string;
   amount: number;
+  expiresAt: string;
 }

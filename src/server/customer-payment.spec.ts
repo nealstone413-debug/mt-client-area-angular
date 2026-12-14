@@ -146,6 +146,8 @@ describe('customer-payment helpers', () => {
     expect(readCustomerPaymentConfig({PAYMENT_MODE: 'unsupported'}).modeSupported).toBe(false);
     expect(readCustomerPaymentConfig({PAYMENT_MODE: 'direct'}).modeSupported).toBe(true);
     expect(readCustomerPaymentConfig({}).modeSupported).toBe(true);
+    expect(readCustomerPaymentConfig({}).defaultSystem).toBe('psb');
+    expect(readCustomerPaymentConfig({PAYMENT_SYSTEM_CRM_FIELD: 'UF_CRM_1797277310'}).systemCrmField).toBe('ufCrm_1797277310');
   });
   it('maps client method and acquiring system to exact gateway methods', () => {
     expect(resolvePaymentGatewayMethod('card', 'psb')).toBe('paykeeper');
@@ -242,6 +244,31 @@ describe('CustomerPaymentService', () => {
 
   afterEach(() => {
     while (stores.length) stores.pop()?.close();
+  });
+
+  it('uses the current CRM list selection and rejects unrecognized values', async () => {
+    let selected: number | null = 9391;
+    const fallback = createCrmMockFetch(() => jsonResponse({error: 'unexpected'}, 404));
+    const request: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname === '/v1/deals/fields') return jsonResponse({success: true, data: {fields: {ufCrm_1797277310: {type: 'enumeration', items: [{ID: '9391', VALUE: 'ПСБ / PayKeeper'}, {ID: '9393', VALUE: 'Альфа-Банк'}]}}}});
+      const response = await fallback(input, init);
+      if (url.hostname === 'vibecode.bitrix24.tech' && url.pathname === '/v1/deals' && url.searchParams.get('filter[id]')) {
+        const payload = await response.json() as {data: Record<string, unknown>[]};
+        payload.data[0]['ufCrm_1797277310'] = selected;
+        return jsonResponse(payload);
+      }
+      return response;
+    };
+    const service = new CustomerPaymentService(makeConfig({systemCrmField: 'ufCrm_1797277310', defaultSystem: 'alpha'}), createStore(), request);
+    const identity = {accountId: '101', contactId: '55'};
+    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('psb');
+    selected = 9393;
+    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('alpha');
+    selected = null;
+    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('psb');
+    selected = 9999;
+    await expect(service.getPaymentData(identity, '4512')).rejects.toThrow('PAYMENT_SYSTEM_UNAVAILABLE');
   });
 
   it('keeps gateways disabled for an unsupported legacy mode even with credentials', () => {
@@ -346,6 +373,26 @@ describe('CustomerPaymentService', () => {
     expect(itemCall?.params['entityTypeId']).toBe('146');
     expect(itemCall?.params['fields[ufCrm51_1664551459571]']).toBe('7947');
     expect(itemCall?.params['fields[title]']).toBe('alfa-order-123');
+  });
+
+  it('sends Alfa-Bank login and password in query parameters for card and SBP requests', async () => {
+    const paths: string[] = [];
+    const mockFetch = createCrmMockFetch((url, init) => {
+      paths.push(url.pathname);
+      expect(url.searchParams.get('userName')).toBe('login+test');
+      expect(url.searchParams.get('password')).toBe('password&test');
+      const form = new URLSearchParams(String(init?.body ?? ''));
+      expect(form.has('userName')).toBe(false);
+      expect(form.has('password')).toBe(false);
+      if (url.pathname.endsWith('get.do')) return jsonResponse({qrId: 'qr', payload: 'https://qr.nspk.ru/test'});
+      return jsonResponse({orderId: 'order', formUrl: 'https://pay.alfabank.ru/payment/test'});
+    });
+    const config = makeConfig({alfabank: {baseUrl: 'https://pay.alfabank.ru', token: '', username: 'login+test', password: 'password&test'}});
+    const service = new CustomerPaymentService(config, createStore(), mockFetch);
+    const identity = {accountId: '101', contactId: '55'};
+    await service.createPaymentLink(identity, '4512', {amount: 1000, method: 'card', payerEmail: 'buyer@example.ru'});
+    await service.createPaymentLink(identity, '4512', {amount: 1000, method: 'sbp', payerEmail: 'buyer@example.ru'});
+    expect(paths).toEqual(['/payment/rest/registerPreAuth.do', '/payment/rest/register.do', '/payment/rest/sbp/c2b/qr/dynamic/get.do']);
   });
 
   it('creates Alfa-Bank SBP QR link via register.do + dynamic QR and logs CRM payment item 8013', async () => {

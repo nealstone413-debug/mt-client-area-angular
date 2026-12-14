@@ -172,18 +172,8 @@ export interface CustomerPaymentConfig {
 
 export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env): CustomerPaymentConfig {
   const rawSystem = (env['PAYMENT_SYSTEM'] ?? '').trim().toLowerCase();
-  const paykeeperConfigured = Boolean(env['PAYKEEPER_USER']?.trim() && env['PAYKEEPER_PASSWORD']?.trim());
-  const alfaConfigured = Boolean(
-    env['ALFABANK_TOKEN']?.trim() || (env['ALFABANK_USERNAME']?.trim() && env['ALFABANK_PASSWORD']?.trim()),
-  );
   const defaultSystem: CustomerPaymentSystem =
-    rawSystem === 'psb' || rawSystem === 'paykeeper'
-      ? 'psb'
-      : rawSystem === 'alpha' || rawSystem === 'alfa'
-        ? 'alpha'
-        : paykeeperConfigured && !alfaConfigured
-          ? 'psb'
-          : 'alpha';
+    rawSystem === 'alpha' || rawSystem === 'alfa' ? 'alpha' : 'psb';
 
   const rawMode = (env['PAYMENT_MODE'] ?? '').trim().toLowerCase();
   const modeSupported = !rawMode || rawMode === 'direct';
@@ -204,7 +194,7 @@ export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env):
     vibeApiKey: (env['VIBE_API_KEY'] ?? '').trim(),
     modeSupported,
     defaultSystem,
-    systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim() || undefined,
+    systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim().replace(/^UF_CRM_/i, 'ufCrm_') || 'ufCrm_1797277310',
     returnUrl: (env['PAYMENT_RETURN_URL'] ?? 'https://megapolus-tours.ru/crm-forms/success/?form=payment').trim(),
     allowedRedirectHosts: extraHosts,
     paykeeper: {
@@ -498,8 +488,27 @@ export class CustomerPaymentService {
     const supplierInn =
       companyRequisites.map((r) => cleanText(r['rqInn'])).find((inn) => /^\d{10,12}$/.test(inn)) ?? '';
 
-    const rawSystemField = this.config.systemCrmField ? cleanText(deal[this.config.systemCrmField]) : '';
-    const paymentSystem = detectPaymentSystemFromCrmValue(rawSystemField, this.config.defaultSystem);
+    const fieldValue = this.config.systemCrmField ? deal[this.config.systemCrmField] : null;
+    const rawSystemField = typeof fieldValue === 'string' || typeof fieldValue === 'number' ? String(fieldValue).trim() : '';
+    // Existing deals may predate the CRM field and return null despite its configured default.
+    let paymentSystem: CustomerPaymentSystem = this.config.systemCrmField === 'ufCrm_1797277310' ? 'psb' : this.config.defaultSystem;
+    if (fieldValue != null && typeof fieldValue !== 'string' && typeof fieldValue !== 'number') throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
+    if (rawSystemField) {
+      let label = rawSystemField;
+      if (/^\d+$/.test(rawSystemField)) {
+        const metadata = await vibeGet('/v1/deals/fields');
+        const fields = isRow(metadata) && isRow(metadata['fields']) ? metadata['fields'] : null;
+        const field = fields && this.config.systemCrmField ? fields[this.config.systemCrmField] : null;
+        const options = isRow(field) && Array.isArray(field['items']) ? field['items'] : [];
+        const match = options.filter((item: unknown) => isRow(item) && String(item['ID']) === rawSystemField);
+        if (match.length !== 1 || !isRow(match[0])) throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
+        label = cleanText(match[0]['VALUE']);
+      }
+      const normalized = label.toLowerCase();
+      if (normalized === 'psb' || normalized === 'paykeeper' || normalized.includes('paykeeper') || normalized.includes('псб')) paymentSystem = 'psb';
+      else if (normalized === 'alpha' || normalized === 'alfa' || normalized.includes('альфа') || normalized.includes('alfa')) paymentSystem = 'alpha';
+      else throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
+    }
 
     return {
       bookingId,
@@ -602,6 +611,7 @@ export class CustomerPaymentService {
         gatewayMethod: prepared.gatewayMethod,
         orderId: prepared.orderId,
         amount: prepared.amount,
+        expiresAt: new Date(Date.parse(reusable.loggedAt) + 24 * 60 * 60 * 1000).toISOString(),
       };
     }
 
@@ -616,6 +626,7 @@ export class CustomerPaymentService {
       gatewayResult = await this.createViaAlfaBankSbp(prepared);
     }
 
+    const loggedAt = new Date().toISOString();
     this.store.record({
       orderRef: ctx.voucherNumber,
       paymentMethod: prepared.gatewayMethod,
@@ -626,7 +637,7 @@ export class CustomerPaymentService {
       paymentUrl: gatewayResult.url,
       gatewayOrderId: gatewayResult.gatewayOrderId,
       gatewayQrId: gatewayResult.gatewayQrId,
-      loggedAt: new Date().toISOString(),
+      loggedAt,
     });
 
     // Record the gateway result in CRM without delaying the payment response.
@@ -642,6 +653,7 @@ export class CustomerPaymentService {
       gatewayMethod: prepared.gatewayMethod,
       orderId: prepared.orderId,
       amount: prepared.amount,
+      expiresAt: new Date(Date.parse(loggedAt) + 24 * 60 * 60 * 1000).toISOString(),
     };
   }
 
@@ -716,8 +728,8 @@ export class CustomerPaymentService {
     if (this.config.alfabank.token) {
       form.set('token', this.config.alfabank.token);
     } else if (this.config.alfabank.username && this.config.alfabank.password) {
-      form.set('userName', this.config.alfabank.username);
-      form.set('password', this.config.alfabank.password);
+      url.searchParams.set('userName', this.config.alfabank.username);
+      url.searchParams.set('password', this.config.alfabank.password);
     } else {
       return null;
     }

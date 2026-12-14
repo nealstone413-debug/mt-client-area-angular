@@ -1581,6 +1581,8 @@ export class CustomerOverviewView {
   readonly paymentSubmitting = signal(false);
   readonly paymentSubmitError = signal<string | null>(null);
   readonly readyPaymentUrl = signal<string | null>(null);
+  private readonly readyPaymentLinks = new Map<string, {url: string; expiresAt: number}>();
+  private readyPaymentTimer: ReturnType<typeof setTimeout> | null = null;
   private paymentDataGen = 0;
   private lastPaymentBookingId = '';
   readonly data = signal<Awaited<ReturnType<typeof this.fetchData>> | null>(null);
@@ -2121,7 +2123,10 @@ export class CustomerOverviewView {
       this.previousChatBookingId = id;
     });
     const changeDetector = inject(ChangeDetectorRef);
-    this.paymentForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.paymentForm.events.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.refreshReadyPaymentUrl();
+      changeDetector.markForCheck();
+    });
 
     effect(() => {
       this.store.externalBusy.set(
@@ -2204,10 +2209,12 @@ export class CustomerOverviewView {
         this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
         this.paymentForm.controls.amount.markAsPristine();
       }
+      this.refreshReadyPaymentUrl();
     });
 
     this.destroyRef.onDestroy(() => {
       bookingIdSub.unsubscribe();
+      if (this.readyPaymentTimer !== null) clearTimeout(this.readyPaymentTimer);
       this.clearReadyContractUrl();
       this.store.externalBusy.set(false);
       this.store.externalDetailTitle.set(null);
@@ -2329,7 +2336,26 @@ export class CustomerOverviewView {
     if (this.paymentSubmitting()) return;
     this.paymentMethod.set(method);
     this.paymentSubmitError.set(null);
-    this.readyPaymentUrl.set(null);
+    this.refreshReadyPaymentUrl();
+  }
+
+  private paymentLinkKey(bookingId: string, method: PaymentMethod, amount: number, email: string): string {
+    return JSON.stringify([bookingId, method, Math.round(amount * 100), email.trim().toLowerCase()]);
+  }
+
+  private refreshReadyPaymentUrl(): void {
+    if (this.readyPaymentTimer !== null) clearTimeout(this.readyPaymentTimer);
+    this.readyPaymentTimer = null;
+    const key = this.paymentLinkKey(this.paymentForm.controls.bookingId.value, this.paymentMethod(), Number(this.paymentForm.controls.amount.value), this.paymentForm.controls.payerEmail.value);
+    const entry = this.readyPaymentLinks.get(key);
+    const remaining = entry ? entry.expiresAt - Date.now() : 0;
+    if (!entry || remaining <= 0 || this.paymentForm.invalid) {
+      if (entry && remaining <= 0) this.readyPaymentLinks.delete(key);
+      this.readyPaymentUrl.set(null);
+      return;
+    }
+    this.readyPaymentUrl.set(entry.url);
+    this.readyPaymentTimer = setTimeout(() => this.refreshReadyPaymentUrl(), remaining);
   }
 
   private async loadPaymentData(bookingId: string): Promise<void> {
@@ -2363,6 +2389,7 @@ export class CustomerOverviewView {
 
     const amount = Number(this.paymentForm.controls.amount.value);
     const payerEmail = this.paymentForm.controls.payerEmail.value.trim();
+    const method = this.paymentMethod();
     if (!Number.isFinite(amount) || amount < 1 || amount > this.paymentMaxAmount() + 0.001) {
       this.paymentSubmitError.set('Проверьте сумму оплаты: она не должна превышать остаток по бронированию.');
       return;
@@ -2375,7 +2402,7 @@ export class CustomerOverviewView {
       const response = await firstValueFrom(
         this.api.createCustomerPaymentLink(booking.id, {
           amount,
-          method: this.paymentMethod(),
+          method,
           payerEmail,
         }),
       );
@@ -2388,7 +2415,11 @@ export class CustomerOverviewView {
       if (parsed.protocol !== 'https:') {
         throw new Error('INVALID_REDIRECT_URL');
       }
-      this.readyPaymentUrl.set(parsed.href);
+      const expiresAt = Date.parse(response.expiresAt);
+      if (Number.isFinite(expiresAt) && expiresAt > Date.now()) {
+        this.readyPaymentLinks.set(this.paymentLinkKey(booking.id, method, amount, payerEmail), {url: parsed.href, expiresAt});
+        this.refreshReadyPaymentUrl();
+      }
       window.location.assign(parsed.href);
     } catch (error) {
       const code =
