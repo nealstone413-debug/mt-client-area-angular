@@ -24,6 +24,8 @@ import {OpenLineChatService} from './server/openline-chat-service';
 import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
 import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
+import {CustomerPaymentService, readCustomerPaymentConfig} from './server/customer-payment';
+import {PaymentLinkStore} from './server/payment-link-store';
 import {
   buildDashboardBookingData,
   createInitialPortalStore,
@@ -74,6 +76,19 @@ const emailLogin = new EmailLogin(
 );
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
+const paymentDbCandidate = (process.env['PAYMENT_DB_PATH'] ?? '').trim() ||
+  (sessionDbPath && isAbsolute(sessionDbPath) ? `${sessionDbPath}.payments` : '');
+const paymentDbSafe =
+  paymentDbCandidate &&
+  isAbsolute(paymentDbCandidate) &&
+  !resolve(paymentDbCandidate).startsWith(resolve('public') + sep) &&
+  !resolve(paymentDbCandidate).startsWith(resolve('dist/app/browser') + sep)
+    ? paymentDbCandidate
+    : ':memory:';
+const paymentLinkStore = new PaymentLinkStore(paymentDbSafe);
+function getCustomerPaymentService(): CustomerPaymentService {
+  return new CustomerPaymentService(readCustomerPaymentConfig(process.env), paymentLinkStore);
+}
 
 // Fail closed unless all credentials and a durable database are explicitly configured.
 interface OpenLineRuntime {chat: OpenLineChatService; oauth: OpenLineOAuthProvider | null; applicationToken: string; memberId: string}
@@ -704,6 +719,59 @@ app.get('/api/customer/contracts/:token', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'inline; filename="contract.pdf"');
   res.send(pdf);
+});
+
+app.get('/api/customer/bookings/:id/payment-data', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  try {
+    const data = await getCustomerPaymentService().getPaymentData(
+      {accountId: identity[1], contactId: identity[2]},
+      String(req.params['id']),
+    );
+    res.json(data);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
+    res.status(503).json({error: 'Не удалось загрузить данные для оплаты.'});
+  }
+});
+
+app.post('/api/customer/bookings/:id/payment-link', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  const body = req.body as Record<string, unknown> | undefined;
+  const amount = typeof body?.['amount'] === 'number'
+    ? body['amount']
+    : typeof body?.['amount'] === 'string'
+      ? Number(body['amount'].replace(/[\s\u00A0\u202F]/g, '').replace(',', '.'))
+      : NaN;
+  const method = body?.['method'];
+  const payerEmail = typeof body?.['payerEmail'] === 'string' ? body['payerEmail'] : undefined;
+  if ((method !== 'sbp' && method !== 'card') || !Number.isFinite(amount) || amount <= 0) {
+    res.status(400).json({error: 'Укажите корректную сумму и способ оплаты.'});
+    return;
+  }
+  const forwardedFor = req.get('cf-connecting-ip') || req.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || '';
+  const refererUrl = req.get('referer') ?? '';
+  try {
+    const result = await getCustomerPaymentService().createPaymentLink(
+      {accountId: identity[1], contactId: identity[2]},
+      String(req.params['id']),
+      {amount, method, payerEmail, refererUrl, clientIp: forwardedFor},
+    );
+    res.json(result);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'UNKNOWN';
+    if (code === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
+    if (code === 'INVALID_PAYMENT_AMOUNT') { res.status(400).json({error: 'Сумма оплаты должна быть больше 0 и не превышать остаток по бронированию.'}); return; }
+    if (code === 'INVALID_PAYMENT_EMAIL') { res.status(400).json({error: 'Укажите корректный e-mail для получения чека.'}); return; }
+    if (code === 'UNSUPPORTED_CURRENCY') { res.status(400).json({error: 'Онлайн-оплата доступна только для бронирований в рублях.'}); return; }
+    if (code === 'BOOKING_ALREADY_PAID') { res.status(409).json({error: 'Бронирование уже полностью оплачено.'}); return; }
+    if (code === 'PAYMENT_GATEWAY_NOT_CONFIGURED') { res.status(503).json({error: 'Платёжный шлюз пока не настроен на сервере. Обратитесь к менеджеру.'}); return; }
+    res.status(503).json({error: 'Не удалось сформировать ссылку на оплату. Попробуйте ещё раз или обратитесь к менеджеру.'});
+  }
 });
 
 app.get('/api/customer/bookings/:id/documents/:fileId', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {

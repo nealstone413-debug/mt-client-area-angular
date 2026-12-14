@@ -1,0 +1,991 @@
+import {randomInt} from 'node:crypto';
+import type {
+  CreateCustomerPaymentLinkResponse,
+  CustomerPaymentData,
+  CustomerPaymentMethod,
+  CustomerPaymentSystem,
+  PaymentGatewayMethod,
+} from '../shared/customer-payment.models';
+import {loadCustomerOverview} from './customer-overview';
+import type {PaymentLinkStore} from './payment-link-store';
+
+type Row = Record<string, unknown>;
+
+const isRow = (value: unknown): value is Row =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const numericId = (value: unknown): string | null =>
+  /^[1-9]\d*$/.test(String(value ?? '')) ? String(value) : null;
+const cleanText = (value: unknown): string =>
+  typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+
+function contactField(row: Row | null, key: string): string {
+  if (!row) return '';
+  const raw = row[key];
+  if (Array.isArray(raw)) {
+    const first = raw.find((item: unknown) => isRow(item));
+    return first && isRow(first) ? cleanText(first['value'] ?? first['VALUE']) : '';
+  }
+  return cleanText(raw);
+}
+
+function parseMoney(value: unknown): {amount: number; currency: string} | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(-?\d+(?:\.\d+)?)\|([A-Z]{3})$/.exec(value.trim());
+  if (!match) return null;
+  const amount = Number(match[1]);
+  return Number.isFinite(amount) ? {amount, currency: match[2]} : null;
+}
+
+const DEFAULT_ALLOWED_PAYMENT_HOSTS = [
+  'megapolus-tours4.server.paykeeper.ru',
+  'pay.alfabank.ru',
+  'payment.alfabank.ru',
+  'alfa.rbsuat.com',
+  'qr.nspk.ru',
+  'sbp.nspk.ru',
+];
+
+const DEFAULT_ALLOWED_HOST_SUFFIXES = [
+  '.server.paykeeper.ru',
+  '.alfabank.ru',
+  '.nspk.ru',
+];
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return true;
+  }
+  if (host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+    return true;
+  }
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!ipv4) return false;
+  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+export function validateExternalHttpsUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || isPrivateOrLocalHostname(parsed.hostname)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function isAllowedPaymentRedirectUrl(rawUrl: string, extraHosts: string[] = []): boolean {
+  const parsed = validateExternalHttpsUrl(rawUrl);
+  if (!parsed) return false;
+  const host = parsed.hostname.toLowerCase();
+  const allowedExact = new Set([
+    ...DEFAULT_ALLOWED_PAYMENT_HOSTS,
+    ...extraHosts.map((h) => h.trim().toLowerCase()).filter(Boolean),
+  ]);
+  if (allowedExact.has(host)) return true;
+  return DEFAULT_ALLOWED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+}
+
+/** Exact mapping from the Tilda payment loader: maps client method + acquiring system to gateway method. */
+export function resolvePaymentGatewayMethod(
+  method: CustomerPaymentMethod,
+  system: CustomerPaymentSystem,
+): PaymentGatewayMethod {
+  if (system === 'psb') {
+    return method === 'sbp' ? 'paykeeperqr' : 'paykeeper';
+  }
+  return method === 'sbp' ? 'register.do' : 'registerpreauth.do';
+}
+
+/** Detects payment system from legacy Tilda auth token length or explicit CRM field value. */
+export function detectPaymentSystemFromCrmValue(raw: string, fallback: CustomerPaymentSystem): CustomerPaymentSystem {
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) return fallback;
+  if (normalized === 'psb' || normalized === 'paykeeper' || normalized.includes('paykeeper') || normalized.includes('псб')) {
+    return 'psb';
+  }
+  if (normalized === 'alpha' || normalized === 'alfa' || normalized.includes('альфа') || normalized.includes('alfa')) {
+    return 'alpha';
+  }
+  // Support legacy Yandex Cloud auth token length convention (21-22 -> psb, 27-28 -> alpha).
+  const authMatch = /[?&]auth=([A-Za-z0-9_-]+)/.exec(raw) ?? (/^[A-Za-z0-9_-]{21,28}$/.test(raw.trim()) ? [raw.trim(), raw.trim()] : null);
+  if (authMatch) {
+    const len = authMatch[1].length;
+    if (len === 21 || len === 22) return 'psb';
+    if (len === 27 || len === 28) return 'alpha';
+  }
+  return fallback;
+}
+
+export interface CustomerPaymentContext {
+  bookingId: string;
+  voucherNumber: string;
+  orderId: string;
+  itemName: string;
+  itemCode: string;
+  clientDebt: number;
+  currency: string;
+  clientName: string;
+  clientPhone: string;
+  clientEmail: string;
+  supplierName: string;
+  supplierPhone: string;
+  supplierInn: string;
+  paymentSystem: CustomerPaymentSystem;
+}
+
+export interface CustomerPaymentConfig {
+  vibeApiKey: string;
+  mode: 'direct' | 'n8n';
+  defaultSystem: CustomerPaymentSystem;
+  systemCrmField?: string;
+  returnUrl: string;
+  allowedRedirectHosts: string[];
+  paykeeper: {
+    baseUrl: string;
+    username: string;
+    password: string;
+  };
+  alfabank: {
+    baseUrl: string;
+    token: string;
+    username: string;
+    password: string;
+  };
+  n8nWebhookUrl: string;
+  bitrixWebhookUrl: string;
+  bitrixAgreementId: string;
+  bitrixCrmEntityTypeId: string;
+  bitrixPaymentSourceAlfa: string;
+  bitrixPaymentSourceSbp: string;
+}
+
+export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env): CustomerPaymentConfig {
+  const rawSystem = (env['PAYMENT_SYSTEM'] ?? '').trim().toLowerCase();
+  const paykeeperConfigured = Boolean(env['PAYKEEPER_USER']?.trim() && env['PAYKEEPER_PASSWORD']?.trim());
+  const alfaConfigured = Boolean(
+    env['ALFABANK_TOKEN']?.trim() || (env['ALFABANK_USERNAME']?.trim() && env['ALFABANK_PASSWORD']?.trim()),
+  );
+  const defaultSystem: CustomerPaymentSystem =
+    rawSystem === 'psb' || rawSystem === 'paykeeper'
+      ? 'psb'
+      : rawSystem === 'alpha' || rawSystem === 'alfa'
+        ? 'alpha'
+        : paykeeperConfigured && !alfaConfigured
+          ? 'psb'
+          : 'alpha';
+
+  const rawMode = (env['PAYMENT_MODE'] ?? '').trim().toLowerCase();
+  const n8nWebhookUrl = (env['PAYMENT_N8N_WEBHOOK_URL'] ?? '').trim();
+  const mode: 'direct' | 'n8n' =
+    rawMode === 'n8n' || (!rawMode && !paykeeperConfigured && !alfaConfigured && Boolean(n8nWebhookUrl))
+      ? 'n8n'
+      : 'direct';
+
+  const extraHosts = (env['PAYMENT_ALLOWED_REDIRECT_HOSTS'] ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
+
+  const pkBase = (env['PAYKEEPER_BASE_URL'] ?? 'https://megapolus-tours4.server.paykeeper.ru').trim().replace(/\/+$/, '');
+  const alfaBase = (env['ALFABANK_API_BASE_URL'] ?? 'https://pay.alfabank.ru').trim().replace(/\/+$/, '');
+  const pkParsed = validateExternalHttpsUrl(pkBase);
+  const alfaParsed = validateExternalHttpsUrl(alfaBase);
+  if (pkParsed) extraHosts.push(pkParsed.hostname);
+  if (alfaParsed) extraHosts.push(alfaParsed.hostname);
+
+  return {
+    vibeApiKey: (env['VIBE_API_KEY'] ?? '').trim(),
+    mode,
+    defaultSystem,
+    systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim() || undefined,
+    returnUrl: (env['PAYMENT_RETURN_URL'] ?? 'https://megapolus-tours.ru/crm-forms/success/?form=payment').trim(),
+    allowedRedirectHosts: extraHosts,
+    paykeeper: {
+      baseUrl: pkBase,
+      username: (env['PAYKEEPER_USER'] ?? '').trim(),
+      password: (env['PAYKEEPER_PASSWORD'] ?? '').trim(),
+    },
+    alfabank: {
+      baseUrl: alfaBase,
+      token: (env['ALFABANK_TOKEN'] ?? '').trim(),
+      username: (env['ALFABANK_USERNAME'] ?? '').trim(),
+      password: (env['ALFABANK_PASSWORD'] ?? '').trim(),
+    },
+    n8nWebhookUrl,
+    bitrixWebhookUrl: (env['PAYMENT_BITRIX_WEBHOOK_URL'] ?? '').trim().replace(/\/?$/, '/'),
+    bitrixAgreementId: (env['PAYMENT_BITRIX_AGREEMENT_ID'] ?? '17').trim() || '17',
+    bitrixCrmEntityTypeId: (env['PAYMENT_BITRIX_ENTITY_TYPE_ID'] ?? '146').trim() || '146',
+    bitrixPaymentSourceAlfa: (env['PAYMENT_BITRIX_SOURCE_ALFA'] ?? '7947').trim() || '7947',
+    bitrixPaymentSourceSbp: (env['PAYMENT_BITRIX_SOURCE_SBP'] ?? '8013').trim() || '8013',
+  };
+}
+
+function formatMoscowParts(date: Date): {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  minute: string;
+  second: string;
+} {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    hour: pick('hour') === '24' ? '00' : pick('hour'),
+    minute: pick('minute'),
+    second: pick('second'),
+  };
+}
+
+export interface PreparedPaymentPayload {
+  gatewayMethod: PaymentGatewayMethod;
+  debtText: string;
+  amount: number;
+  amountKopecks: number;
+  orderId: string;
+  tildaOrderId: string;
+  bitrixDealId: string;
+  orderNumber: string;
+  description: string;
+  returnUrl: string;
+  expiryDate: string;
+  expiryDay: string;
+  serviceName: string;
+  orderBundle: string;
+  clientEmail: string;
+  clientPhone: string;
+  clientName: string;
+  itemName: string;
+  itemCode: string;
+  supplierName: string;
+  supplierPhone: string;
+  supplierInn: string;
+}
+
+/** Builds the exact PayKeeper 54-ФЗ service_name and Alfa-Bank orderBundle payloads from the n8n workflow. */
+export function buildPreparedPaymentPayload(
+  ctx: CustomerPaymentContext,
+  amount: number,
+  payerEmail: string,
+  gatewayMethod: PaymentGatewayMethod,
+  returnUrl: string,
+  now = new Date(),
+): PreparedPaymentPayload {
+  const normalizedAmount = Number(amount.toFixed(2));
+  const debtText = String(normalizedAmount);
+  const amountKopecks = Math.round(normalizedAmount * 100);
+  const orderId = ctx.orderId;
+  const parts = orderId.split('|');
+  const tildaOrderId = parts[0] || ctx.bookingId;
+  const bitrixDealId = parts.slice(1).join('|') || ctx.bookingId;
+
+  const nowMsk = formatMoscowParts(now);
+  const tomorrowMsk = formatMoscowParts(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  const randomSuffix = String(randomInt(100, 1000));
+  const orderNumber = `${tildaOrderId}-${nowMsk.hour}${nowMsk.minute}${nowMsk.second}${randomSuffix}`;
+  const expiryDay = `${tomorrowMsk.year}-${tomorrowMsk.month}-${tomorrowMsk.day}`;
+  const expiryDate = `${expiryDay}T${tomorrowMsk.hour}:${tomorrowMsk.minute}:${tomorrowMsk.second}`;
+
+  const supplier = {
+    phones: [ctx.supplierPhone],
+    inn: ctx.supplierInn,
+    name: ctx.supplierName,
+  };
+
+  const serviceItem = {
+    item_type: 'service',
+    payment_type: 'full',
+    name: ctx.itemName,
+    price: debtText,
+    quantity: '1',
+    tax: 'none',
+    sum: debtText,
+    supplier,
+  };
+  const serviceName = `;PKC|${JSON.stringify([serviceItem])}|;PKRP|${JSON.stringify({agent: {type: 'other'}})}|;`;
+
+  const attributes = [
+    {name: 'agent_info.type', value: '7'},
+    {name: 'paymentMethod', value: '4'},
+    {name: 'paymentObject', value: '4'},
+    {name: 'supplier_info.phones', value: supplier.phones[0]},
+    {name: 'supplier_info.name', value: supplier.name},
+    {name: 'supplier_info.inn', value: supplier.inn},
+  ];
+  const orderBundle = JSON.stringify({
+    customerDetails: {email: payerEmail},
+    cartItems: {
+      items: [
+        {
+          positionId: '1',
+          name: ctx.itemName,
+          quantity: {value: '1', measure: '255'},
+          itemAmount: String(amountKopecks),
+          itemCode: ctx.itemCode,
+          itemPrice: String(amountKopecks),
+          tax: {taxType: 0},
+          itemAttributes: {attributes},
+        },
+      ],
+    },
+    agent: {agentType: '7'},
+  });
+
+  return {
+    gatewayMethod,
+    debtText,
+    amount: normalizedAmount,
+    amountKopecks,
+    orderId,
+    tildaOrderId,
+    bitrixDealId,
+    orderNumber,
+    description: `Оплата заявки № ${orderId}`,
+    returnUrl,
+    expiryDate,
+    expiryDay,
+    serviceName,
+    orderBundle,
+    clientEmail: payerEmail,
+    clientPhone: ctx.clientPhone,
+    clientName: ctx.clientName,
+    itemName: ctx.itemName,
+    itemCode: ctx.itemCode,
+    supplierName: ctx.supplierName,
+    supplierPhone: ctx.supplierPhone,
+    supplierInn: ctx.supplierInn,
+  };
+}
+
+export class CustomerPaymentService {
+  constructor(
+    private readonly config: CustomerPaymentConfig,
+    private readonly store: PaymentLinkStore,
+    private readonly request: typeof fetch = fetch,
+  ) {}
+
+  isConfiguredFor(system: CustomerPaymentSystem): boolean {
+    if (this.config.mode === 'n8n') {
+      return Boolean(validateExternalHttpsUrl(this.config.n8nWebhookUrl));
+    }
+    if (system === 'psb') {
+      return Boolean(
+        validateExternalHttpsUrl(this.config.paykeeper.baseUrl) &&
+          this.config.paykeeper.username &&
+          this.config.paykeeper.password,
+      );
+    }
+    return Boolean(
+      validateExternalHttpsUrl(this.config.alfabank.baseUrl) &&
+        (this.config.alfabank.token || (this.config.alfabank.username && this.config.alfabank.password)),
+    );
+  }
+
+  async loadContext(
+    identity: {accountId: string; contactId: string},
+    bookingId: string,
+  ): Promise<CustomerPaymentContext> {
+    if (!numericId(bookingId)) throw new Error('NOT_FOUND');
+    const overview = await loadCustomerOverview(
+      this.config.vibeApiKey,
+      identity.accountId,
+      identity.contactId,
+      this.request,
+    );
+    if (!overview.bookings.some((b) => b.id === bookingId)) {
+      throw new Error('NOT_FOUND');
+    }
+
+    const vibeGet = async (path: string, params: Record<string, string> = {}): Promise<unknown> => {
+      const url = new URL(`https://vibecode.bitrix24.tech${path}`);
+      for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+      const res = await this.request(url, {
+        headers: {'X-Api-Key': this.config.vibeApiKey, 'X-Crm-Api': 'v2'},
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      });
+      if (!res.ok) throw new Error('CRM_UNAVAILABLE');
+      const payload: unknown = await res.json();
+      if (!isRow(payload) || payload['success'] !== true || !('data' in payload)) {
+        throw new Error('CRM_UNAVAILABLE');
+      }
+      return payload['data'];
+    };
+
+    const selectFields = [
+      'id',
+      'title',
+      'contactId',
+      'categoryId',
+      'amount',
+      'currency',
+      'ufCrm_1625825804',
+      'ufCrm_1657035345335',
+      'ufCrm_1657035369942',
+    ];
+    if (this.config.systemCrmField && /^[A-Za-z0-9_]+$/.test(this.config.systemCrmField)) {
+      selectFields.push(this.config.systemCrmField);
+    }
+
+    const dealList = await vibeGet('/v1/deals', {
+      'filter[id]': bookingId,
+      select: selectFields.join(','),
+      limit: '2',
+    });
+    if (!Array.isArray(dealList) || dealList.length !== 1 || !isRow(dealList[0])) {
+      throw new Error('NOT_FOUND');
+    }
+    const deal = dealList[0];
+    if (
+      numericId(deal['id']) !== bookingId ||
+      numericId(deal['contactId']) !== identity.contactId ||
+      String(deal['categoryId']) !== '11'
+    ) {
+      throw new Error('NOT_FOUND');
+    }
+
+    const balanceMoney = parseMoney(deal['ufCrm_1657035369942']);
+    const clientDebt = balanceMoney ? Math.max(0, Number(balanceMoney.amount.toFixed(2))) : 0;
+    const currency = balanceMoney?.currency ?? (cleanText(deal['currency']) || 'RUB');
+    const voucherNumber = cleanText(deal['title']) || bookingId;
+    const companyId = numericId(deal['ufCrm_1625825804']);
+
+    const [contactRaw, companyRaw, companyRequisitesRaw] = await Promise.all([
+      vibeGet(`/v1/contacts/${identity.contactId}`).catch(() => null),
+      companyId ? vibeGet(`/v1/companies/${companyId}`).catch(() => null) : Promise.resolve(null),
+      companyId
+        ? vibeGet('/v1/requisites', {
+            'filter[entityTypeId]': '4',
+            'filter[entityId]': companyId,
+            limit: '10',
+          }).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const contact = isRow(contactRaw) && numericId(contactRaw['id']) === identity.contactId ? contactRaw : null;
+    const company = isRow(companyRaw) && numericId(companyRaw['id']) === companyId ? companyRaw : null;
+    const companyRequisites = Array.isArray(companyRequisitesRaw)
+      ? companyRequisitesRaw.filter((r): r is Row => isRow(r) && numericId(r['entityId']) === companyId)
+      : [];
+
+    const clientName =
+      [cleanText(contact?.['lastName']), cleanText(contact?.['name']), cleanText(contact?.['secondName'])]
+        .filter(Boolean)
+        .join(' ') || overview.profile.fullName;
+    const clientPhone = contactField(contact, 'phone') || overview.profile.phone;
+    const clientEmail = contactField(contact, 'email') || overview.profile.email;
+
+    const supplierName =
+      cleanText(company?.['ufCrm_1656340698097']) ||
+      cleanText(company?.['ufCrm_1656340708712']) ||
+      cleanText(company?.['title']);
+    const supplierPhone = contactField(company, 'phone');
+    const supplierInn =
+      companyRequisites.map((r) => cleanText(r['rqInn'])).find((inn) => /^\d{10,12}$/.test(inn)) ?? '';
+
+    const rawSystemField = this.config.systemCrmField ? cleanText(deal[this.config.systemCrmField]) : '';
+    const paymentSystem = detectPaymentSystemFromCrmValue(rawSystemField, this.config.defaultSystem);
+
+    return {
+      bookingId,
+      voucherNumber,
+      orderId: `${voucherNumber}|${bookingId}`,
+      itemName: `Оплата туристского продукта по заявке № ${voucherNumber}`,
+      itemCode: voucherNumber,
+      clientDebt,
+      currency,
+      clientName,
+      clientPhone,
+      clientEmail,
+      supplierName,
+      supplierPhone,
+      supplierInn,
+      paymentSystem,
+    };
+  }
+
+  async getPaymentData(
+    identity: {accountId: string; contactId: string},
+    bookingId: string,
+  ): Promise<CustomerPaymentData> {
+    const ctx = await this.loadContext(identity, bookingId);
+    return {
+      bookingId: ctx.bookingId,
+      voucherNumber: ctx.voucherNumber,
+      orderId: ctx.orderId,
+      itemName: ctx.itemName,
+      amount: ctx.clientDebt,
+      maxAmount: ctx.clientDebt,
+      currency: ctx.currency,
+      clientName: ctx.clientName,
+      clientEmail: ctx.clientEmail,
+      paymentSystem: ctx.paymentSystem,
+      availableMethods: ['sbp', 'card'],
+      configured: this.isConfiguredFor(ctx.paymentSystem),
+    };
+  }
+
+  async createPaymentLink(
+    identity: {accountId: string; contactId: string},
+    bookingId: string,
+    input: {
+      amount: number;
+      method: CustomerPaymentMethod;
+      payerEmail?: string;
+      refererUrl?: string;
+      clientIp?: string;
+    },
+  ): Promise<CreateCustomerPaymentLinkResponse> {
+    if (input.method !== 'sbp' && input.method !== 'card') {
+      throw new Error('INVALID_PAYMENT_REQUEST');
+    }
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+      throw new Error('INVALID_PAYMENT_AMOUNT');
+    }
+
+    const ctx = await this.loadContext(identity, bookingId);
+    if (ctx.clientDebt <= 0) {
+      throw new Error('BOOKING_ALREADY_PAID');
+    }
+    const requestedAmount = Number(input.amount.toFixed(2));
+    if (requestedAmount < 1 || requestedAmount > ctx.clientDebt + 0.001) {
+      throw new Error('INVALID_PAYMENT_AMOUNT');
+    }
+    if (ctx.currency !== 'RUB') {
+      throw new Error('UNSUPPORTED_CURRENCY');
+    }
+
+    const payerEmail = (input.payerEmail?.trim() || ctx.clientEmail).trim();
+    if (!payerEmail || payerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)) {
+      throw new Error('INVALID_PAYMENT_EMAIL');
+    }
+
+    if (!this.isConfiguredFor(ctx.paymentSystem)) {
+      throw new Error('PAYMENT_GATEWAY_NOT_CONFIGURED');
+    }
+
+    const gatewayMethod = resolvePaymentGatewayMethod(input.method, ctx.paymentSystem);
+    const prepared = buildPreparedPaymentPayload(
+      ctx,
+      requestedAmount,
+      payerEmail,
+      gatewayMethod,
+      this.config.returnUrl,
+    );
+
+    // 1. Check 24-hour reusable payment link log (exact port of n8n "Найти прошлую ссылку" + "Ссылка ещё действует").
+    const reusable = this.store.findReusable(
+      prepared.orderId,
+      identity.contactId,
+      prepared.gatewayMethod,
+      prepared.amountKopecks,
+    );
+    if (reusable && isAllowedPaymentRedirectUrl(reusable.paymentUrl, this.config.allowedRedirectHosts)) {
+      this.store.record({
+        orderRef: prepared.orderId,
+        paymentMethod: prepared.gatewayMethod,
+        dealId: prepared.bitrixDealId,
+        contactId: identity.contactId,
+        amountKopecks: prepared.amountKopecks,
+        ok: true,
+        paymentUrl: reusable.paymentUrl,
+        gatewayOrderId: reusable.gatewayOrderId,
+        gatewayQrId: reusable.gatewayQrId,
+        loggedAt: new Date().toISOString(),
+      });
+      return {
+        redirectUrl: reusable.paymentUrl,
+        reused: true,
+        gatewayMethod: prepared.gatewayMethod,
+        orderId: prepared.orderId,
+        amount: prepared.amount,
+      };
+    }
+
+    // 2. If configured to bridge through n8n webhook, delegate with server-verified CRM payload.
+    if (this.config.mode === 'n8n') {
+      const result = await this.createViaN8nWebhook(prepared, input.refererUrl ?? '');
+      this.store.record({
+        orderRef: prepared.orderId,
+        paymentMethod: prepared.gatewayMethod,
+        dealId: prepared.bitrixDealId,
+        contactId: identity.contactId,
+        amountKopecks: prepared.amountKopecks,
+        ok: result.ok,
+        paymentUrl: result.url,
+        gatewayOrderId: result.gatewayOrderId,
+        gatewayQrId: result.gatewayQrId,
+        loggedAt: new Date().toISOString(),
+      });
+      if (!result.ok) throw new Error('PAYMENT_GATEWAY_ERROR');
+      return {
+        redirectUrl: result.url,
+        reused: false,
+        gatewayMethod: prepared.gatewayMethod,
+        orderId: prepared.orderId,
+        amount: prepared.amount,
+      };
+    }
+
+    // 3. Direct gateway mode (full native port of the n8n workflow: PayKeeper, Alfa-Bank Card Pre-Auth, Alfa-Bank SBP).
+    void this.recordBitrixConsent(prepared, input.refererUrl ?? '', input.clientIp ?? '');
+
+    let gatewayResult: GatewayCallResult;
+    if (prepared.gatewayMethod === 'paykeeper' || prepared.gatewayMethod === 'paykeeperqr') {
+      gatewayResult = await this.createViaPayKeeper(prepared);
+    } else if (prepared.gatewayMethod === 'registerpreauth.do') {
+      gatewayResult = await this.createViaAlfaBankCard(prepared);
+    } else {
+      gatewayResult = await this.createViaAlfaBankSbp(prepared);
+    }
+
+    this.store.record({
+      orderRef: prepared.orderId,
+      paymentMethod: prepared.gatewayMethod,
+      dealId: prepared.bitrixDealId,
+      contactId: identity.contactId,
+      amountKopecks: prepared.amountKopecks,
+      ok: gatewayResult.ok,
+      paymentUrl: gatewayResult.url,
+      gatewayOrderId: gatewayResult.gatewayOrderId,
+      gatewayQrId: gatewayResult.gatewayQrId,
+      loggedAt: new Date().toISOString(),
+    });
+
+    // Fire-and-forget CRM timeline comment & payment smart-process item (matching n8n post-response flow).
+    void this.logBitrixOutcome(prepared, gatewayResult);
+
+    if (!gatewayResult.ok) {
+      throw new Error('PAYMENT_GATEWAY_ERROR');
+    }
+
+    return {
+      redirectUrl: gatewayResult.url,
+      reused: false,
+      gatewayMethod: prepared.gatewayMethod,
+      orderId: prepared.orderId,
+      amount: prepared.amount,
+    };
+  }
+
+  private async createViaN8nWebhook(
+    prepared: PreparedPaymentPayload,
+    refererUrl: string,
+  ): Promise<GatewayCallResult> {
+    const webhookUrl = validateExternalHttpsUrl(this.config.n8nWebhookUrl);
+    if (!webhookUrl) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
+    try {
+      const response = await this.request(webhookUrl, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          method: prepared.gatewayMethod,
+          itemName: prepared.itemName,
+          orderId: prepared.orderId,
+          itemCode: prepared.itemCode,
+          clientDebt: prepared.debtText,
+          clientName: prepared.clientName,
+          clientPhone: prepared.clientPhone,
+          clientEmail: prepared.clientEmail,
+          supplierName: prepared.supplierName,
+          supplierPhone: prepared.supplierPhone,
+          supplierInn: prepared.supplierInn,
+          'tildaspec-referer': refererUrl,
+        }),
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      const rawText = (await response.text()).trim();
+      if (!response.ok || !isAllowedPaymentRedirectUrl(rawText, this.config.allowedRedirectHosts)) {
+        return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
+      }
+      return {
+        ok: true,
+        url: rawText,
+        baseUrl: rawText,
+        gatewayOrderId: '',
+        gatewayQrId: '',
+        kind: 'n8n',
+      };
+    } catch {
+      return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
+    }
+  }
+
+  private async createViaPayKeeper(prepared: PreparedPaymentPayload): Promise<GatewayCallResult> {
+    const isQr = prepared.gatewayMethod === 'paykeeperqr';
+    const kind = isQr ? 'PayKeeper через СБП' : 'PayKeeper банковской картой';
+    const base = validateExternalHttpsUrl(this.config.paykeeper.baseUrl);
+    if (!base) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+
+    const basicAuth = `Basic ${Buffer.from(`${this.config.paykeeper.username}:${this.config.paykeeper.password}`, 'utf8').toString('base64')}`;
+    try {
+      const tokenRes = await this.request(`${base.origin}/info/settings/token/`, {
+        method: 'GET',
+        headers: {Authorization: basicAuth},
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!tokenRes.ok) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+      const tokenBody: unknown = await tokenRes.json();
+      const token = isRow(tokenBody) ? cleanText(tokenBody['token']) : '';
+      if (!token) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+
+      const form = new URLSearchParams({
+        pay_amount: prepared.debtText,
+        clientid: prepared.clientName,
+        client_email: prepared.clientEmail,
+        client_phone: prepared.clientPhone,
+        orderid: prepared.orderId,
+        expiry: prepared.expiryDay,
+        lang: 'ru',
+        service_name: prepared.serviceName,
+        token,
+      });
+      const invoiceRes = await this.request(`${base.origin}/change/invoice/preview/`, {
+        method: 'POST',
+        headers: {
+          Authorization: basicAuth,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!invoiceRes.ok) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+      const invoiceBody: unknown = await invoiceRes.json();
+      const invoiceUrl = isRow(invoiceBody) ? cleanText(invoiceBody['invoice_url']) : '';
+      if (!invoiceUrl || !isAllowedPaymentRedirectUrl(invoiceUrl, this.config.allowedRedirectHosts)) {
+        return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+      }
+      const parsedInvoice = new URL(invoiceUrl);
+      parsedInvoice.searchParams.set('pstype', isQr ? 'sbp_default' : 'psb');
+      const finalUrl = parsedInvoice.toString();
+      const gatewayOrderId = parsedInvoice.pathname.split('/').filter(Boolean).pop() ?? '';
+      return {
+        ok: true,
+        url: finalUrl,
+        baseUrl: invoiceUrl,
+        gatewayOrderId,
+        gatewayQrId: '',
+        kind,
+      };
+    } catch {
+      return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+    }
+  }
+
+  private buildAlfaRequest(path: string, params: Record<string, string>): {url: string; body: string} | null {
+    const base = validateExternalHttpsUrl(this.config.alfabank.baseUrl);
+    if (!base) return null;
+    const url = new URL(path, base.origin);
+    const form = new URLSearchParams(params);
+    if (this.config.alfabank.token) {
+      form.set('token', this.config.alfabank.token);
+    } else if (this.config.alfabank.username && this.config.alfabank.password) {
+      form.set('userName', this.config.alfabank.username);
+      form.set('password', this.config.alfabank.password);
+    } else {
+      return null;
+    }
+    return {url: url.toString(), body: form.toString()};
+  }
+
+  private async createViaAlfaBankCard(prepared: PreparedPaymentPayload): Promise<GatewayCallResult> {
+    const kind = 'Альфа-Банк с холдированием';
+    const req = this.buildAlfaRequest('/payment/rest/registerPreAuth.do', {
+      orderNumber: prepared.orderNumber,
+      description: prepared.description,
+      amount: String(prepared.amountKopecks),
+      returnUrl: prepared.returnUrl,
+      email: prepared.clientEmail,
+      phone: prepared.clientPhone,
+      taxSystem: '2',
+      expirationDate: prepared.expiryDate,
+      orderBundle: prepared.orderBundle,
+    });
+    if (!req) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+
+    try {
+      const response = await this.request(req.url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: req.body,
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!response.ok) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+      const body: unknown = await response.json();
+      const formUrl = isRow(body) ? cleanText(body['formUrl']) : '';
+      const orderId = isRow(body) ? cleanText(body['orderId']) : '';
+      if (!formUrl || !isAllowedPaymentRedirectUrl(formUrl, this.config.allowedRedirectHosts)) {
+        return {ok: false, url: '', baseUrl: '', gatewayOrderId: orderId, gatewayQrId: '', kind};
+      }
+      return {ok: true, url: formUrl, baseUrl: formUrl, gatewayOrderId: orderId, gatewayQrId: '', kind};
+    } catch {
+      return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+    }
+  }
+
+  private async createViaAlfaBankSbp(prepared: PreparedPaymentPayload): Promise<GatewayCallResult> {
+    const kind = 'СБП Альфа-Банк';
+    const registerReq = this.buildAlfaRequest('/payment/rest/register.do', {
+      orderNumber: prepared.orderNumber,
+      description: prepared.description,
+      amount: String(prepared.amountKopecks),
+      returnUrl: prepared.returnUrl,
+      email: prepared.clientEmail,
+      phone: prepared.clientPhone,
+      taxSystem: '2',
+      expirationDate: prepared.expiryDate,
+      orderBundle: prepared.orderBundle,
+    });
+    if (!registerReq) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+
+    try {
+      const regRes = await this.request(registerReq.url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: registerReq.body,
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!regRes.ok) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+      const regBody: unknown = await regRes.json();
+      const orderId = isRow(regBody) ? cleanText(regBody['orderId']) : '';
+      if (!orderId) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+
+      const qrReq = this.buildAlfaRequest('/payment/rest/sbp/c2b/qr/dynamic/get.do', {
+        mdOrder: orderId,
+      });
+      if (!qrReq) return {ok: false, url: '', baseUrl: '', gatewayOrderId: orderId, gatewayQrId: '', kind};
+
+      const qrRes = await this.request(qrReq.url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: qrReq.body,
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      });
+      if (!qrRes.ok) return {ok: false, url: '', baseUrl: '', gatewayOrderId: orderId, gatewayQrId: '', kind};
+      const qrBody: unknown = await qrRes.json();
+      const payloadUrl = isRow(qrBody) ? cleanText(qrBody['payload']) : '';
+      const qrId = isRow(qrBody) ? cleanText(qrBody['qrId']) : '';
+      if (!payloadUrl || !isAllowedPaymentRedirectUrl(payloadUrl, this.config.allowedRedirectHosts)) {
+        return {ok: false, url: '', baseUrl: '', gatewayOrderId: orderId, gatewayQrId: qrId, kind};
+      }
+      return {ok: true, url: payloadUrl, baseUrl: payloadUrl, gatewayOrderId: orderId, gatewayQrId: qrId, kind};
+    } catch {
+      return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind};
+    }
+  }
+
+  private bitrixWebhookEndpoint(method: string): string | null {
+    const raw = this.config.bitrixWebhookUrl;
+    if (!raw) return null;
+    const parsed = validateExternalHttpsUrl(raw);
+    if (!parsed || parsed.hostname !== 'megapolus.bitrix24.ru' || !parsed.pathname.startsWith('/rest/')) {
+      return null;
+    }
+    return `${parsed.origin}${parsed.pathname.replace(/\/?$/, '/')}${method}`;
+  }
+
+  private async postBitrixWebhook(method: string, params: Record<string, string>): Promise<void> {
+    const endpoint = this.bitrixWebhookEndpoint(method);
+    if (!endpoint) return;
+    try {
+      await this.request(endpoint, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: new URLSearchParams(params).toString(),
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      });
+    } catch { /* CRM logging must never block or fail the client payment link. */ }
+  }
+
+  private async recordBitrixConsent(
+    prepared: PreparedPaymentPayload,
+    refererUrl: string,
+    clientIp: string,
+  ): Promise<void> {
+    await this.postBitrixWebhook('userconsent.consent.add', {
+      agreement_id: this.config.bitrixAgreementId,
+      url: refererUrl,
+      origin_id: prepared.tildaOrderId,
+      originator_id: prepared.clientEmail,
+      ip: clientIp,
+    });
+  }
+
+  private async logBitrixOutcome(
+    prepared: PreparedPaymentPayload,
+    result: GatewayCallResult,
+  ): Promise<void> {
+    const comment = result.ok
+      ? `Клиент выбрал способ оплаты ${result.kind}. Адрес ссылки на форму оплаты: ${result.baseUrl || result.url}`
+      : 'В процессе формирования ссылки на форму оплаты произошла ошибка. Клиент не смог оплатить путевку.';
+
+    await this.postBitrixWebhook('crm.timeline.comment.add', {
+      'fields[ENTITY_ID]': prepared.bitrixDealId,
+      'fields[ENTITY_TYPE]': 'deal',
+      'fields[COMMENT]': comment,
+    });
+
+    if (!result.ok) return;
+
+    if (prepared.gatewayMethod === 'registerpreauth.do') {
+      await this.postBitrixWebhook('crm.item.add', {
+        entityTypeId: this.config.bitrixCrmEntityTypeId,
+        'fields[ufCrm51_1664551459571]': this.config.bitrixPaymentSourceAlfa,
+        'fields[ufCrm51_1664552552396]': prepared.debtText,
+        'fields[parentId2]': prepared.bitrixDealId,
+        'fields[title]': result.gatewayOrderId,
+      });
+    } else if (prepared.gatewayMethod === 'register.do') {
+      await this.postBitrixWebhook('crm.item.add', {
+        entityTypeId: this.config.bitrixCrmEntityTypeId,
+        'fields[ufCrm51_1664551459571]': this.config.bitrixPaymentSourceSbp,
+        'fields[ufCrm51_1664552552396]': prepared.debtText,
+        'fields[parentId2]': prepared.bitrixDealId,
+        'fields[title]': result.gatewayOrderId,
+        'fields[ufCrm51_1667341876]': result.gatewayQrId,
+        'fields[ufCrm51_1667489483999]': result.gatewayOrderId,
+        'fields[ufCrm51_1667522402103]': '1',
+      });
+    }
+  }
+}
+
+interface GatewayCallResult {
+  ok: boolean;
+  url: string;
+  baseUrl: string;
+  gatewayOrderId: string;
+  gatewayQrId: string;
+  kind: string;
+}

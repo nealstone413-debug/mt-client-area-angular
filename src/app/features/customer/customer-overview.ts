@@ -2,6 +2,7 @@ import {TextFieldModule} from '@angular/cdk/text-field';
 import {HttpErrorResponse} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -12,18 +13,22 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MatSelectModule} from '@angular/material/select';
 import {firstValueFrom} from 'rxjs';
 import type {CustomerBookingDetail, CustomerMoney} from '../../../shared/customer-detail.models';
 import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
+import type {CustomerPaymentData} from '../../../shared/customer-payment.models';
 import type {PaymentMethod} from '../../../shared/portal.models';
 import {PortalStore} from '../../core/portal-store';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
+import {emailAddress} from '../../shared/form-validators';
 import {InlineLoader} from '../../shared/inline-loader';
 import {BookingCover} from './booking-cover';
 import {bookingSteps, type BookingStep} from './customer-booking-steps';
@@ -69,6 +74,7 @@ interface AggregatedPaymentItem {
     MatSelectModule,
     MatIconModule,
     MatRippleModule,
+    MatProgressBarModule,
     InlineLoader,
     BookingCover,
   ],
@@ -1093,7 +1099,11 @@ interface AggregatedPaymentItem {
                   Онлайн-оплата
                 </h2>
                 <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                  Онлайн-оплата пока не подключена. Отображаются актуальные данные из CRM.
+                  @if (paymentData()?.configured === false) {
+                    Онлайн-оплата временно недоступна — платёжный шлюз не настроен. Отображаются актуальные данные из CRM.
+                  } @else {
+                    Укажите сумму и способ оплаты — откроется защищённая страница банка.
+                  }
                 </p>
               </div>
 
@@ -1109,8 +1119,16 @@ interface AggregatedPaymentItem {
 
             <!-- Two-Pane Layout (matches PaymentsView 1-to-1) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
-              <!-- Left: Payment Summary & Checkout Preview -->
-              <section class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 space-y-6">
+              <!-- Left: Payment Summary & Checkout Form -->
+              <section
+                class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 space-y-6"
+                [attr.aria-busy]="paymentSubmitting()"
+              >
+                @if (paymentSubmitting()) {
+                  <div class="absolute inset-x-0 top-0">
+                    <mat-progress-bar mode="indeterminate" class="!h-1" />
+                  </div>
+                }
                 @if (result.bookings.length === 0) {
                   <div class="py-8 text-center space-y-4">
                     <div class="w-16 h-16 mx-auto rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center">
@@ -1216,16 +1234,28 @@ interface AggregatedPaymentItem {
                       </div>
                     </div>
 
-                    <form [formGroup]="paymentForm" class="space-y-6">
+                    <form [formGroup]="paymentForm" (ngSubmit)="submitCustomerPayment()" class="space-y-6">
                       <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
                         <mat-label>Сумма к оплате</mat-label>
-                        <input matInput type="number" formControlName="amount" class="tabular-nums" [readonly]="true" />
+                        <input
+                          matInput
+                          type="number"
+                          min="1"
+                          [max]="paymentMaxAmount()"
+                          step="any"
+                          formControlName="amount"
+                          class="tabular-nums"
+                        />
                         <span matTextSuffix>{{ currencySymbol(payCard.balance?.currency ?? 'RUB') }}</span>
+                        <mat-error>
+                          Укажите сумму от 1 {{ currencySymbol(payCard.balance?.currency ?? 'RUB') }} до остатка по бронированию
+                        </mat-error>
                       </mat-form-field>
 
                       <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
                         <mat-label>E-mail для чека</mat-label>
-                        <input matInput type="email" autocomplete="email" formControlName="payerEmail" [readonly]="true" />
+                        <input matInput type="email" autocomplete="email" formControlName="payerEmail" />
+                        <mat-error>Укажите корректный e-mail для получения чека</mat-error>
                       </mat-form-field>
 
                       <!-- Payment Method Tiles (matches PaymentsView) -->
@@ -1237,8 +1267,9 @@ interface AggregatedPaymentItem {
                           <button
                             type="button"
                             matRipple
-                            (click)="paymentMethod.set('sbp')"
-                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
+                            [disabled]="paymentSubmitting()"
+                            (click)="selectPaymentMethod('sbp')"
+                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between disabled:opacity-[0.6]"
                             [class]="
                               paymentMethod() === 'sbp'
                                 ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
@@ -1255,8 +1286,9 @@ interface AggregatedPaymentItem {
                           <button
                             type="button"
                             matRipple
-                            (click)="paymentMethod.set('card')"
-                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between"
+                            [disabled]="paymentSubmitting()"
+                            (click)="selectPaymentMethod('card')"
+                            class="p-5 rounded-3xl text-left transition-colors cursor-pointer h-24 flex flex-col justify-between disabled:opacity-[0.6]"
                             [class]="
                               paymentMethod() === 'card'
                                 ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
@@ -1269,25 +1301,62 @@ interface AggregatedPaymentItem {
                               <div class="text-xs opacity-80 mt-1">МИР, Visa, MC</div>
                             </div>
                           </button>
-
-
                         </div>
                       </div>
+
+                      @if (paymentSubmitError()) {
+                        <div
+                          role="alert"
+                          class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+                        >
+                          <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
+                          <span>{{ paymentSubmitError() }}</span>
+                        </div>
+                      }
+
+                      @if (readyPaymentUrl(); as payUrl) {
+                        <div
+                          role="status"
+                          class="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-medium flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <span class="flex items-center gap-2">
+                            <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">open_in_new</mat-icon>
+                            <span>Ссылка на оплату готова. Если переход не начался автоматически:</span>
+                          </span>
+                          <a
+                            [href]="payUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 px-4 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm font-semibold whitespace-nowrap"
+                          >
+                            <span>Перейти к оплате</span>
+                            <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">arrow_forward</mat-icon>
+                          </a>
+                        </div>
+                      }
 
                       <button
                         type="submit"
                         matRipple
-                        [disabled]="true"
+                        [disabled]="
+                          paymentSubmitting() ||
+                          paymentForm.invalid ||
+                          paymentMaxAmount() <= 0 ||
+                          paymentData()?.configured === false ||
+                          (payCard.detail ? financialsInconsistent(payCard.detail.financials) : false)
+                        "
+                        [attr.aria-busy]="paymentSubmitting()"
                         class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold m3-state disabled:opacity-[0.38] transition-colors cursor-pointer"
                       >
-                        <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">payments</mat-icon>
-                        <span>
-                          @if (payCard.balance; as bal) {
-                            Оплатить {{ formatMoney(bal) }}
-                          } @else {
-                            Оплатить
-                          }
-                        </span>
+                        @if (paymentSubmitting()) {
+                          <app-inline-loader [size]="20" label="Формирование ссылки на оплату" [decorative]="true" />
+                          <span>Формируем ссылку на оплату...</span>
+                        } @else {
+                          <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">payments</mat-icon>
+                          <span>
+                            Оплатить {{ formatMoney({amount: paymentForm.controls.amount.value || 0, currency: payCard.balance?.currency ?? 'RUB'}) }}
+                          </span>
+                        }
                       </button>
                     </form>
                   }
@@ -1490,6 +1559,12 @@ export class CustomerOverviewView {
   readonly downloadingDocIds = signal<ReadonlySet<string>>(new Set());
   readonly tourFilter = signal<TourFilter>('upcoming');
   readonly paymentMethod = signal<PaymentMethod>('sbp');
+  readonly paymentData = signal<CustomerPaymentData | null>(null);
+  readonly paymentSubmitting = signal(false);
+  readonly paymentSubmitError = signal<string | null>(null);
+  readonly readyPaymentUrl = signal<string | null>(null);
+  private paymentDataGen = 0;
+  private lastPaymentBookingId = '';
   readonly data = signal<Awaited<ReturnType<typeof this.fetchData>> | null>(null);
 
   readonly quickPrompts = [
@@ -1499,9 +1574,15 @@ export class CustomerOverviewView {
   ];
 
   readonly paymentForm = new FormGroup({
-    bookingId: new FormControl('', {nonNullable: true}),
-    amount: new FormControl<number>(0, {nonNullable: true}),
-    payerEmail: new FormControl('', {nonNullable: true}),
+    bookingId: new FormControl('', {nonNullable: true, validators: [Validators.required]}),
+    amount: new FormControl<number>(0, {
+      nonNullable: true,
+      validators: [Validators.required, Validators.min(1)],
+    }),
+    payerEmail: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, emailAddress, Validators.maxLength(254)],
+    }),
   });
 
   readonly chatScrollContainer = viewChild<ElementRef<HTMLElement>>('chatScrollContainer');
@@ -1831,6 +1912,16 @@ export class CustomerOverviewView {
     return unpaid.find((card) => card.id === chosenId) ?? unpaid[0] ?? null;
   });
 
+  readonly paymentMaxAmount = computed<number>(() => {
+    const selected = this.selectedPayBooking();
+    if (!selected) return 0;
+    const loaded = this.paymentData();
+    if (loaded && loaded.bookingId === selected.id && loaded.maxAmount > 0) {
+      return loaded.maxAmount;
+    }
+    return selected.balanceAmount;
+  });
+
   readonly totalRemainingMoney = computed<CustomerMoney | null>(() => {
     const unpaid = this.unpaidBookingCards();
     if (!unpaid.length) {
@@ -2011,9 +2102,16 @@ export class CustomerOverviewView {
       if (this.previousChatBookingId && id !== this.previousChatBookingId) this.chatForm.controls.text.reset();
       this.previousChatBookingId = id;
     });
+    const changeDetector = inject(ChangeDetectorRef);
+    this.paymentForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+
     effect(() => {
       this.store.externalBusy.set(
-        this.loading() || this.detailLoading() || this.contractLoading() || this.downloadingDocIds().size > 0,
+        this.loading() ||
+          this.detailLoading() ||
+          this.contractLoading() ||
+          this.paymentSubmitting() ||
+          this.downloadingDocIds().size > 0,
       );
     });
 
@@ -2032,12 +2130,21 @@ export class CustomerOverviewView {
       }
     });
 
+    // Keep amount validator max bound aligned with the live CRM remaining balance
+    effect(() => {
+      const maxAmount = this.paymentMaxAmount();
+      const amountControl = this.paymentForm.controls.amount;
+      amountControl.setValidators([Validators.required, Validators.min(1), Validators.max(Math.max(1, maxAmount))]);
+      amountControl.updateValueAndValidity({emitEvent: false});
+      changeDetector.markForCheck();
+    });
+
     // Keep selected payment booking synchronized with store.paymentFocusTourId and unpaid bookings
     effect(() => {
       const unpaid = this.unpaidBookingCards();
       const focusId = this.store.paymentFocusTourId();
       const email = this.data()?.profile.email ?? '';
-      if (email && this.paymentForm.controls.payerEmail.value !== email) {
+      if (email && !this.paymentForm.controls.payerEmail.dirty && this.paymentForm.controls.payerEmail.value !== email) {
         this.paymentForm.controls.payerEmail.setValue(email, {emitEvent: false});
       }
       if (unpaid.length > 0) {
@@ -2051,17 +2158,33 @@ export class CustomerOverviewView {
         if (this.paymentForm.controls.bookingId.value !== target.id) {
           this.paymentForm.controls.bookingId.setValue(target.id, {emitEvent: false});
         }
-        if (this.paymentForm.controls.amount.value !== target.balanceAmount) {
+        if (this.lastPaymentBookingId !== target.id) {
+          this.lastPaymentBookingId = target.id;
           this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
+          this.paymentForm.controls.amount.markAsPristine();
+          this.paymentSubmitError.set(null);
+          this.readyPaymentUrl.set(null);
         }
       }
     });
 
+    // Load live payment metadata (acquiring system, exact CRM debt, email) when opening Payments
+    effect(() => {
+      const section = this.store.activeSection();
+      const selected = this.selectedPayBooking();
+      if (section !== 'payments' || !selected) return;
+      void this.loadPaymentData(selected.id);
+    });
+
     const bookingIdSub = this.paymentForm.controls.bookingId.valueChanges.subscribe((id) => {
       this.selectedPaymentBookingId.set(id);
+      this.lastPaymentBookingId = id;
+      this.paymentSubmitError.set(null);
+      this.readyPaymentUrl.set(null);
       const target = this.unpaidBookingCards().find((c) => c.id === id);
       if (target) {
         this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
+        this.paymentForm.controls.amount.markAsPristine();
       }
     });
 
@@ -2182,6 +2305,99 @@ export class CustomerOverviewView {
   goToPayments(bookingId: string): void {
     this.selectedPaymentBookingId.set(bookingId);
     this.store.navigate('payments', bookingId);
+  }
+
+  selectPaymentMethod(method: PaymentMethod): void {
+    if (this.paymentSubmitting()) return;
+    this.paymentMethod.set(method);
+    this.paymentSubmitError.set(null);
+    this.readyPaymentUrl.set(null);
+  }
+
+  private async loadPaymentData(bookingId: string): Promise<void> {
+    const gen = ++this.paymentDataGen;
+    try {
+      const loaded = await firstValueFrom(this.api.getCustomerPaymentData(bookingId));
+      if (gen !== this.paymentDataGen || this.selectedPayBooking()?.id !== bookingId) return;
+      this.paymentData.set(loaded);
+      if (loaded.clientEmail && !this.paymentForm.controls.payerEmail.dirty) {
+        this.paymentForm.controls.payerEmail.setValue(loaded.clientEmail, {emitEvent: false});
+      }
+      if (loaded.amount > 0 && !this.paymentForm.controls.amount.dirty) {
+        this.paymentForm.controls.amount.setValue(loaded.amount, {emitEvent: false});
+      }
+    } catch {
+      if (gen === this.paymentDataGen) {
+        this.paymentData.set(null);
+      }
+    }
+  }
+
+  async submitCustomerPayment(): Promise<void> {
+    const booking = this.selectedPayBooking();
+    if (this.paymentSubmitting() || !booking) return;
+    if (this.paymentData()?.configured === false) {
+      this.paymentSubmitError.set('Онлайн-оплата временно недоступна. Пожалуйста, обратитесь к менеджеру.');
+      return;
+    }
+    this.paymentForm.markAllAsTouched();
+    if (this.paymentForm.invalid) return;
+
+    const amount = Number(this.paymentForm.controls.amount.value);
+    const payerEmail = this.paymentForm.controls.payerEmail.value.trim();
+    if (!Number.isFinite(amount) || amount < 1 || amount > this.paymentMaxAmount() + 0.001) {
+      this.paymentSubmitError.set('Проверьте сумму оплаты: она не должна превышать остаток по бронированию.');
+      return;
+    }
+
+    this.paymentSubmitting.set(true);
+    this.paymentSubmitError.set(null);
+    this.readyPaymentUrl.set(null);
+    try {
+      const response = await firstValueFrom(
+        this.api.createCustomerPaymentLink(booking.id, {
+          amount,
+          method: this.paymentMethod(),
+          payerEmail,
+        }),
+      );
+      let parsed: URL;
+      try {
+        parsed = new URL(response.redirectUrl);
+      } catch {
+        throw new Error('INVALID_REDIRECT_URL');
+      }
+      if (parsed.protocol !== 'https:') {
+        throw new Error('INVALID_REDIRECT_URL');
+      }
+      this.readyPaymentUrl.set(parsed.href);
+      window.location.assign(parsed.href);
+    } catch (error) {
+      const code =
+        error instanceof HttpErrorResponse && error.error && typeof error.error === 'object'
+          ? String((error.error as {error?: unknown}).error ?? '')
+          : '';
+      this.paymentSubmitError.set(this.paymentErrorMessage(code));
+    } finally {
+      this.paymentSubmitting.set(false);
+    }
+  }
+
+  private paymentErrorMessage(code: string): string {
+    switch (code) {
+      case 'PAYMENT_GATEWAY_NOT_CONFIGURED':
+        return 'Онлайн-оплата временно недоступна — платёжный шлюз не настроен.';
+      case 'INVALID_PAYMENT_AMOUNT':
+        return 'Указана некорректная сумма оплаты. Проверьте остаток по бронированию.';
+      case 'INVALID_PAYMENT_EMAIL':
+        return 'Укажите корректный e-mail для получения чека.';
+      case 'BOOKING_ALREADY_PAID':
+        return 'По данному бронированию задолженность отсутствует.';
+      case 'UNSUPPORTED_CURRENCY':
+        return 'Онлайн-оплата доступна только для бронирований в рублях (₽).';
+      default:
+        return 'Не удалось сформировать ссылку на оплату. Попробуйте ещё раз или обратитесь к менеджеру.';
+    }
   }
 
   isDownloadingDoc(fileId: string): boolean {

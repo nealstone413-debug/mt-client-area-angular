@@ -4,6 +4,11 @@ import {Observable, catchError, firstValueFrom, of, switchMap, tap, throwError} 
 import type {CustomerBookingDetail} from '../../../shared/customer-detail.models';
 import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
 import type {
+  CreateCustomerPaymentLinkRequest,
+  CreateCustomerPaymentLinkResponse,
+  CustomerPaymentData,
+} from '../../../shared/customer-payment.models';
+import type {
   AuthSessionResponse,
   BitrixConnectionStatus,
   CreatePaymentRequest,
@@ -259,6 +264,24 @@ export class Bitrix24Service {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<{viewUrl: string; expiresAt: string}>(
       `/api/customer/bookings/${encodeURIComponent(bookingId)}/contract-link`,
       ticketId ? {ticketId} : {},
+      {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  getCustomerPaymentData(bookingId: string): Observable<CustomerPaymentData> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<CustomerPaymentData>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-data`,
+      {headers: this.buildAuthHeaders(token)},
+    )));
+  }
+
+  createCustomerPaymentLink(
+    bookingId: string,
+    payload: CreateCustomerPaymentLinkRequest,
+  ): Observable<CreateCustomerPaymentLinkResponse> {
+    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<CreateCustomerPaymentLinkResponse>(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-link`,
+      payload,
       {headers: this.buildAuthHeaders(token)},
     )));
   }
