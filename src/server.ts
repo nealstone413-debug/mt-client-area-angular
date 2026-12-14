@@ -19,6 +19,7 @@ import {createCustomerContractPdf} from './server/customer-contract-pdf';
 import {ContractViewTickets} from './server/contract-view-tickets';
 import {CustomerCoverService} from './server/customer-cover';
 import {SessionStore} from './server/session-store';
+import {isTrustedSessionOrigin} from './server/request-origin';
 import {OpenLineChatService} from './server/openline-chat-service';
 import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
 import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
@@ -207,13 +208,7 @@ function requireClientSession(
     const fetchSite = req.get('Sec-Fetch-Site');
     const origin = req.get('Origin');
     const configuredOrigin = process.env['OPENLINE_AVATAR_BASE_URL'];
-    let matchesOrigin = false;
-    try {
-      const parsed = origin ? new URL(origin) : null;
-      matchesOrigin = Boolean(parsed && ((configuredOrigin && parsed.origin === new URL(configuredOrigin).origin) ||
-        (process.env['NODE_ENV'] !== 'production' && parsed.host === req.get('Host'))));
-    } catch { /* Invalid origins never pass validation. */ }
-    if ((origin && !matchesOrigin) || (fetchSite && fetchSite !== 'same-origin' && !matchesOrigin)) {
+    if (!isTrustedSessionOrigin({fetchSite, origin, configuredOrigin, host: req.get('Host'), production: process.env['NODE_ENV'] === 'production'})) {
       console.warn('Client session request rejected: origin check', {fetchSite: fetchSite ?? 'missing', originProvided: Boolean(origin)});
       res.status(403).json({error: 'Запрос отклонён.'});
       return;
