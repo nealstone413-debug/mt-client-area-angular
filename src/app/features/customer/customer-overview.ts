@@ -6,6 +6,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   computed,
   effect,
   inject,
@@ -1205,6 +1206,11 @@ interface AggregatedPaymentItem {
                         </mat-form-field>
                       }
 
+                      @if (paymentData(); as payment) {
+                        @if (payment.bookingId === payCard.id && payment.clientName) {
+                          <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">Заказчик: <strong class="text-[var(--md-sys-color-on-surface)]">{{ payment.clientName }}</strong></p>
+                        }
+                      }
                       <div class="space-y-2">
                         <div class="flex flex-wrap items-baseline justify-between gap-2 text-base tabular-nums">
                           @if (payCard.paid && payCard.price) {
@@ -1342,7 +1348,8 @@ interface AggregatedPaymentItem {
                           paymentSubmitting() ||
                           paymentForm.invalid ||
                           paymentMaxAmount() <= 0 ||
-                          paymentData()?.configured === false ||
+                          !paymentData()?.configured ||
+                          paymentData()?.bookingId !== payCard.id ||
                           (payCard.detail ? financialsInconsistent(payCard.detail.financials) : false)
                         "
                         [attr.aria-busy]="paymentSubmitting()"
@@ -1358,6 +1365,11 @@ interface AggregatedPaymentItem {
                           </span>
                         }
                       </button>
+                      <div class="text-center">
+                        <button type="button" matRipple (click)="openPaymentSafety()" class="inline-flex max-w-full items-center justify-center rounded-full px-4 py-2 text-sm font-medium leading-5 text-[var(--md-sys-color-primary)] underline underline-offset-2 m3-state cursor-pointer">
+                          Правила оплаты и безопасность платежей, конфиденциальность информации
+                        </button>
+                      </div>
                     </form>
                   }
                 }
@@ -1540,8 +1552,14 @@ interface AggregatedPaymentItem {
 })
 export class CustomerOverviewView {
   private readonly api = inject(Bitrix24Service);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   readonly store = inject(PortalStore);
+
+  async openPaymentSafety(): Promise<void> {
+    const [{MatDialog}, {PaymentSafetyDialog}] = await Promise.all([import('@angular/material/dialog'), import('./payment-safety-dialog')]);
+    this.injector.get(MatDialog).open(PaymentSafetyDialog, {width: 'calc(100vw - 32px)', maxWidth: '720px', maxHeight: 'calc(100dvh - 32px)', autoFocus: 'first-heading', restoreFocus: true});
+  }
   readonly logoutRequested = output<void>();
 
   readonly loading = signal(false);
@@ -2336,7 +2354,7 @@ export class CustomerOverviewView {
   async submitCustomerPayment(): Promise<void> {
     const booking = this.selectedPayBooking();
     if (this.paymentSubmitting() || !booking) return;
-    if (this.paymentData()?.configured === false) {
+    if (!this.paymentData()?.configured || this.paymentData()?.bookingId !== booking.id) {
       this.paymentSubmitError.set('Онлайн-оплата временно недоступна. Пожалуйста, обратитесь к менеджеру.');
       return;
     }

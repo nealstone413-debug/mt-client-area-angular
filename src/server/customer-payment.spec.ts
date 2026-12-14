@@ -1,9 +1,10 @@
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   CustomerPaymentService,
   buildPreparedPaymentPayload,
   detectPaymentSystemFromCrmValue,
   isAllowedPaymentRedirectUrl,
+  readCustomerPaymentConfig,
   resolvePaymentGatewayMethod,
   type CustomerPaymentConfig,
   type CustomerPaymentContext,
@@ -20,7 +21,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function makeConfig(overrides: Partial<CustomerPaymentConfig> = {}): CustomerPaymentConfig {
   return {
     vibeApiKey: 'test-vibe-key',
-    mode: 'direct',
+    modeSupported: true,
     defaultSystem: 'alpha',
     returnUrl: 'https://megapolus-tours.ru/crm-forms/success/?form=payment',
     allowedRedirectHosts: ['megapolus-tours4.server.paykeeper.ru', 'pay.alfabank.ru'],
@@ -35,7 +36,6 @@ function makeConfig(overrides: Partial<CustomerPaymentConfig> = {}): CustomerPay
       username: '',
       password: '',
     },
-    n8nWebhookUrl: '',
     bitrixWebhookUrl: 'https://megapolus.bitrix24.ru/rest/1/test-hook/',
     bitrixAgreementId: '17',
     bitrixCrmEntityTypeId: '146',
@@ -142,6 +142,11 @@ function createCrmMockFetch(
 }
 
 describe('customer-payment helpers', () => {
+  it('only enables direct gateways for supported configuration', () => {
+    expect(readCustomerPaymentConfig({PAYMENT_MODE: 'unsupported'}).modeSupported).toBe(false);
+    expect(readCustomerPaymentConfig({PAYMENT_MODE: 'direct'}).modeSupported).toBe(true);
+    expect(readCustomerPaymentConfig({}).modeSupported).toBe(true);
+  });
   it('maps client method and acquiring system to exact gateway methods', () => {
     expect(resolvePaymentGatewayMethod('card', 'psb')).toBe('paykeeper');
     expect(resolvePaymentGatewayMethod('sbp', 'psb')).toBe('paykeeperqr');
@@ -197,8 +202,11 @@ describe('customer-payment helpers', () => {
 
     expect(prepared.amount).toBe(15000.5);
     expect(prepared.amountKopecks).toBe(1500050);
-    expect(prepared.tildaOrderId).toBe('AE10821002');
+    expect(prepared.voucherRef).toBe('AE10821002');
     expect(prepared.bitrixDealId).toBe('4512');
+    const unusualOrder = buildPreparedPaymentPayload({...ctx, orderId: 'title|untrusted|9999'}, 1, 'receipt@example.ru', 'registerpreauth.do', 'https://example.com/return');
+    expect(unusualOrder.bitrixDealId).toBe('4512');
+    expect(unusualOrder.voucherRef).toBe('AE10821002');
     expect(prepared.expiryDay).toBe('2026-08-02');
     expect(prepared.expiryDate).toBe('2026-08-02T13:15:20');
 
@@ -236,6 +244,13 @@ describe('CustomerPaymentService', () => {
     while (stores.length) stores.pop()?.close();
   });
 
+  it('keeps gateways disabled for an unsupported legacy mode even with credentials', () => {
+    const config = readCustomerPaymentConfig({PAYMENT_MODE: 'unsupported', ALFABANK_TOKEN: 'test-token', PAYKEEPER_USER: 'user', PAYKEEPER_PASSWORD: 'password'});
+    const service = new CustomerPaymentService(config, createStore());
+    expect(service.isConfiguredFor('alpha')).toBe(false);
+    expect(service.isConfiguredFor('psb')).toBe(false);
+  });
+
   it('creates PayKeeper card & SBP links, appends pstype, and reuses active 24h links', async () => {
     const bitrixCalls: {method: string; params: Record<string, string>}[] = [];
     let tokenCalls = 0;
@@ -257,7 +272,9 @@ describe('CustomerPaymentService', () => {
       return jsonResponse({error: 'unexpected'}, 404);
     }, bitrixCalls);
 
-    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'psb'}), createStore(), mockFetch);
+    const store = createStore();
+    const record = vi.spyOn(store, 'record');
+    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'psb'}), store, mockFetch);
     const identity = {accountId: '101', contactId: '55'};
 
     const first = await service.createPaymentLink(identity, '4512', {
@@ -281,6 +298,8 @@ describe('CustomerPaymentService', () => {
     expect(second.redirectUrl).toBe(first.redirectUrl);
     expect(tokenCalls).toBe(1);
     expect(invoiceCalls).toBe(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({orderRef: 'AE10821002', dealId: '4512'}));
 
     // Switching to SBP generates a fresh link with pstype=sbp_default
     const sbp = await service.createPaymentLink(identity, '4512', {
@@ -362,30 +381,6 @@ describe('CustomerPaymentService', () => {
     expect(itemCall?.params['fields[ufCrm51_1667341876]']).toBe('QR-999');
     expect(itemCall?.params['fields[ufCrm51_1667489483999]']).toBe('sbp-order-777');
     expect(itemCall?.params['fields[ufCrm51_1667522402103]']).toBe('1');
-  });
-
-  it('supports n8n webhook bridge mode and validates returned redirect URL', async () => {
-    const mockFetch = createCrmMockFetch((url, init) => {
-      expect(url.toString()).toBe('https://n8n.megapolus.example/webhook/pay');
-      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      expect(body['method']).toBe('register.do');
-      expect(body['orderId']).toBe('AE10821002|4512');
-      expect(body['clientDebt']).toBe('5000');
-      expect(body['supplierInn']).toBe('7709123456');
-      return new Response('https://qr.nspk.ru/AD100099999999999999999999999999', {status: 200});
-    });
-
-    const service = new CustomerPaymentService(
-      makeConfig({mode: 'n8n', n8nWebhookUrl: 'https://n8n.megapolus.example/webhook/pay'}),
-      createStore(),
-      mockFetch,
-    );
-    const result = await service.createPaymentLink(
-      {accountId: '101', contactId: '55'},
-      '4512',
-      {amount: 5000, method: 'sbp', payerEmail: 'buyer@example.ru'},
-    );
-    expect(result.redirectUrl).toBe('https://qr.nspk.ru/AD100099999999999999999999999999');
   });
 
   it('enforces ownership, balance cap, email validation, and redirect host allowlist', async () => {

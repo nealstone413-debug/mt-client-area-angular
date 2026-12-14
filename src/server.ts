@@ -25,7 +25,7 @@ import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-con
 import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
 import {CustomerPaymentService, readCustomerPaymentConfig} from './server/customer-payment';
-import {PaymentLinkStore} from './server/payment-link-store';
+import {PaymentLinkStore, resolvePaymentDbPath} from './server/payment-link-store';
 import {
   buildDashboardBookingData,
   createInitialPortalStore,
@@ -76,16 +76,7 @@ const emailLogin = new EmailLogin(
 );
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
-const paymentDbCandidate = (process.env['PAYMENT_DB_PATH'] ?? '').trim() ||
-  (sessionDbPath && isAbsolute(sessionDbPath) ? `${sessionDbPath}.payments` : '');
-const paymentDbSafe =
-  paymentDbCandidate &&
-  isAbsolute(paymentDbCandidate) &&
-  !resolve(paymentDbCandidate).startsWith(resolve('public') + sep) &&
-  !resolve(paymentDbCandidate).startsWith(resolve('dist/app/browser') + sep)
-    ? paymentDbCandidate
-    : ':memory:';
-const paymentLinkStore = new PaymentLinkStore(paymentDbSafe);
+const paymentLinkStore = new PaymentLinkStore(resolvePaymentDbPath(process.env));
 function getCustomerPaymentService(): CustomerPaymentService {
   return new CustomerPaymentService(readCustomerPaymentConfig(process.env), paymentLinkStore);
 }

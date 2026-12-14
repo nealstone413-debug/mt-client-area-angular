@@ -1,7 +1,7 @@
 import {createRequire} from 'node:module';
 import type {DatabaseSync as DatabaseSyncType} from 'node:sqlite';
-import {closeSync, openSync} from 'node:fs';
-import {isAbsolute} from 'node:path';
+import {closeSync, fchmodSync, openSync, realpathSync} from 'node:fs';
+import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import type {PaymentGatewayMethod} from '../shared/customer-payment.models';
 
 // Resolve Node 24 built-in sqlite dynamically so Angular's server bundler cannot confuse it with npm sqlite.
@@ -30,7 +30,35 @@ export interface ReusablePaymentLink {
 
 const REUSE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Persistent journal for generated payment links with 24-hour idempotent reuse (ported from n8n payment_links_log). */
+/** Resolve existing ancestors too, so a symlink cannot place the journal in public assets. */
+function canonicalPath(path: string): string {
+  let current = resolve(path);
+  const missing: string[] = [];
+  for (;;) {
+    try { return join(realpathSync(current), ...missing.reverse()); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      missing.push(relative(parent, current));
+      current = parent;
+    }
+  }
+}
+
+export function resolvePaymentDbPath(env: NodeJS.ProcessEnv, cwd = process.cwd()): string {
+  const explicit = (env['PAYMENT_DB_PATH'] ?? '').trim();
+  const openline = (env['OPENLINE_DB_PATH'] ?? '').trim();
+  const candidate = explicit || (openline ? `${openline}.payments` : '');
+  if (!candidate || !isAbsolute(candidate) || candidate.includes('\0')) return ':memory:';
+  try {
+    const target = canonicalPath(candidate);
+    const publicRoots = [join(cwd, 'public'), join(cwd, 'dist/app/browser')].map(canonicalPath);
+    return publicRoots.some(root => target === root || target.startsWith(root + sep)) ? ':memory:' : target;
+  } catch { return ':memory:'; }
+}
+
+/** Persistent journal for generated payment links with 24-hour idempotent reuse. */
 export class PaymentLinkStore {
   private readonly db: DatabaseSyncType;
 
@@ -39,7 +67,8 @@ export class PaymentLinkStore {
       throw new Error('INVALID_PAYMENT_DATABASE_PATH');
     }
     if (path !== ':memory:') {
-      closeSync(openSync(path, 'a', 0o600));
+      const fd = openSync(path, 'a', 0o600);
+      try { fchmodSync(fd, 0o600); } finally { closeSync(fd); }
     }
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
@@ -84,9 +113,13 @@ export class PaymentLinkStore {
     const paymentUrl = String(row['payment_url'] ?? '');
     const loggedAt = String(row['logged_at'] ?? '');
     const loggedMs = Date.parse(loggedAt);
-    if (!paymentUrl || !Number.isFinite(loggedMs) || loggedMs + REUSE_TTL_MS <= nowMs) {
+    if (!paymentUrl || !Number.isFinite(loggedMs) || loggedMs > nowMs || loggedMs + REUSE_TTL_MS <= nowMs) {
       return null;
     }
+    try {
+      const url = new URL(paymentUrl);
+      if (url.protocol !== 'https:' || url.username || url.password) return null;
+    } catch { return null; }
     return {
       paymentUrl,
       gatewayOrderId: String(row['gateway_order_id'] ?? ''),
@@ -110,7 +143,7 @@ export class PaymentLinkStore {
         entry.contactId,
         entry.amountKopecks,
         entry.ok ? 1 : 0,
-        entry.paymentUrl,
+        entry.ok ? entry.paymentUrl : '',
         entry.gatewayOrderId,
         entry.gatewayQrId,
         entry.loggedAt,

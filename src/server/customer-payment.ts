@@ -147,7 +147,7 @@ export interface CustomerPaymentContext {
 
 export interface CustomerPaymentConfig {
   vibeApiKey: string;
-  mode: 'direct' | 'n8n';
+  modeSupported: boolean;
   defaultSystem: CustomerPaymentSystem;
   systemCrmField?: string;
   returnUrl: string;
@@ -163,7 +163,6 @@ export interface CustomerPaymentConfig {
     username: string;
     password: string;
   };
-  n8nWebhookUrl: string;
   bitrixWebhookUrl: string;
   bitrixAgreementId: string;
   bitrixCrmEntityTypeId: string;
@@ -187,11 +186,7 @@ export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env):
           : 'alpha';
 
   const rawMode = (env['PAYMENT_MODE'] ?? '').trim().toLowerCase();
-  const n8nWebhookUrl = (env['PAYMENT_N8N_WEBHOOK_URL'] ?? '').trim();
-  const mode: 'direct' | 'n8n' =
-    rawMode === 'n8n' || (!rawMode && !paykeeperConfigured && !alfaConfigured && Boolean(n8nWebhookUrl))
-      ? 'n8n'
-      : 'direct';
+  const modeSupported = !rawMode || rawMode === 'direct';
 
   const extraHosts = (env['PAYMENT_ALLOWED_REDIRECT_HOSTS'] ?? '')
     .split(',')
@@ -207,7 +202,7 @@ export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env):
 
   return {
     vibeApiKey: (env['VIBE_API_KEY'] ?? '').trim(),
-    mode,
+    modeSupported,
     defaultSystem,
     systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim() || undefined,
     returnUrl: (env['PAYMENT_RETURN_URL'] ?? 'https://megapolus-tours.ru/crm-forms/success/?form=payment').trim(),
@@ -223,7 +218,6 @@ export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env):
       username: (env['ALFABANK_USERNAME'] ?? '').trim(),
       password: (env['ALFABANK_PASSWORD'] ?? '').trim(),
     },
-    n8nWebhookUrl,
     bitrixWebhookUrl: (env['PAYMENT_BITRIX_WEBHOOK_URL'] ?? '').trim().replace(/\/?$/, '/'),
     bitrixAgreementId: (env['PAYMENT_BITRIX_AGREEMENT_ID'] ?? '17').trim() || '17',
     bitrixCrmEntityTypeId: (env['PAYMENT_BITRIX_ENTITY_TYPE_ID'] ?? '146').trim() || '146',
@@ -267,7 +261,7 @@ export interface PreparedPaymentPayload {
   amount: number;
   amountKopecks: number;
   orderId: string;
-  tildaOrderId: string;
+  voucherRef: string;
   bitrixDealId: string;
   orderNumber: string;
   description: string;
@@ -286,7 +280,7 @@ export interface PreparedPaymentPayload {
   supplierInn: string;
 }
 
-/** Builds the exact PayKeeper 54-ФЗ service_name and Alfa-Bank orderBundle payloads from the n8n workflow. */
+/** Builds PayKeeper fiscal details and Alfa-Bank order bundles. */
 export function buildPreparedPaymentPayload(
   ctx: CustomerPaymentContext,
   amount: number,
@@ -299,14 +293,13 @@ export function buildPreparedPaymentPayload(
   const debtText = String(normalizedAmount);
   const amountKopecks = Math.round(normalizedAmount * 100);
   const orderId = ctx.orderId;
-  const parts = orderId.split('|');
-  const tildaOrderId = parts[0] || ctx.bookingId;
-  const bitrixDealId = parts.slice(1).join('|') || ctx.bookingId;
+  const voucherRef = ctx.voucherNumber || ctx.bookingId;
+  const bitrixDealId = ctx.bookingId;
 
   const nowMsk = formatMoscowParts(now);
   const tomorrowMsk = formatMoscowParts(new Date(now.getTime() + 24 * 60 * 60 * 1000));
   const randomSuffix = String(randomInt(100, 1000));
-  const orderNumber = `${tildaOrderId}-${nowMsk.hour}${nowMsk.minute}${nowMsk.second}${randomSuffix}`;
+  const orderNumber = `${voucherRef}-${nowMsk.hour}${nowMsk.minute}${nowMsk.second}${randomSuffix}`;
   const expiryDay = `${tomorrowMsk.year}-${tomorrowMsk.month}-${tomorrowMsk.day}`;
   const expiryDate = `${expiryDay}T${tomorrowMsk.hour}:${tomorrowMsk.minute}:${tomorrowMsk.second}`;
 
@@ -361,7 +354,7 @@ export function buildPreparedPaymentPayload(
     amount: normalizedAmount,
     amountKopecks,
     orderId,
-    tildaOrderId,
+    voucherRef,
     bitrixDealId,
     orderNumber,
     description: `Оплата заявки № ${orderId}`,
@@ -389,9 +382,7 @@ export class CustomerPaymentService {
   ) {}
 
   isConfiguredFor(system: CustomerPaymentSystem): boolean {
-    if (this.config.mode === 'n8n') {
-      return Boolean(validateExternalHttpsUrl(this.config.n8nWebhookUrl));
-    }
+    if (!this.config.modeSupported) return false;
     if (system === 'psb') {
       return Boolean(
         validateExternalHttpsUrl(this.config.paykeeper.baseUrl) &&
@@ -597,26 +588,14 @@ export class CustomerPaymentService {
       this.config.returnUrl,
     );
 
-    // 1. Check 24-hour reusable payment link log (exact port of n8n "Найти прошлую ссылку" + "Ссылка ещё действует").
+    // Reuse a matching, unexpired payment link.
     const reusable = this.store.findReusable(
-      prepared.orderId,
+      ctx.voucherNumber,
       identity.contactId,
       prepared.gatewayMethod,
       prepared.amountKopecks,
     );
     if (reusable && isAllowedPaymentRedirectUrl(reusable.paymentUrl, this.config.allowedRedirectHosts)) {
-      this.store.record({
-        orderRef: prepared.orderId,
-        paymentMethod: prepared.gatewayMethod,
-        dealId: prepared.bitrixDealId,
-        contactId: identity.contactId,
-        amountKopecks: prepared.amountKopecks,
-        ok: true,
-        paymentUrl: reusable.paymentUrl,
-        gatewayOrderId: reusable.gatewayOrderId,
-        gatewayQrId: reusable.gatewayQrId,
-        loggedAt: new Date().toISOString(),
-      });
       return {
         redirectUrl: reusable.paymentUrl,
         reused: true,
@@ -626,32 +605,6 @@ export class CustomerPaymentService {
       };
     }
 
-    // 2. If configured to bridge through n8n webhook, delegate with server-verified CRM payload.
-    if (this.config.mode === 'n8n') {
-      const result = await this.createViaN8nWebhook(prepared, input.refererUrl ?? '');
-      this.store.record({
-        orderRef: prepared.orderId,
-        paymentMethod: prepared.gatewayMethod,
-        dealId: prepared.bitrixDealId,
-        contactId: identity.contactId,
-        amountKopecks: prepared.amountKopecks,
-        ok: result.ok,
-        paymentUrl: result.url,
-        gatewayOrderId: result.gatewayOrderId,
-        gatewayQrId: result.gatewayQrId,
-        loggedAt: new Date().toISOString(),
-      });
-      if (!result.ok) throw new Error('PAYMENT_GATEWAY_ERROR');
-      return {
-        redirectUrl: result.url,
-        reused: false,
-        gatewayMethod: prepared.gatewayMethod,
-        orderId: prepared.orderId,
-        amount: prepared.amount,
-      };
-    }
-
-    // 3. Direct gateway mode (full native port of the n8n workflow: PayKeeper, Alfa-Bank Card Pre-Auth, Alfa-Bank SBP).
     void this.recordBitrixConsent(prepared, input.refererUrl ?? '', input.clientIp ?? '');
 
     let gatewayResult: GatewayCallResult;
@@ -664,7 +617,7 @@ export class CustomerPaymentService {
     }
 
     this.store.record({
-      orderRef: prepared.orderId,
+      orderRef: ctx.voucherNumber,
       paymentMethod: prepared.gatewayMethod,
       dealId: prepared.bitrixDealId,
       contactId: identity.contactId,
@@ -676,7 +629,7 @@ export class CustomerPaymentService {
       loggedAt: new Date().toISOString(),
     });
 
-    // Fire-and-forget CRM timeline comment & payment smart-process item (matching n8n post-response flow).
+    // Record the gateway result in CRM without delaying the payment response.
     void this.logBitrixOutcome(prepared, gatewayResult);
 
     if (!gatewayResult.ok) {
@@ -690,50 +643,6 @@ export class CustomerPaymentService {
       orderId: prepared.orderId,
       amount: prepared.amount,
     };
-  }
-
-  private async createViaN8nWebhook(
-    prepared: PreparedPaymentPayload,
-    refererUrl: string,
-  ): Promise<GatewayCallResult> {
-    const webhookUrl = validateExternalHttpsUrl(this.config.n8nWebhookUrl);
-    if (!webhookUrl) return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
-    try {
-      const response = await this.request(webhookUrl, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          method: prepared.gatewayMethod,
-          itemName: prepared.itemName,
-          orderId: prepared.orderId,
-          itemCode: prepared.itemCode,
-          clientDebt: prepared.debtText,
-          clientName: prepared.clientName,
-          clientPhone: prepared.clientPhone,
-          clientEmail: prepared.clientEmail,
-          supplierName: prepared.supplierName,
-          supplierPhone: prepared.supplierPhone,
-          supplierInn: prepared.supplierInn,
-          'tildaspec-referer': refererUrl,
-        }),
-        signal: AbortSignal.timeout(30_000),
-        redirect: 'error',
-      });
-      const rawText = (await response.text()).trim();
-      if (!response.ok || !isAllowedPaymentRedirectUrl(rawText, this.config.allowedRedirectHosts)) {
-        return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
-      }
-      return {
-        ok: true,
-        url: rawText,
-        baseUrl: rawText,
-        gatewayOrderId: '',
-        gatewayQrId: '',
-        kind: 'n8n',
-      };
-    } catch {
-      return {ok: false, url: '', baseUrl: '', gatewayOrderId: '', gatewayQrId: '', kind: 'n8n'};
-    }
   }
 
   private async createViaPayKeeper(prepared: PreparedPaymentPayload): Promise<GatewayCallResult> {
@@ -936,7 +845,7 @@ export class CustomerPaymentService {
     await this.postBitrixWebhook('userconsent.consent.add', {
       agreement_id: this.config.bitrixAgreementId,
       url: refererUrl,
-      origin_id: prepared.tildaOrderId,
+      origin_id: prepared.voucherRef,
       originator_id: prepared.clientEmail,
       ip: clientIp,
     });
