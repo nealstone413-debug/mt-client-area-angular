@@ -1,0 +1,3671 @@
+{
+  "name": "Прием оповещений и отправка запросов по платежам",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "paykeeper-payment-notification",
+        "options": {}
+      },
+      "id": "eb1ec6e5-8f8a-4742-8270-f903705710ca",
+      "name": "Получение оповещения о платеже",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        32
+      ],
+      "webhookId": "0a7cc059-71f6-4a37-9358-8941844aa8b7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrixRestBase",
+              "name": "bitrixRestBase",
+              "value": "https://megapolus.bitrix24.ru/rest/11/pbjl5ed8q1303lh0/",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "4315996d-55fd-4b3e-82e4-d5cdd8a80d50",
+      "name": "Настройки Битрикс24",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id",
+              "name": "id",
+              "value": "={{ $json.body.id }}",
+              "type": "string"
+            },
+            {
+              "id": "stageId",
+              "name": "stageId",
+              "value": "={{ $json.body.stageId }}",
+              "type": "string"
+            },
+            {
+              "id": "paymentSysId",
+              "name": "paymentSysId",
+              "value": "={{ $json.body.paymentSysId }}",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "name": "amount",
+              "value": "={{ $json.body.amount }}",
+              "type": "string"
+            },
+            {
+              "id": "partial",
+              "name": "partial",
+              "value": "={{ $json.body.partial }}",
+              "type": "string"
+            },
+            {
+              "id": "sum",
+              "name": "sum",
+              "value": "={{ $json.body.sum }}",
+              "type": "string"
+            },
+            {
+              "id": "batchDate",
+              "name": "batchDate",
+              "value": "={{ !$json.body.batch_date ? \"\" : (String($json.body.batch_date).includes(\".\") ? String($json.body.batch_date) : (String($json.body.batch_date).includes(\"-\") ? DateTime.fromISO(String($json.body.batch_date)).toFormat(\"dd.MM.yyyy\") : DateTime.fromMillis(Number($json.body.batch_date)).toFormat(\"dd.MM.yyyy\"))) }}",
+              "type": "string"
+            },
+            {
+              "id": "orderid",
+              "name": "orderid",
+              "value": "={{ $json.body.orderid }}",
+              "type": "string"
+            },
+            {
+              "id": "orderId",
+              "name": "orderId",
+              "value": "={{ $json.body.orderId }}",
+              "type": "string"
+            },
+            {
+              "id": "qrId",
+              "name": "qrId",
+              "value": "={{ $json.body.qrId }}",
+              "type": "string"
+            },
+            {
+              "id": "ps_id",
+              "name": "ps_id",
+              "value": "={{ $json.body.ps_id }}",
+              "type": "string"
+            },
+            {
+              "id": "action",
+              "name": "action",
+              "value": "={{ $json.body.action }}",
+              "type": "string"
+            },
+            {
+              "id": "crmItemId",
+              "name": "crmItemId",
+              "value": "={{ $json.body.crmItemId }}",
+              "type": "string"
+            },
+            {
+              "id": "payToken",
+              "name": "payToken",
+              "value": "={{ $json.body.token }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2831cea4-36ae-45aa-905e-6fb379f76dcb",
+      "name": "Оповещение",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        384,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dedup_key",
+              "name": "dedup_key",
+              "value": "={{ [String($json.id || \"\"), String($json.stageId || \"\"), String($json.action || \"\")].join(\"|\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1f0a55f9-6a1e-4a4b-9c1c-6a9d0f0a1b01",
+      "name": "Ключ оповещения",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": "",
+              "id": "ee5cb41d-19c3-4cd0-bb62-6b6bf808a90f"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "5c2b1d47-2c5f-4bb3-9e0e-77d2b3c8a902",
+      "name": "Проверить оповещение",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "dedup_key",
+              "keyValue": "={{ $json.dedup_key }}"
+            }
+          ]
+        }
+      },
+      "id": "a3b4c5d6-e7f8-4a90-b1c2-d3e4f5a6b704",
+      "name": "Уже обработан",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "duplicate",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.id }}",
+            "stage_id": "={{ $json.stageId }}",
+            "action": "={{ $json.action }}",
+            "payment_system": "={{ $json.paymentSysId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c5d6e7f8-a9b0-4c12-d3e4-f5a6b7c8d906",
+      "name": "Записать повтор",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "dedup_key",
+              "keyValue": "={{ $json.dedup_key }}"
+            }
+          ]
+        }
+      },
+      "id": "b4c5d6e7-f8a9-4b01-c2d3-e4f5a6b7c805",
+      "name": "Новый колбэк",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "processing",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.id }}",
+            "stage_id": "={{ $json.stageId }}",
+            "action": "={{ $json.action }}",
+            "payment_system": "={{ $json.paymentSysId }}",
+            "processed_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d6e7f8a9-b0c1-4d23-e4f5-a6b7c8d9e007",
+      "name": "Записать приём",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists"
+                    },
+                    "rightValue": "",
+                    "id": "b89f0f05-847f-4d9c-92e3-5e8d4c771174"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Колбэк PayKeeper"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Альфа-Банк",
+                    "id": "2933a952-58c3-4023-96ab-93c056502a8c"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "1116c645-d1bc-4b74-8104-e2119d5e8744"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Новый",
+                    "id": "b4a81541-e960-4593-9707-cf7f5b8059b1"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check: Альфа-Банк / Новый"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Альфа-Банк",
+                    "id": "cbd1ab28-83a2-4776-b65b-85f30fb198e0"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "3d5c1bf0-ee65-4a2a-a95d-2ad264d1ce48"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Обработать платеж",
+                    "id": "e697ba4a-7a7a-492f-81a5-c0dc38aac278"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check: Альфа-Банк / Обработать"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "СБП",
+                    "id": "1560791d-b64b-49d9-8648-d70dcc954aa4"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "e6393d87-4c2e-464d-99f3-37e0ddab964b"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Новый",
+                    "id": "02711d5f-3a29-49ec-8b14-5cac7a9f7f90"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check: СБП / Новый"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "СБП",
+                    "id": "f2df8963-684a-49e4-83a6-7c7677c6ac30"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "72bdbc05-d19c-42df-a57c-13375fa94faf"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Обработать платеж",
+                    "id": "aba311a4-e594-4950-a58d-89a571f945c8"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check: СБП / Обработать"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "PayKeeper",
+                    "id": "35976ae4-a39e-4c09-abe1-2794f05e285b"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Авторизован/Захолдирован",
+                    "id": "01305bb9-1a48-42e4-9561-ed910bc28f26"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "98d0da61-7ca1-4388-8ad4-5b3245afd9a2"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check PK: Захолдирован"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "PayKeeper",
+                    "id": "d2d7fe84-a5ae-4b65-a60f-c99f2a719a34"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Обработать платеж",
+                    "id": "a5d961f4-8fa9-4209-a6d2-77af83c67fd4"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "e8fc1f37-ba0c-4b04-afa5-70ffbe40bd56"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check PK: Обработать"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "СБП (PayKeeper)",
+                    "id": "e25152a1-50e9-4a62-a6cc-3f9581da6b78"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Общее/Новый",
+                    "id": "83dfe774-b524-40fd-9df0-df4087b151d2"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check",
+                    "id": "47cc497e-ddb8-4c65-bea5-feac70aa4d17"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Check PK: СБП Новый"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "PayKeeper",
+                    "id": "2060af62-402c-4542-bba5-799fb5ce9eb1"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция возврата",
+                    "id": "756a21f0-74cc-483f-8069-f7c67b4e65fc"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PayKeeper: возврат"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "PayKeeper",
+                    "id": "89fec8da-68e6-41f9-82aa-8b0dfd7fa97a"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция списания",
+                    "id": "641e70c9-3ec7-44da-a34e-fcc0a8937772"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "accept",
+                    "id": "28edf95b-bb88-4f20-aa5a-fdac54423257"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PayKeeper: списание"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Альфа-Банк",
+                    "id": "53a5dba0-2bf9-452c-80d2-04e059a78859"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция списания",
+                    "id": "d60b3000-9958-4a4e-960d-73af7a53a062"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "accept",
+                    "id": "dab7f720-d80d-45ef-bfd0-2cfc0f485ba7"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Альфа-Банк: списание"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.paymentSysId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Альфа-Банк",
+                    "id": "84026381-1c0c-4d17-b0ea-ca497a7d4728"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция возврата",
+                    "id": "034c6819-dfd0-4067-850b-ddd3b38c687e"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Альфа-Банк: возврат"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Колбэк вне маршрутов"
+        }
+      },
+      "id": "a655b48d-a632-4d84-9f7c-3eae04816b52",
+      "name": "PayKeeper или Альфа-Банк",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1504,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.ps_id }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    },
+                    "rightValue": "97"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Банковская карта"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.ps_id }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "97"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "СБП"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "969cc587-d101-41ac-aea5-c06e64f6c149",
+      "name": "Банковская карта или СБП",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        688,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[ufCrm51_1664551459571]",
+              "value": "7945"
+            },
+            {
+              "name": "fields[ufCrm51_1664551854877]",
+              "value": "={{ $(\"Оповещение\").first().json.batchDate }}"
+            },
+            {
+              "name": "fields[ufCrm51_1664552552396]",
+              "value": "={{ $(\"Оповещение\").first().json.sum }}"
+            },
+            {
+              "name": "fields[parentId2]",
+              "value": "={{ String($(\"Оповещение\").first().json.orderid || \"\").split(\"|\")[1] || \"\" }}"
+            },
+            {
+              "name": "fields[title]",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "74edb76d-2485-483f-a8ab-435494b114d4",
+      "name": "Создание платежа PayKeeper — карта",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[ufCrm51_1664551459571]",
+              "value": "8595"
+            },
+            {
+              "name": "fields[ufCrm51_1664552552396]",
+              "value": "={{ $(\"Оповещение\").first().json.sum }}"
+            },
+            {
+              "name": "fields[parentId2]",
+              "value": "={{ String($(\"Оповещение\").first().json.orderid || \"\").split(\"|\")[1] || \"\" }}"
+            },
+            {
+              "name": "fields[title]",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            },
+            {
+              "name": "fields[ufCrm51_1667522402103]",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "803fcea0-46ea-4996-a2a3-66139765397e",
+      "name": "Создание платежа PayKeeper — СБП",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "d864d8ec-cb18-4b81-a3f0-7523510f9dbe",
+      "name": "Ожидание 10 секунд (СБП)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        -128
+      ],
+      "webhookId": "22290f8a-e129-4887-9a2d-24849ec661c2"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "bbdd58ec-9f58-478e-892f-2edefbb7405b",
+      "name": "Проверка списания PayKeeper (СБП)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        -128
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fop_receipt_key }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "24cc8100-da31-427b-94eb-bbe86c23ed63",
+      "name": "Распечатан чек оплаты (СБП)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:SUCCESS"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Создание платежа PayKeeper — СБП\").first().json.result.item.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e18c330e-a57f-49b9-a380-23a4895f68c9",
+      "name": "Обновление статуса платежа (СБП)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2480,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "0b1c2d3e-4f50-4a61-b7c8-d9e0f1a2b310",
+      "name": "Ожидание 30 секунд (СБП)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        -192
+      ],
+      "webhookId": "609e4026-3689-4cb3-b9e9-16cfae0d5472"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-4a81-c9d0-e1f2a3b4c512",
+      "name": "Повторная проверка списания PayKeeper (СБП)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2032,
+        -192
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fop_receipt_key }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "3c4d5e6f-7081-4a92-d0e1-f2a3b4c5d613",
+      "name": "Распечатан чек оплаты (СБП) — повтор",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2256,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Чек СБП не появился в PayKeeper после двух проверок",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"id=\" + $(\"Оповещение\").first().json.id + \", sum=\" + $(\"Оповещение\").first().json.sum }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4d5e6f70-8192-4a03-e1f2-a3b4c5d6e714",
+      "name": "Сбой: чек СБП не распечатан",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__Адрес отправителя__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Адрес получателя сигналов__>",
+        "subject": "={{ \"Сбой обработки платежа: \" + $json.reason }}",
+        "html": "={{ \"<p><b>\" + $json.reason + \"</b></p><p>\" + $json.details + \"</p><p>Время: \" + $now.toISO() + \"</p>\" }}",
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f01-4a12-6f70-8192a3b4c529",
+      "name": "Письмо о сбое",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1152,
+        -64
+      ],
+      "webhookId": "9429f741-56c9-4d5e-9995-63719b938d29",
+      "credentials": {
+        "smtp": {
+          "id": "p4yUuetpsNeYGOcC",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Оповещение\").first().json.qrId }}",
+              "operator": {
+                "type": "string",
+                "operation": "notExists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "aca3598b-7687-448a-96db-84eb7d133301",
+      "name": "Запрос по заказу с QR-кодом или без",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        688,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://pay.alfabank.ru/payment/rest/getOrderStatusExtended.do",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "userName",
+              "value": "megapolus_tours-api"
+            },
+            {
+              "name": "orderId",
+              "value": "={{ $(\"Оповещение\").first().json.orderId }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "7c4f09f9-44c7-446f-8a61-919c65ae457d",
+      "name": "Запрос состояния заказа в Альфа-Банк",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        64
+      ],
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "PfkjdQpBRyf7USLg",
+          "name": "Альфа-Банк API (Andrei K)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.orderStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Платеж захолдирован"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.orderStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "2"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Платеж оплачен"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "f12593c0-7abb-4a63-a7ed-e48c07bb80d9",
+      "name": "Статус платежа",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1136,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:PREPARATION"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f25af296-796f-4055-9005-936874f944c8",
+      "name": "Статус платежа — захолдирован",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:SUCCESS"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "86466476-eb58-41b8-b85e-533a2932ee69",
+      "name": "Статус платежа — оплачен",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Альфа-Банк вернул статус заказа, который не соответствует ни холду, ни оплате",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"id=\" + $(\"Оповещение\").first().json.id + \", stageId=\" + $(\"Оповещение\").first().json.stageId + \", orderStatus=\" + String($json.orderStatus) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e6f7081-9203-4a14-f2a3-b4c5d6e7f815",
+      "name": "Сбой: статус Альфа-Банка не распознан",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1360,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "8bc1ca30-5882-4856-b391-d916eb1e1893",
+      "name": "Проверка списания PayKeeper по заказу",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        688,
+        448
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.fop_receipt_key }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists"
+                    },
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Распечатан чек оплаты"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.refund_1_cart_updated }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "true"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Возврат обработан"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Ничего не подтверждено"
+        }
+      },
+      "id": "6e2ed89e-aa62-40f0-ac70-2a9e549dd131",
+      "name": "Операция списания или возврата",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        912,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:SUCCESS"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.crmItemId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7da7b08-a3c3-4cf8-9a89-714c8f26d9e4",
+      "name": "Обновление статуса платежа (списание)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1136,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:1"
+            },
+            {
+              "name": "fields[ufCrm51_1675108112323]",
+              "value": "8165"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.crmItemId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa45d3ac-5459-4c6c-8ac4-0e5211fc27ee",
+      "name": "Обновление статуса платежа (возврат)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1136,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Проверка PayKeeper не подтвердила ни чек, ни возврат",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"id=\" + $(\"Оповещение\").first().json.id + \", stageId=\" + $(\"Оповещение\").first().json.stageId + \", crmItemId=\" + $(\"Оповещение\").first().json.crmItemId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f708192-a314-4b25-a3b4-c5d6e7f80916",
+      "name": "Сбой: операция PayKeeper не распознана",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1136,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция возврата"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Возврат"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция списания"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Списание"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Операция не распознана"
+        }
+      },
+      "id": "708192a3-b425-4c36-b4c5-d6e7f8091a17",
+      "name": "Возврат или списание в PayKeeper",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        688,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://megapolus-tours4.server.paykeeper.ru/change/payment/reverse/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            },
+            {
+              "name": "amount",
+              "value": "={{ $(\"Оповещение\").first().json.amount }}"
+            },
+            {
+              "name": "partial",
+              "value": "={{ $(\"Оповещение\").first().json.partial }}"
+            },
+            {
+              "name": "token",
+              "value": "={{ $(\"Оповещение\").first().json.payToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8474328e-df35-4fd6-86b4-97ac52f6a264",
+      "name": "Возврат в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        112
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "309c069b-e192-4d68-b7ee-08c61473787b",
+      "name": "Ожидание 10 секунд (возврат)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        112
+      ],
+      "webhookId": "89dfca2b-c33a-412a-a913-aa82f32b1b49"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "4db12716-2684-4388-be95-59c5180edf05",
+      "name": "Проверка возврата в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        112
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.refund_1_cart_updated }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "true"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "12cce2ed-64f1-4917-817a-f60255128804",
+      "name": "Возврат обработан",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:1"
+            },
+            {
+              "name": "fields[ufCrm51_1675108112323]",
+              "value": "8165"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.crmItemId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "23c429e1-36b5-48dc-8bab-d711a84395ad",
+      "name": "Статус платежа — возврат",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2480,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "8192a3b4-c536-4d47-c5d6-e7f8091a2b18",
+      "name": "Ожидание 30 секунд (возврат)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        96
+      ],
+      "webhookId": "fba99d6a-3252-42c5-a4aa-bd5fd31815f5"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "92a3b4c5-d647-4e58-d6e7-f8091a2b3c20",
+      "name": "Повторная проверка возврата в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2032,
+        96
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.refund_1_cart_updated }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "true"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "a3b4c5d6-e758-4f69-e7f8-091a2b3c4d21",
+      "name": "Возврат обработан — повтор",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2256,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Возврат или списание в PayKeeper не подтвердились после двух проверок",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"id=\" + $(\"Оповещение\").first().json.id + \", stageId=\" + $(\"Оповещение\").first().json.stageId + \", crmItemId=\" + $(\"Оповещение\").first().json.crmItemId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f8091a2b-3cad-44be-3c4d-5e6f70819226",
+      "name": "Сбой: операция PayKeeper не подтверждена",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://megapolus-tours4.server.paykeeper.ru/change/payment/capture/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.id }}"
+            },
+            {
+              "name": "token",
+              "value": "={{ $(\"Оповещение\").first().json.payToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d0590e8d-2275-42a4-a95c-7d06f4cda152",
+      "name": "Списание в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        576
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "a0993f4d-90f0-4dbc-8dc4-edada40e8e78",
+      "name": "Ожидание 10 секунд (списание)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        576
+      ],
+      "webhookId": "8f7566e3-80ac-45c9-a923-8516f72a2acc"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "bb5b3a50-8276-4492-bb7f-971ce3d5c448",
+      "name": "Проверка списания в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        576
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fop_receipt_key }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "bd98d697-a563-4ed2-8f3d-b1b878021ac8",
+      "name": "Чек списания распечатан",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:SUCCESS"
+            },
+            {
+              "name": "id",
+              "value": "={{ $(\"Оповещение\").first().json.crmItemId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b9ea3d6f-903a-4da5-8a40-57b1019d6497",
+      "name": "Статус платежа — списание",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2480,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "c5d6e7f8-097a-418b-091a-2b3c4d5e6f23",
+      "name": "Ожидание 30 секунд (списание)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        448
+      ],
+      "webhookId": "39b38fa1-71f9-4c5e-b18f-8496fe2f5869"
+    },
+    {
+      "parameters": {
+        "url": "=https://megapolus-tours4.server.paykeeper.ru/info/options/byid/?id={{ $(\"Оповещение\").first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "id": "d6e7f809-1a8b-429c-1a2b-3c4d5e6f7024",
+      "name": "Повторная проверка списания в PayKeeper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2032,
+        448
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "VthrM4LdsvSdYJrJ",
+          "name": "PayKeeper Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fop_receipt_key }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "e7f8091a-2b9c-43ad-2b3c-4d5e6f708125",
+      "name": "Чек списания распечатан — повтор",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2256,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция списания"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Списание"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Оповещение\").first().json.stageId }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Операция возврата"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Возврат"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Операция не распознана"
+        }
+      },
+      "id": "091a2b3c-4dbe-44cf-4d5e-6f708192a327",
+      "name": "Списание или возврат в Альфа-Банк",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        688,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://pay.alfabank.ru/payment/rest/deposit.do",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "userName",
+              "value": "megapolus_tours-api"
+            },
+            {
+              "name": "orderId",
+              "value": "={{ $(\"Оповещение\").first().json.orderId }}"
+            },
+            {
+              "name": "amount",
+              "value": "={{ Number($(\"Оповещение\").first().json.amount) * 100 }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "df748811-29c0-44e4-94f6-336808315ca9",
+      "name": "Списание в Альфа-Банк",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        640
+      ],
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "PfkjdQpBRyf7USLg",
+          "name": "Альфа-Банк API (Andrei K)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.data) }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "\"errorCode\":\"0\""
+            },
+            {
+              "leftValue": "={{ String($json.data) }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "\"errorCode\": \"0\""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "3d8768b1-46fc-4e6e-b387-7f7b6a55e23f",
+      "name": "Ответ Альфа-Банка — успех (списание)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1136,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/bizproc.workflow.start",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "TEMPLATE_ID",
+              "value": "1119"
+            },
+            {
+              "name": "DOCUMENT_ID[0]",
+              "value": "crm"
+            },
+            {
+              "name": "DOCUMENT_ID[1]",
+              "value": "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic"
+            },
+            {
+              "name": "DOCUMENT_ID[2]",
+              "value": "=DYNAMIC_146_{{ $(\"Оповещение\").first().json.id }}"
+            },
+            {
+              "name": "PARAMETERS[htmlString]",
+              "value": "={{ $json.data }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "370d5f73-7f29-4559-a5b8-1ee55395aa35",
+      "name": "Запуск бизнес-процесса (списание)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://pay.alfabank.ru/payment/rest/reverse.do",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "userName",
+              "value": "megapolus_tours-api"
+            },
+            {
+              "name": "orderId",
+              "value": "={{ $(\"Оповещение\").first().json.orderId }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "bf2a42b9-e55b-467f-9fb9-75a7ffbd71be",
+      "name": "Возврат в Альфа-Банк",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        912,
+        832
+      ],
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "PfkjdQpBRyf7USLg",
+          "name": "Альфа-Банк API (Andrei K)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.data) }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "\"errorCode\":\"0\""
+            },
+            {
+              "leftValue": "={{ String($json.data) }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "\"errorCode\": \"0\""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "c0b4c34a-6265-4ed5-bad1-90f4545afdb6",
+      "name": "Ответ Альфа-Банка — успех (возврат)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1136,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Настройки Битрикс24\").first().json.bitrixRestBase }}/bizproc.workflow.start",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "TEMPLATE_ID",
+              "value": "1119"
+            },
+            {
+              "name": "DOCUMENT_ID[0]",
+              "value": "crm"
+            },
+            {
+              "name": "DOCUMENT_ID[1]",
+              "value": "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic"
+            },
+            {
+              "name": "DOCUMENT_ID[2]",
+              "value": "=DYNAMIC_146_{{ $(\"Оповещение\").first().json.id }}"
+            },
+            {
+              "name": "PARAMETERS[htmlString]",
+              "value": "={{ $json.data }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cf3b2441-0faf-4712-ada9-85df7e23c8ad",
+      "name": "Запуск бизнес-процесса (возврат)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1360,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Операция Альфа-Банка не подошла ни под списание, ни под возврат",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"id=\" + String($(\"Оповещение\").first().json.id) + \", stageId=\" + String($(\"Оповещение\").first().json.stageId) + \", action=\" + String($(\"Оповещение\").first().json.action) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a2b3c4d-5ecf-4401-5e6f-708192a3b428",
+      "name": "Сбой: операция Альфа-Банка не распознана",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "unrouted",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.id }}",
+            "stage_id": "={{ $json.stageId }}",
+            "action": "={{ $json.action }}",
+            "payment_system": "={{ $json.paymentSysId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e7f8091a-2b3c-4d34-f5a6-b7c8d9e0f108",
+      "name": "Записать нераспознанный",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        784,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rejected",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.id }}",
+            "stage_id": "={{ $json.stageId }}",
+            "action": "={{ $json.action }}",
+            "payment_system": "={{ $json.paymentSysId }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f6c2a10-1d4e-4b71-8d84-2e9a1c6f4a03",
+      "name": "Записать отклонённое",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        544
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Получение оповещения о платеже": {
+      "main": [
+        [
+          {
+            "node": "Настройки Битрикс24",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Настройки Битрикс24": {
+      "main": [
+        [
+          {
+            "node": "Оповещение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Оповещение": {
+      "main": [
+        [
+          {
+            "node": "Ключ оповещения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ключ оповещения": {
+      "main": [
+        [
+          {
+            "node": "Проверить оповещение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить оповещение": {
+      "main": [
+        [
+          {
+            "node": "Уже обработан",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Новый колбэк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Записать отклонённое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Уже обработан": {
+      "main": [
+        [
+          {
+            "node": "Записать повтор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Новый колбэк": {
+      "main": [
+        [
+          {
+            "node": "Записать приём",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Записать приём": {
+      "main": [
+        [
+          {
+            "node": "PayKeeper или Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PayKeeper или Альфа-Банк": {
+      "main": [
+        [
+          {
+            "node": "Банковская карта или СБП",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Запрос по заказу с QR-кодом или без",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Запрос по заказу с QR-кодом или без",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Запрос по заказу с QR-кодом или без",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Запрос по заказу с QR-кодом или без",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка списания PayKeeper по заказу",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка списания PayKeeper по заказу",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка списания PayKeeper по заказу",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Возврат или списание в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Возврат или списание в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Списание или возврат в Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Списание или возврат в Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Записать нераспознанный",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Банковская карта или СБП": {
+      "main": [
+        [
+          {
+            "node": "Создание платежа PayKeeper — карта",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Создание платежа PayKeeper — СБП",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создание платежа PayKeeper — СБП": {
+      "main": [
+        [
+          {
+            "node": "Ожидание 10 секунд (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 10 секунд (СБП)": {
+      "main": [
+        [
+          {
+            "node": "Проверка списания PayKeeper (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка списания PayKeeper (СБП)": {
+      "main": [
+        [
+          {
+            "node": "Распечатан чек оплаты (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Распечатан чек оплаты (СБП)": {
+      "main": [
+        [
+          {
+            "node": "Обновление статуса платежа (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ожидание 30 секунд (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 30 секунд (СБП)": {
+      "main": [
+        [
+          {
+            "node": "Повторная проверка списания PayKeeper (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Повторная проверка списания PayKeeper (СБП)": {
+      "main": [
+        [
+          {
+            "node": "Распечатан чек оплаты (СБП) — повтор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Распечатан чек оплаты (СБП) — повтор": {
+      "main": [
+        [
+          {
+            "node": "Обновление статуса платежа (СБП)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: чек СБП не распечатан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сбой: чек СБП не распечатан": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Запрос по заказу с QR-кодом или без": {
+      "main": [
+        [
+          {
+            "node": "Запрос состояния заказа в Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: статус Альфа-Банка не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Запрос состояния заказа в Альфа-Банк": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус платежа": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа — захолдирован",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус платежа — оплачен",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: статус Альфа-Банка не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сбой: статус Альфа-Банка не распознан": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка списания PayKeeper по заказу": {
+      "main": [
+        [
+          {
+            "node": "Операция списания или возврата",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Операция списания или возврата": {
+      "main": [
+        [
+          {
+            "node": "Обновление статуса платежа (списание)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Обновление статуса платежа (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: операция PayKeeper не распознана",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сбой: операция PayKeeper не распознана": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Возврат или списание в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Возврат в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Списание в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: операция PayKeeper не подтверждена",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Возврат в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Ожидание 10 секунд (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 10 секунд (возврат)": {
+      "main": [
+        [
+          {
+            "node": "Проверка возврата в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка возврата в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Возврат обработан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Возврат обработан": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа — возврат",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ожидание 30 секунд (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 30 секунд (возврат)": {
+      "main": [
+        [
+          {
+            "node": "Повторная проверка возврата в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Повторная проверка возврата в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Возврат обработан — повтор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Возврат обработан — повтор": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа — возврат",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: операция PayKeeper не подтверждена",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сбой: операция PayKeeper не подтверждена": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Списание в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Ожидание 10 секунд (списание)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 10 секунд (списание)": {
+      "main": [
+        [
+          {
+            "node": "Проверка списания в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка списания в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Чек списания распечатан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Чек списания распечатан": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа — списание",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ожидание 30 секунд (списание)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ожидание 30 секунд (списание)": {
+      "main": [
+        [
+          {
+            "node": "Повторная проверка списания в PayKeeper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Повторная проверка списания в PayKeeper": {
+      "main": [
+        [
+          {
+            "node": "Чек списания распечатан — повтор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Чек списания распечатан — повтор": {
+      "main": [
+        [
+          {
+            "node": "Статус платежа — списание",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: операция PayKeeper не подтверждена",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Списание или возврат в Альфа-Банк": {
+      "main": [
+        [
+          {
+            "node": "Списание в Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Возврат в Альфа-Банк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сбой: операция Альфа-Банка не распознана",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Списание в Альфа-Банк": {
+      "main": [
+        [
+          {
+            "node": "Ответ Альфа-Банка — успех (списание)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответ Альфа-Банка — успех (списание)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Запуск бизнес-процесса (списание)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Возврат в Альфа-Банк": {
+      "main": [
+        [
+          {
+            "node": "Ответ Альфа-Банка — успех (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответ Альфа-Банка — успех (возврат)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Запуск бизнес-процесса (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сбой: операция Альфа-Банка не распознана": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "gKwHDrCgHDBWP5dA",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "92ac6f55-d070-4a13-8c68-6fb939c4528e",
+  "meta": {
+    "instanceId": "aa7562845f33529d86cca25fbb0d8e6879d62895b7d819c9834a1064e5f69b15"
+  },
+  "nodeGroups": [
+    {
+      "id": "5220debe-aa51-439b-8efb-603c1b9b092e",
+      "name": "Приём оповещения",
+      "nodeIds": [
+        "4315996d-55fd-4b3e-82e4-d5cdd8a80d50",
+        "2831cea4-36ae-45aa-905e-6fb379f76dcb",
+        "1f0a55f9-6a1e-4a4b-9c1c-6a9d0f0a1b01",
+        "5c2b1d47-2c5f-4bb3-9e0e-77d2b3c8a902",
+        "8f6c2a10-1d4e-4b71-8d84-2e9a1c6f4a03",
+        "a3b4c5d6-e7f8-4a90-b1c2-d3e4f5a6b704",
+        "c5d6e7f8-a9b0-4c12-d3e4-f5a6b7c8d906",
+        "b4c5d6e7-f8a9-4b01-c2d3-e4f5a6b7c805",
+        "d6e7f8a9-b0c1-4d23-e4f5-a6b7c8d9e007",
+        "a655b48d-a632-4d84-9f7c-3eae04816b52"
+      ],
+      "description": "Принимает POST, разбирает поля, ведёт журнал колбэков и отбрасывает повтор"
+    },
+    {
+      "id": "8dc21f82-9fb2-4a89-8545-2ee70aa65ff5",
+      "name": "Оплата картой и через СБП",
+      "nodeIds": [
+        "969cc587-d101-41ac-aea5-c06e64f6c149",
+        "74edb76d-2485-483f-a8ab-435494b114d4",
+        "803fcea0-46ea-4996-a2a3-66139765397e",
+        "d864d8ec-cb18-4b81-a3f0-7523510f9dbe",
+        "bbdd58ec-9f58-478e-892f-2edefbb7405b",
+        "24cc8100-da31-427b-94eb-bbe86c23ed63",
+        "0b1c2d3e-4f50-4a61-b7c8-d9e0f1a2b310",
+        "2b3c4d5e-6f70-4a81-c9d0-e1f2a3b4c512",
+        "3c4d5e6f-7081-4a92-d0e1-f2a3b4c5d613",
+        "e18c330e-a57f-49b9-a380-23a4895f68c9",
+        "4d5e6f70-8192-4a03-e1f2-a3b4c5d6e714"
+      ],
+      "description": "Создаёт платёж в CRM, дважды с паузой проверяет чек в PayKeeper и закрывает сделку либо сообщает о сбое"
+    },
+    {
+      "id": "b9250b3e-9796-438f-ab30-ecf9d58960e2",
+      "name": "Контроль платежа PayKeeper",
+      "nodeIds": [
+        "8bc1ca30-5882-4856-b391-d916eb1e1893",
+        "6e2ed89e-aa62-40f0-ac70-2a9e549dd131",
+        "a7da7b08-a3c3-4cf8-9a89-714c8f26d9e4",
+        "fa45d3ac-5459-4c6c-8ac4-0e5211fc27ee",
+        "6f708192-a314-4b25-a3b4-c5d6e7f80916"
+      ],
+      "description": "Спрашивает PayKeeper состояние платежа и переводит сделку в успех или в статус возврата"
+    },
+    {
+      "id": "9482ca57-af09-4e69-aacc-917b669d3fe8",
+      "name": "Оплата заказа по QR",
+      "nodeIds": [
+        "aca3598b-7687-448a-96db-84eb7d133301",
+        "7c4f09f9-44c7-446f-8a61-919c65ae457d",
+        "f12593c0-7abb-4a63-a7ed-e48c07bb80d9",
+        "f25af296-796f-4055-9005-936874f944c8",
+        "86466476-eb58-41b8-b85e-533a2932ee69",
+        "5e6f7081-9203-4a14-f2a3-b4c5d6e7f815"
+      ],
+      "description": "Уточняет в Альфа-Банке статус заказа, ставит сделке холд или успешную оплату"
+    },
+    {
+      "id": "3258b0e6-d41b-4a94-a717-8c382395eefb",
+      "name": "Операции PayKeeper",
+      "nodeIds": [
+        "708192a3-b425-4c36-b4c5-d6e7f8091a17",
+        "8474328e-df35-4fd6-86b4-97ac52f6a264",
+        "309c069b-e192-4d68-b7ee-08c61473787b",
+        "4db12716-2684-4388-be95-59c5180edf05",
+        "12cce2ed-64f1-4917-817a-f60255128804",
+        "8192a3b4-c536-4d47-c5d6-e7f8091a2b18",
+        "92a3b4c5-d647-4e58-d6e7-f8091a2b3c20",
+        "a3b4c5d6-e758-4f69-e7f8-091a2b3c4d21",
+        "23c429e1-36b5-48dc-8bab-d711a84395ad",
+        "d0590e8d-2275-42a4-a95c-7d06f4cda152",
+        "a0993f4d-90f0-4dbc-8dc4-edada40e8e78",
+        "bb5b3a50-8276-4492-bb7f-971ce3d5c448",
+        "bd98d697-a563-4ed2-8f3d-b1b878021ac8",
+        "c5d6e7f8-097a-418b-091a-2b3c4d5e6f23",
+        "d6e7f809-1a8b-429c-1a2b-3c4d5e6f7024",
+        "e7f8091a-2b9c-43ad-2b3c-4d5e6f708125",
+        "b9ea3d6f-903a-4da5-8a40-57b1019d6497",
+        "f8091a2b-3cad-44be-3c4d-5e6f70819226"
+      ],
+      "description": "Выполняет возврат или списание в PayKeeper, дважды проверяет результат и обновляет сделку либо сообщает о сбое"
+    },
+    {
+      "id": "5a46fb99-8231-47d3-99f7-04549427194a",
+      "name": "Операции Альфа-Банк",
+      "nodeIds": [
+        "091a2b3c-4dbe-44cf-4d5e-6f708192a327",
+        "df748811-29c0-44e4-94f6-336808315ca9",
+        "3d8768b1-46fc-4e6e-b387-7f7b6a55e23f",
+        "370d5f73-7f29-4559-a5b8-1ee55395aa35",
+        "bf2a42b9-e55b-467f-9fb9-75a7ffbd71be",
+        "c0b4c34a-6265-4ed5-bad1-90f4545afdb6",
+        "cf3b2441-0faf-4712-ada9-85df7e23c8ad",
+        "1a2b3c4d-5ecf-4401-5e6f-708192a3b428"
+      ],
+      "description": "Списывает или возвращает деньги через Альфа-Банк, а при ответе с ошибкой запускает бизнес-процесс с текстом ошибки"
+    }
+  ],
+  "id": "qTg81cPH1VyWkAC5",
+  "tags": []
+}

@@ -7,6 +7,7 @@ import type {
   CreateCustomerPaymentLinkRequest,
   CreateCustomerPaymentLinkResponse,
   CustomerPaymentData,
+  CustomerPaymentStatusResponse,
 } from '../../../shared/customer-payment.models';
 import type {
   AuthSessionResponse,
@@ -284,6 +285,20 @@ export class Bitrix24Service {
       payload,
       {headers: this.buildAuthHeaders(token)},
     )));
+  }
+
+  getCustomerPaymentStatus(params: {orderId?: string | null; bookingId?: string | null}): Observable<CustomerPaymentStatusResponse> {
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) => {
+        let httpParams = new HttpParams();
+        if (params.orderId) httpParams = httpParams.set('orderId', params.orderId);
+        if (params.bookingId) httpParams = httpParams.set('bookingId', params.bookingId);
+        return this.http.get<CustomerPaymentStatusResponse>('/api/customer/payments/status', {
+          headers: this.buildAuthHeaders(token),
+          params: httpParams,
+        });
+      }),
+    );
   }
 
   /**

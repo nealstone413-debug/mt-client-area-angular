@@ -24,6 +24,7 @@ import {AuthView} from './features/auth/auth';
 import {ChatView} from './features/chat/chat';
 import {CustomerOverviewView} from './features/customer/customer-overview';
 import {OverviewView} from './features/overview/overview';
+import {PaymentReturnView, type PaymentReturnAuthState} from './features/payments/payment-return';
 import {PaymentsView} from './features/payments/payments';
 import {ToursView} from './features/tours/tours';
 import {DesignSystemSheet} from './shared/design-system-sheet';
@@ -58,6 +59,7 @@ interface NavDestination {
     OverviewView,
     ToursView,
     PaymentsView,
+    PaymentReturnView,
     ChatView,
     CustomerOverviewView,
   ],
@@ -70,6 +72,10 @@ export class App {
   private readonly api = inject(Bitrix24Service);
 
   readonly showAuth = signal(true);
+  readonly isPaymentReturn = signal(false);
+  readonly paymentReturnAuthState = signal<PaymentReturnAuthState>('checking');
+  readonly paymentReturnOrderId = signal<string | null>(null);
+  readonly paymentReturnBookingId = signal<string | null>(null);
   readonly isDemo = signal(false);
   readonly demoOpening = signal(false);
   readonly showAccountModal = signal(false);
@@ -82,6 +88,7 @@ export class App {
   readonly emailCode = new FormControl('', {nonNullable: true, validators: [Validators.pattern(/^\d{6}$/)]});
   readonly avatarChanged = signal(false);
   private originalEmail = '';
+  private returnAfterLogin = false;
   private accountCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly avatarPreview = signal<string | null>(null);
@@ -99,11 +106,36 @@ export class App {
     this.accountForm.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => { this.emailChallengeId.set(null); this.emailCode.reset(''); });
     destroyRef.onDestroy(() => this.clearAccountCloseTimer());
     afterNextRender(() => {
+      const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+      if (normalizedPath === '/payment/return') {
+        const params = new URLSearchParams(window.location.search);
+        this.paymentReturnOrderId.set(params.get('orderId') ?? params.get('mdOrder'));
+        this.paymentReturnBookingId.set(params.get('bookingId'));
+        this.isPaymentReturn.set(true);
+        this.paymentReturnAuthState.set('checking');
+      }
       void firstValueFrom(this.api.restoreAuthenticatedSession()).then(restored => {
-        if (restored) { this.openCustomer(); return; }
+        if (restored) {
+          if (this.isPaymentReturn()) {
+            this.paymentReturnAuthState.set('authenticated');
+          } else {
+            this.openCustomer();
+          }
+          return;
+        }
         void firstValueFrom(this.api.startDevelopmentSession())
-          .then(() => this.openCustomer())
-          .catch(() => undefined);
+          .then(() => {
+            if (this.isPaymentReturn()) {
+              this.paymentReturnAuthState.set('authenticated');
+            } else {
+              this.openCustomer();
+            }
+          })
+          .catch(() => {
+            if (this.isPaymentReturn()) {
+              this.paymentReturnAuthState.set('guest');
+            }
+          });
       });
     });
   }
@@ -147,7 +179,36 @@ export class App {
   openCustomer(): void {
     this.isDemo.set(false);
     this.store.loading.set(false);
+    if (this.returnAfterLogin) {
+      this.returnAfterLogin = false;
+      this.showAuth.set(false);
+      this.isPaymentReturn.set(true);
+      this.paymentReturnAuthState.set('authenticated');
+      return;
+    }
     this.showAuth.set(false);
+  }
+
+  openLoginFromPaymentReturn(): void {
+    this.returnAfterLogin = true;
+    this.isPaymentReturn.set(false);
+    this.showAuth.set(true);
+  }
+
+  exitPaymentReturn(target: {section: PortalSection; bookingId?: string}): void {
+    this.returnAfterLogin = false;
+    this.isPaymentReturn.set(false);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', '/');
+    }
+    if (this.paymentReturnAuthState() === 'authenticated') {
+      this.isDemo.set(false);
+      this.store.loading.set(false);
+      this.showAuth.set(false);
+      this.store.navigate(target.section);
+    } else {
+      this.showAuth.set(true);
+    }
   }
 
   selectNav(section: PortalSection): void {

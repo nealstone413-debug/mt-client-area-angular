@@ -1,3 +1,14 @@
+import {ChangeDetectionStrategy, Component} from '@angular/core';
 import {Routes} from '@angular/router';
 
-export const routes: Routes = [];
+@Component({
+  selector: 'app-route-placeholder',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+})
+class RoutePlaceholder {}
+
+export const routes: Routes = [
+  {path: '', component: RoutePlaceholder},
+  {path: 'payment/return', component: RoutePlaceholder},
+];

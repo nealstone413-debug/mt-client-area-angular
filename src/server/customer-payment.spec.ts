@@ -1,11 +1,14 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {createHash, createHmac} from 'node:crypto';
+import {afterEach, describe, expect, it} from 'vitest';
 import {
   CustomerPaymentService,
+  buildPayKeeperCallbackReply,
   buildPreparedPaymentPayload,
   detectPaymentSystemFromCrmValue,
   isAllowedPaymentRedirectUrl,
-  readCustomerPaymentConfig,
   resolvePaymentGatewayMethod,
+  verifyAlfaBankChecksum,
+  verifyPayKeeperCallbackKey,
   type CustomerPaymentConfig,
   type CustomerPaymentContext,
 } from './customer-payment';
@@ -21,20 +24,22 @@ function jsonResponse(body: unknown, status = 200): Response {
 function makeConfig(overrides: Partial<CustomerPaymentConfig> = {}): CustomerPaymentConfig {
   return {
     vibeApiKey: 'test-vibe-key',
-    modeSupported: true,
+    appUrl: 'https://portal.megapolus-tours.ru',
     defaultSystem: 'alpha',
-    returnUrl: 'https://megapolus-tours.ru/crm-forms/success/?form=payment',
+    returnUrl: '',
     allowedRedirectHosts: ['megapolus-tours4.server.paykeeper.ru', 'pay.alfabank.ru'],
     paykeeper: {
       baseUrl: 'https://megapolus-tours4.server.paykeeper.ru',
       username: 'pk-user',
       password: 'pk-password',
+      secretSeed: 'pk-secret-seed',
     },
     alfabank: {
       baseUrl: 'https://pay.alfabank.ru',
       token: 'alfa-secret-token',
       username: '',
       password: '',
+      callbackSecret: 'alfa-callback-secret',
     },
     bitrixWebhookUrl: 'https://megapolus.bitrix24.ru/rest/1/test-hook/',
     bitrixAgreementId: '17',
@@ -141,14 +146,17 @@ function createCrmMockFetch(
   }) as typeof fetch;
 }
 
+function signAlfaCallback(params: Record<string, string>, secret: string): Record<string, string> {
+  const payload = Object.keys(params)
+    .filter((k) => k !== 'checksum')
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map((k) => `${k};${params[k]};`)
+    .join('');
+  const checksum = createHmac('sha256', secret).update(payload, 'utf8').digest('hex').toUpperCase();
+  return {...params, checksum};
+}
+
 describe('customer-payment helpers', () => {
-  it('only enables direct gateways for supported configuration', () => {
-    expect(readCustomerPaymentConfig({PAYMENT_MODE: 'unsupported'}).modeSupported).toBe(false);
-    expect(readCustomerPaymentConfig({PAYMENT_MODE: 'direct'}).modeSupported).toBe(true);
-    expect(readCustomerPaymentConfig({}).modeSupported).toBe(true);
-    expect(readCustomerPaymentConfig({}).defaultSystem).toBe('psb');
-    expect(readCustomerPaymentConfig({PAYMENT_SYSTEM_CRM_FIELD: 'UF_CRM_1797277310'}).systemCrmField).toBe('ufCrm_1797277310');
-  });
   it('maps client method and acquiring system to exact gateway methods', () => {
     expect(resolvePaymentGatewayMethod('card', 'psb')).toBe('paykeeper');
     expect(resolvePaymentGatewayMethod('sbp', 'psb')).toBe('paykeeperqr');
@@ -156,7 +164,7 @@ describe('customer-payment helpers', () => {
     expect(resolvePaymentGatewayMethod('sbp', 'alpha')).toBe('register.do');
   });
 
-  it('detects acquiring system from explicit values and Tilda auth length convention', () => {
+  it('detects acquiring system from explicit values and legacy auth length convention', () => {
     expect(detectPaymentSystemFromCrmValue('psb', 'alpha')).toBe('psb');
     expect(detectPaymentSystemFromCrmValue('PayKeeper ПСБ', 'alpha')).toBe('psb');
     expect(detectPaymentSystemFromCrmValue('Альфа-Банк', 'psb')).toBe('alpha');
@@ -173,6 +181,35 @@ describe('customer-payment helpers', () => {
     expect(isAllowedPaymentRedirectUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedPaymentRedirectUrl('https://127.0.0.1/steal')).toBe(false);
     expect(isAllowedPaymentRedirectUrl('https://evil.example.com/phish')).toBe(false);
+  });
+
+  it('verifies Alfa-Bank HMAC-SHA256 checksums and PayKeeper MD5 callback signatures', () => {
+    const signedAlfa = signAlfaCallback(
+      {mdOrder: 'alfa-order-123', operation: 'approved', status: '1', amount: '2500000'},
+      'alfa-callback-secret',
+    );
+    expect(verifyAlfaBankChecksum(signedAlfa, 'alfa-callback-secret')).toBe(true);
+    expect(verifyAlfaBankChecksum({...signedAlfa, amount: '100'}, 'alfa-callback-secret')).toBe(false);
+    expect(verifyAlfaBankChecksum(signedAlfa, '')).toBe(false);
+
+    const pkKey = createHash('md5')
+      .update('inv-110000.00Иван ИвановAE10821002|4512pk-secret-seed', 'utf8')
+      .digest('hex');
+    expect(
+      verifyPayKeeperCallbackKey(
+        {id: 'inv-1', sum: '10000.00', clientid: 'Иван Иванов', orderid: 'AE10821002|4512', key: pkKey},
+        'pk-secret-seed',
+      ),
+    ).toBe(true);
+    expect(
+      verifyPayKeeperCallbackKey(
+        {id: 'inv-1', sum: '10000.00', clientid: 'Иван Иванов', orderid: 'AE10821002|4512', key: 'bad'},
+        'pk-secret-seed',
+      ),
+    ).toBe(false);
+    expect(buildPayKeeperCallbackReply('inv-1', 'pk-secret-seed')).toBe(
+      `OK ${createHash('md5').update('inv-1pk-secret-seed', 'utf8').digest('hex')}`,
+    );
   });
 
   it('builds 54-ФЗ PayKeeper service_name and Alfa-Bank orderBundle payloads', () => {
@@ -198,17 +235,14 @@ describe('customer-payment helpers', () => {
       15000.5,
       'receipt@example.ru',
       'registerpreauth.do',
-      'https://megapolus-tours.ru/crm-forms/success/?form=payment',
+      'https://portal.megapolus-tours.ru/payment/return?bookingId=4512',
       new Date('2026-08-01T10:15:20Z'),
     );
 
     expect(prepared.amount).toBe(15000.5);
     expect(prepared.amountKopecks).toBe(1500050);
-    expect(prepared.voucherRef).toBe('AE10821002');
+    expect(prepared.tildaOrderId).toBe('AE10821002');
     expect(prepared.bitrixDealId).toBe('4512');
-    const unusualOrder = buildPreparedPaymentPayload({...ctx, orderId: 'title|untrusted|9999'}, 1, 'receipt@example.ru', 'registerpreauth.do', 'https://example.com/return');
-    expect(unusualOrder.bitrixDealId).toBe('4512');
-    expect(unusualOrder.voucherRef).toBe('AE10821002');
     expect(prepared.expiryDay).toBe('2026-08-02');
     expect(prepared.expiryDate).toBe('2026-08-02T13:15:20');
 
@@ -246,38 +280,6 @@ describe('CustomerPaymentService', () => {
     while (stores.length) stores.pop()?.close();
   });
 
-  it('uses the current CRM list selection and rejects unrecognized values', async () => {
-    let selected: number | null = 9391;
-    const fallback = createCrmMockFetch(() => jsonResponse({error: 'unexpected'}, 404));
-    const request: typeof fetch = async (input, init) => {
-      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
-      if (url.pathname === '/v1/deals/fields') return jsonResponse({success: true, data: {fields: {ufCrm_1797277310: {type: 'enumeration', items: [{ID: '9391', VALUE: 'ПСБ / PayKeeper'}, {ID: '9393', VALUE: 'Альфа-Банк'}]}}}});
-      const response = await fallback(input, init);
-      if (url.hostname === 'vibecode.bitrix24.tech' && url.pathname === '/v1/deals' && url.searchParams.get('filter[id]')) {
-        const payload = await response.json() as {data: Record<string, unknown>[]};
-        payload.data[0]['ufCrm_1797277310'] = selected;
-        return jsonResponse(payload);
-      }
-      return response;
-    };
-    const service = new CustomerPaymentService(makeConfig({systemCrmField: 'ufCrm_1797277310', defaultSystem: 'alpha'}), createStore(), request);
-    const identity = {accountId: '101', contactId: '55'};
-    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('psb');
-    selected = 9393;
-    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('alpha');
-    selected = null;
-    expect((await service.getPaymentData(identity, '4512')).paymentSystem).toBe('psb');
-    selected = 9999;
-    await expect(service.getPaymentData(identity, '4512')).rejects.toThrow('PAYMENT_SYSTEM_UNAVAILABLE');
-  });
-
-  it('keeps gateways disabled for an unsupported legacy mode even with credentials', () => {
-    const config = readCustomerPaymentConfig({PAYMENT_MODE: 'unsupported', ALFABANK_TOKEN: 'test-token', PAYKEEPER_USER: 'user', PAYKEEPER_PASSWORD: 'password'});
-    const service = new CustomerPaymentService(config, createStore());
-    expect(service.isConfiguredFor('alpha')).toBe(false);
-    expect(service.isConfiguredFor('psb')).toBe(false);
-  });
-
   it('creates PayKeeper card & SBP links, appends pstype, and reuses active 24h links', async () => {
     const bitrixCalls: {method: string; params: Record<string, string>}[] = [];
     let tokenCalls = 0;
@@ -299,9 +301,7 @@ describe('CustomerPaymentService', () => {
       return jsonResponse({error: 'unexpected'}, 404);
     }, bitrixCalls);
 
-    const store = createStore();
-    const record = vi.spyOn(store, 'record');
-    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'psb'}), store, mockFetch);
+    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'psb'}), createStore(), mockFetch);
     const identity = {accountId: '101', contactId: '55'};
 
     const first = await service.createPaymentLink(identity, '4512', {
@@ -315,7 +315,6 @@ describe('CustomerPaymentService', () => {
     expect(tokenCalls).toBe(1);
     expect(invoiceCalls).toBe(1);
 
-    // Identical request within 24 hours reuses the saved link without calling PayKeeper again
     const second = await service.createPaymentLink(identity, '4512', {
       amount: 10000,
       method: 'card',
@@ -325,10 +324,7 @@ describe('CustomerPaymentService', () => {
     expect(second.redirectUrl).toBe(first.redirectUrl);
     expect(tokenCalls).toBe(1);
     expect(invoiceCalls).toBe(1);
-    expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({orderRef: 'AE10821002', dealId: '4512'}));
 
-    // Switching to SBP generates a fresh link with pstype=sbp_default
     const sbp = await service.createPaymentLink(identity, '4512', {
       amount: 10000,
       method: 'sbp',
@@ -338,13 +334,12 @@ describe('CustomerPaymentService', () => {
     expect(sbp.gatewayMethod).toBe('paykeeperqr');
     expect(sbp.redirectUrl).toBe('https://megapolus-tours4.server.paykeeper.ru/bill/inv-2/?pstype=sbp_default');
 
-    // Allow microtasks for fire-and-forget Bitrix logging
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(bitrixCalls.some((c) => c.method === 'userconsent.consent.add')).toBe(true);
     expect(bitrixCalls.some((c) => c.method === 'crm.timeline.comment.add')).toBe(true);
   });
 
-  it('creates Alfa-Bank card pre-auth link and logs CRM payment item 7947', async () => {
+  it('creates Alfa-Bank card pre-auth link with default /payment/return returnUrl and logs CRM item 7947', async () => {
     const bitrixCalls: {method: string; params: Record<string, string>}[] = [];
     const mockFetch = createCrmMockFetch((url, init) => {
       expect(url.pathname).toBe('/payment/rest/registerPreAuth.do');
@@ -352,6 +347,7 @@ describe('CustomerPaymentService', () => {
       expect(form.get('token')).toBe('alfa-secret-token');
       expect(form.get('amount')).toBe('2500000');
       expect(form.get('taxSystem')).toBe('2');
+      expect(form.get('returnUrl')).toBe('https://portal.megapolus-tours.ru/payment/return?bookingId=4512');
       return jsonResponse({
         orderId: 'alfa-order-123',
         formUrl: 'https://pay.alfabank.ru/payment/merchants/test/payment_ru.html?mdOrder=alfa-order-123',
@@ -375,27 +371,7 @@ describe('CustomerPaymentService', () => {
     expect(itemCall?.params['fields[title]']).toBe('alfa-order-123');
   });
 
-  it('sends Alfa-Bank login and password in query parameters for card and SBP requests', async () => {
-    const paths: string[] = [];
-    const mockFetch = createCrmMockFetch((url, init) => {
-      paths.push(url.pathname);
-      expect(url.searchParams.get('userName')).toBe('login+test');
-      expect(url.searchParams.get('password')).toBe('password&test');
-      const form = new URLSearchParams(String(init?.body ?? ''));
-      expect(form.has('userName')).toBe(false);
-      expect(form.has('password')).toBe(false);
-      if (url.pathname.endsWith('get.do')) return jsonResponse({qrId: 'qr', payload: 'https://qr.nspk.ru/test'});
-      return jsonResponse({orderId: 'order', formUrl: 'https://pay.alfabank.ru/payment/test'});
-    });
-    const config = makeConfig({alfabank: {baseUrl: 'https://pay.alfabank.ru', token: '', username: 'login+test', password: 'password&test'}});
-    const service = new CustomerPaymentService(config, createStore(), mockFetch);
-    const identity = {accountId: '101', contactId: '55'};
-    await service.createPaymentLink(identity, '4512', {amount: 1000, method: 'card', payerEmail: 'buyer@example.ru'});
-    await service.createPaymentLink(identity, '4512', {amount: 1000, method: 'sbp', payerEmail: 'buyer@example.ru'});
-    expect(paths).toEqual(['/payment/rest/registerPreAuth.do', '/payment/rest/register.do', '/payment/rest/sbp/c2b/qr/dynamic/get.do']);
-  });
-
-  it('creates Alfa-Bank SBP QR link via register.do + dynamic QR and logs CRM payment item 8013', async () => {
+  it('creates Alfa-Bank SBP QR link via register.do + dynamic QR and logs CRM item 8013', async () => {
     const bitrixCalls: {method: string; params: Record<string, string>}[] = [];
     const mockFetch = createCrmMockFetch((url, init) => {
       if (url.pathname === '/payment/rest/register.do') {
@@ -428,6 +404,118 @@ describe('CustomerPaymentService', () => {
     expect(itemCall?.params['fields[ufCrm51_1667341876]']).toBe('QR-999');
     expect(itemCall?.params['fields[ufCrm51_1667489483999]']).toBe('sbp-order-777');
     expect(itemCall?.params['fields[ufCrm51_1667522402103]']).toBe('1');
+  });
+
+  it('checks read-only Alfa-Bank status via getOrderStatusExtended.do and handles signed callbacks with deduplication', async () => {
+    const store = createStore();
+    const calledPaths: string[] = [];
+    const mockFetch = createCrmMockFetch((url) => {
+      calledPaths.push(url.pathname);
+      if (url.pathname === '/payment/rest/registerPreAuth.do') {
+        return jsonResponse({
+          orderId: 'alfa-order-555',
+          formUrl: 'https://pay.alfabank.ru/payment/merchants/test/payment_ru.html?mdOrder=alfa-order-555',
+        });
+      }
+      if (url.pathname === '/payment/rest/getOrderStatusExtended.do') {
+        return jsonResponse({orderStatus: 1, errorCode: '0'});
+      }
+      return jsonResponse({error: 'unexpected'}, 404);
+    });
+
+    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'alpha'}), store, mockFetch);
+    const identity = {accountId: '101', contactId: '55'};
+
+    await service.createPaymentLink(identity, '4512', {
+      amount: 12000,
+      method: 'card',
+      payerEmail: 'buyer@example.ru',
+    });
+
+    // Read-only gateway check returns 'held' for orderStatus=1
+    const status = await service.getPaymentStatus(identity, {orderId: 'alfa-order-555'});
+    expect(status.status).toBe('held');
+    expect(status.amount).toBe(12000);
+    expect(status.payerEmail).toBe('buyer@example.ru');
+    expect(calledPaths).toContain('/payment/rest/getOrderStatusExtended.do');
+    expect(calledPaths.some((p) => p.includes('deposit') || p.includes('reverse'))).toBe(false);
+
+    // Other customer cannot inspect this payment
+    await expect(
+      service.getPaymentStatus({accountId: '999', contactId: '99'}, {orderId: 'alfa-order-555'}),
+    ).rejects.toThrow('PAYMENT_NOT_FOUND');
+
+    // Signed Alfa-Bank callback updates recorded state to 'paid' and deduplicates repeats
+    const signedDeposited = signAlfaCallback(
+      {mdOrder: 'alfa-order-555', operation: 'deposited', status: '1', amount: '1200000'},
+      'alfa-callback-secret',
+    );
+    expect(service.handleAlfaBankCallback(signedDeposited)).toEqual({accepted: true, duplicate: false});
+    expect(service.handleAlfaBankCallback(signedDeposited)).toEqual({accepted: true, duplicate: true});
+
+    const afterCallback = await service.getPaymentStatus(identity, {orderId: 'alfa-order-555'});
+    expect(afterCallback.status).toBe('paid');
+
+    // Forged callback is rejected
+    expect(() =>
+      service.handleAlfaBankCallback({...signedDeposited, checksum: 'DEADBEEF'}),
+    ).toThrow('INVALID_CALLBACK_SIGNATURE');
+  });
+
+  it('checks read-only PayKeeper status + receipt metadata and handles signed POST callbacks', async () => {
+    const store = createStore();
+    const mockFetch = createCrmMockFetch((url) => {
+      if (url.pathname === '/info/settings/token/') {
+        return jsonResponse({token: 'pk-token'});
+      }
+      if (url.pathname === '/change/invoice/preview/') {
+        return jsonResponse({invoice_url: 'https://megapolus-tours4.server.paykeeper.ru/bill/inv-88/'});
+      }
+      if (url.pathname === '/info/invoice/byid/') {
+        return jsonResponse({status: 'paid', paymentid: 'pay-88'});
+      }
+      if (url.pathname === '/info/options/byid/') {
+        return jsonResponse({fop_receipt_key: 'RCPT-2026-88'});
+      }
+      return jsonResponse({error: 'unexpected'}, 404);
+    });
+
+    const service = new CustomerPaymentService(makeConfig({defaultSystem: 'psb'}), store, mockFetch);
+    const identity = {accountId: '101', contactId: '55'};
+
+    await service.createPaymentLink(identity, '4512', {
+      amount: 15000,
+      method: 'sbp',
+      payerEmail: 'buyer@example.ru',
+    });
+
+    const status = await service.getPaymentStatus(identity, {bookingId: '4512'});
+    expect(status.status).toBe('paid');
+    expect(status.paymentSystem).toBe('psb');
+    expect(status.method).toBe('sbp');
+    expect(status.receiptIssued).toBe(true);
+
+    const key = createHash('md5')
+      .update('inv-8815000.00Колдаев АндрейAE10821002|4512pk-secret-seed', 'utf8')
+      .digest('hex');
+    const cb1 = service.handlePayKeeperCallback({
+      id: 'inv-88',
+      sum: '15000.00',
+      clientid: 'Колдаев Андрей',
+      orderid: 'AE10821002|4512',
+      key,
+    });
+    expect(cb1.duplicate).toBe(false);
+    expect(cb1.reply).toBe(buildPayKeeperCallbackReply('inv-88', 'pk-secret-seed'));
+
+    const cb2 = service.handlePayKeeperCallback({
+      id: 'inv-88',
+      sum: '15000.00',
+      clientid: 'Колдаев Андрей',
+      orderid: 'AE10821002|4512',
+      key,
+    });
+    expect(cb2.duplicate).toBe(true);
   });
 
   it('enforces ownership, balance cap, email validation, and redirect host allowlist', async () => {

@@ -1,13 +1,15 @@
-import {randomInt} from 'node:crypto';
+import {createHash, createHmac, randomInt, timingSafeEqual} from 'node:crypto';
 import type {
   CreateCustomerPaymentLinkResponse,
   CustomerPaymentData,
   CustomerPaymentMethod,
+  CustomerPaymentStatusResponse,
+  CustomerPaymentStatusState,
   CustomerPaymentSystem,
   PaymentGatewayMethod,
 } from '../shared/customer-payment.models';
 import {loadCustomerOverview} from './customer-overview';
-import type {PaymentLinkStore} from './payment-link-store';
+import type {PaymentLinkStore, StoredPaymentLink} from './payment-link-store';
 
 type Row = Record<string, unknown>;
 
@@ -97,7 +99,7 @@ export function isAllowedPaymentRedirectUrl(rawUrl: string, extraHosts: string[]
   return DEFAULT_ALLOWED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
 }
 
-/** Exact mapping from the Tilda payment loader: maps client method + acquiring system to gateway method. */
+/** Maps client payment method + acquiring system to direct gateway method. */
 export function resolvePaymentGatewayMethod(
   method: CustomerPaymentMethod,
   system: CustomerPaymentSystem,
@@ -108,7 +110,15 @@ export function resolvePaymentGatewayMethod(
   return method === 'sbp' ? 'register.do' : 'registerpreauth.do';
 }
 
-/** Detects payment system from legacy Tilda auth token length or explicit CRM field value. */
+export function gatewayMethodToClientMethod(method: PaymentGatewayMethod): CustomerPaymentMethod {
+  return method === 'paykeeperqr' || method === 'register.do' ? 'sbp' : 'card';
+}
+
+export function gatewayMethodToSystem(method: PaymentGatewayMethod): CustomerPaymentSystem {
+  return method === 'paykeeper' || method === 'paykeeperqr' ? 'psb' : 'alpha';
+}
+
+/** Detects payment system from legacy auth token length or explicit CRM field value. */
 export function detectPaymentSystemFromCrmValue(raw: string, fallback: CustomerPaymentSystem): CustomerPaymentSystem {
   const normalized = raw.trim().toLowerCase();
   if (!normalized) return fallback;
@@ -118,7 +128,6 @@ export function detectPaymentSystemFromCrmValue(raw: string, fallback: CustomerP
   if (normalized === 'alpha' || normalized === 'alfa' || normalized.includes('альфа') || normalized.includes('alfa')) {
     return 'alpha';
   }
-  // Support legacy Yandex Cloud auth token length convention (21-22 -> psb, 27-28 -> alpha).
   const authMatch = /[?&]auth=([A-Za-z0-9_-]+)/.exec(raw) ?? (/^[A-Za-z0-9_-]{21,28}$/.test(raw.trim()) ? [raw.trim(), raw.trim()] : null);
   if (authMatch) {
     const len = authMatch[1].length;
@@ -126,6 +135,63 @@ export function detectPaymentSystemFromCrmValue(raw: string, fallback: CustomerP
     if (len === 27 || len === 28) return 'alpha';
   }
   return fallback;
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const left = a.trim().toLowerCase();
+  const right = b.trim().toLowerCase();
+  if (!left || left.length !== right.length || !/^[0-9a-f]+$/.test(left) || !/^[0-9a-f]+$/.test(right)) {
+    return false;
+  }
+  return timingSafeEqual(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'));
+}
+
+/** Verifies Alfa-Bank symmetric HMAC-SHA256 callback checksum over sorted key;value; parameters. */
+export function verifyAlfaBankChecksum(params: Record<string, string>, secret: string): boolean {
+  const key = secret.trim();
+  const provided = cleanText(params['checksum']);
+  if (!key || !provided) return false;
+  const payload = Object.keys(params)
+    .filter((k) => k !== 'checksum')
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map((k) => `${k};${params[k] ?? ''};`)
+    .join('');
+  const expected = createHmac('sha256', key).update(payload, 'utf8').digest('hex').toUpperCase();
+  return timingSafeHexEqual(provided, expected);
+}
+
+function formatPayKeeperSum(rawSum: string): string {
+  const numeric = Number(rawSum.replace(',', '.'));
+  return Number.isFinite(numeric) ? numeric.toFixed(2) : rawSum.trim();
+}
+
+/** Verifies PayKeeper POST callback signature: md5(id + sum.toFixed(2) + clientid + orderid + secretSeed). */
+export function verifyPayKeeperCallbackKey(params: Record<string, string>, secretSeed: string): boolean {
+  const seed = secretSeed.trim();
+  const provided = cleanText(params['key']);
+  const id = cleanText(params['id']);
+  if (!seed || !provided || !id) return false;
+  const formattedSum = formatPayKeeperSum(cleanText(params['sum']));
+  const rawSum = cleanText(params['sum']);
+  const clientId = cleanText(params['clientid']);
+  const orderId = cleanText(params['orderid']);
+  const expectedFormatted = createHash('md5')
+    .update(`${id}${formattedSum}${clientId}${orderId}${seed}`, 'utf8')
+    .digest('hex');
+  if (timingSafeHexEqual(provided, expectedFormatted)) return true;
+  if (rawSum && rawSum !== formattedSum) {
+    const expectedRaw = createHash('md5')
+      .update(`${id}${rawSum}${clientId}${orderId}${seed}`, 'utf8')
+      .digest('hex');
+    return timingSafeHexEqual(provided, expectedRaw);
+  }
+  return false;
+}
+
+/** Builds the standard PayKeeper POST callback acknowledgement body: "OK <md5(id + secretSeed)>". */
+export function buildPayKeeperCallbackReply(paymentId: string, secretSeed: string): string {
+  const digest = createHash('md5').update(`${paymentId.trim()}${secretSeed.trim()}`, 'utf8').digest('hex');
+  return `OK ${digest}`;
 }
 
 export interface CustomerPaymentContext {
@@ -147,7 +213,7 @@ export interface CustomerPaymentContext {
 
 export interface CustomerPaymentConfig {
   vibeApiKey: string;
-  modeSupported: boolean;
+  appUrl: string;
   defaultSystem: CustomerPaymentSystem;
   systemCrmField?: string;
   returnUrl: string;
@@ -156,12 +222,14 @@ export interface CustomerPaymentConfig {
     baseUrl: string;
     username: string;
     password: string;
+    secretSeed: string;
   };
   alfabank: {
     baseUrl: string;
     token: string;
     username: string;
     password: string;
+    callbackSecret: string;
   };
   bitrixWebhookUrl: string;
   bitrixAgreementId: string;
@@ -172,11 +240,18 @@ export interface CustomerPaymentConfig {
 
 export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env): CustomerPaymentConfig {
   const rawSystem = (env['PAYMENT_SYSTEM'] ?? '').trim().toLowerCase();
+  const paykeeperConfigured = Boolean(env['PAYKEEPER_USER']?.trim() && env['PAYKEEPER_PASSWORD']?.trim());
+  const alfaConfigured = Boolean(
+    env['ALFABANK_TOKEN']?.trim() || (env['ALFABANK_USERNAME']?.trim() && env['ALFABANK_PASSWORD']?.trim()),
+  );
   const defaultSystem: CustomerPaymentSystem =
-    rawSystem === 'alpha' || rawSystem === 'alfa' ? 'alpha' : 'psb';
-
-  const rawMode = (env['PAYMENT_MODE'] ?? '').trim().toLowerCase();
-  const modeSupported = !rawMode || rawMode === 'direct';
+    rawSystem === 'psb' || rawSystem === 'paykeeper'
+      ? 'psb'
+      : rawSystem === 'alpha' || rawSystem === 'alfa'
+        ? 'alpha'
+        : paykeeperConfigured && !alfaConfigured
+          ? 'psb'
+          : 'alpha';
 
   const extraHosts = (env['PAYMENT_ALLOWED_REDIRECT_HOSTS'] ?? '')
     .split(',')
@@ -190,23 +265,28 @@ export function readCustomerPaymentConfig(env: NodeJS.ProcessEnv = process.env):
   if (pkParsed) extraHosts.push(pkParsed.hostname);
   if (alfaParsed) extraHosts.push(alfaParsed.hostname);
 
+  const appUrlRaw = (env['APP_URL'] ?? '').trim();
+  const appUrl = appUrlRaw && appUrlRaw !== 'MY_APP_URL' ? appUrlRaw.replace(/\/+$/, '') : '';
+
   return {
     vibeApiKey: (env['VIBE_API_KEY'] ?? '').trim(),
-    modeSupported,
+    appUrl,
     defaultSystem,
-    systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim().replace(/^UF_CRM_/i, 'ufCrm_') || 'ufCrm_1797277310',
-    returnUrl: (env['PAYMENT_RETURN_URL'] ?? 'https://megapolus-tours.ru/crm-forms/success/?form=payment').trim(),
+    systemCrmField: (env['PAYMENT_SYSTEM_CRM_FIELD'] ?? '').trim() || undefined,
+    returnUrl: (env['PAYMENT_RETURN_URL'] ?? '').trim(),
     allowedRedirectHosts: extraHosts,
     paykeeper: {
       baseUrl: pkBase,
       username: (env['PAYKEEPER_USER'] ?? '').trim(),
       password: (env['PAYKEEPER_PASSWORD'] ?? '').trim(),
+      secretSeed: (env['PAYKEEPER_SECRET_SEED'] ?? '').trim(),
     },
     alfabank: {
       baseUrl: alfaBase,
       token: (env['ALFABANK_TOKEN'] ?? '').trim(),
       username: (env['ALFABANK_USERNAME'] ?? '').trim(),
       password: (env['ALFABANK_PASSWORD'] ?? '').trim(),
+      callbackSecret: (env['ALFABANK_CALLBACK_SECRET'] ?? '').trim(),
     },
     bitrixWebhookUrl: (env['PAYMENT_BITRIX_WEBHOOK_URL'] ?? '').trim().replace(/\/?$/, '/'),
     bitrixAgreementId: (env['PAYMENT_BITRIX_AGREEMENT_ID'] ?? '17').trim() || '17',
@@ -251,7 +331,7 @@ export interface PreparedPaymentPayload {
   amount: number;
   amountKopecks: number;
   orderId: string;
-  voucherRef: string;
+  tildaOrderId: string;
   bitrixDealId: string;
   orderNumber: string;
   description: string;
@@ -270,7 +350,7 @@ export interface PreparedPaymentPayload {
   supplierInn: string;
 }
 
-/** Builds PayKeeper fiscal details and Alfa-Bank order bundles. */
+/** Builds PayKeeper 54-ФЗ service_name and Alfa-Bank orderBundle payloads directly without N8N. */
 export function buildPreparedPaymentPayload(
   ctx: CustomerPaymentContext,
   amount: number,
@@ -283,13 +363,14 @@ export function buildPreparedPaymentPayload(
   const debtText = String(normalizedAmount);
   const amountKopecks = Math.round(normalizedAmount * 100);
   const orderId = ctx.orderId;
-  const voucherRef = ctx.voucherNumber || ctx.bookingId;
-  const bitrixDealId = ctx.bookingId;
+  const parts = orderId.split('|');
+  const tildaOrderId = parts[0] || ctx.bookingId;
+  const bitrixDealId = parts.slice(1).join('|') || ctx.bookingId;
 
   const nowMsk = formatMoscowParts(now);
   const tomorrowMsk = formatMoscowParts(new Date(now.getTime() + 24 * 60 * 60 * 1000));
   const randomSuffix = String(randomInt(100, 1000));
-  const orderNumber = `${voucherRef}-${nowMsk.hour}${nowMsk.minute}${nowMsk.second}${randomSuffix}`;
+  const orderNumber = `${tildaOrderId}-${nowMsk.hour}${nowMsk.minute}${nowMsk.second}${randomSuffix}`;
   const expiryDay = `${tomorrowMsk.year}-${tomorrowMsk.month}-${tomorrowMsk.day}`;
   const expiryDate = `${expiryDay}T${tomorrowMsk.hour}:${tomorrowMsk.minute}:${tomorrowMsk.second}`;
 
@@ -344,7 +425,7 @@ export function buildPreparedPaymentPayload(
     amount: normalizedAmount,
     amountKopecks,
     orderId,
-    voucherRef,
+    tildaOrderId,
     bitrixDealId,
     orderNumber,
     description: `Оплата заявки № ${orderId}`,
@@ -364,6 +445,30 @@ export function buildPreparedPaymentPayload(
   };
 }
 
+function statusMessageFor(status: CustomerPaymentStatusState, method: CustomerPaymentMethod): string {
+  switch (status) {
+    case 'paid':
+      return 'Оплата подтверждена банком. Данные в личном кабинете обновляются автоматически.';
+    case 'held':
+      return 'Сумма успешно заблокирована на карте. Списание произойдёт после подтверждения бронирования менеджером.';
+    case 'failed':
+      return 'Платёж не завершён или отклонён банком. Средства не списаны — вы можете повторить попытку.';
+    case 'pending':
+      return method === 'sbp'
+        ? 'Ожидаем подтверждение перевода по СБП от банка. Обычно это занимает несколько секунд.'
+        : 'Проверяем статус платежа в банке. Обычно подтверждение занимает до одной минуты.';
+  }
+}
+
+export function mapAlfaBankOperationToStatus(operation: string, rawStatus: string): CustomerPaymentStatusState | null {
+  const op = operation.trim().toLowerCase();
+  const ok = rawStatus.trim() === '1';
+  if (op === 'deposited') return ok ? 'paid' : 'failed';
+  if (op === 'approved') return ok ? 'held' : 'failed';
+  if (op === 'declinedbytimeout' || op === 'reversed' || op === 'refunded') return 'failed';
+  return null;
+}
+
 export class CustomerPaymentService {
   constructor(
     private readonly config: CustomerPaymentConfig,
@@ -372,7 +477,6 @@ export class CustomerPaymentService {
   ) {}
 
   isConfiguredFor(system: CustomerPaymentSystem): boolean {
-    if (!this.config.modeSupported) return false;
     if (system === 'psb') {
       return Boolean(
         validateExternalHttpsUrl(this.config.paykeeper.baseUrl) &&
@@ -384,6 +488,22 @@ export class CustomerPaymentService {
       validateExternalHttpsUrl(this.config.alfabank.baseUrl) &&
         (this.config.alfabank.token || (this.config.alfabank.username && this.config.alfabank.password)),
     );
+  }
+
+  resolveReturnUrl(bookingId: string, requestOrigin?: string): string {
+    const explicit = validateExternalHttpsUrl(this.config.returnUrl);
+    if (explicit) {
+      explicit.searchParams.set('bookingId', bookingId);
+      return explicit.toString();
+    }
+    const candidateOrigin = this.config.appUrl || (requestOrigin ?? '').trim();
+    const parsedOrigin = validateExternalHttpsUrl(candidateOrigin);
+    if (parsedOrigin) {
+      const url = new URL('/payment/return', parsedOrigin.origin);
+      url.searchParams.set('bookingId', bookingId);
+      return url.toString();
+    }
+    return `https://megapolus-tours.ru/payment/return?bookingId=${encodeURIComponent(bookingId)}`;
   }
 
   async loadContext(
@@ -488,27 +608,8 @@ export class CustomerPaymentService {
     const supplierInn =
       companyRequisites.map((r) => cleanText(r['rqInn'])).find((inn) => /^\d{10,12}$/.test(inn)) ?? '';
 
-    const fieldValue = this.config.systemCrmField ? deal[this.config.systemCrmField] : null;
-    const rawSystemField = typeof fieldValue === 'string' || typeof fieldValue === 'number' ? String(fieldValue).trim() : '';
-    // Existing deals may predate the CRM field and return null despite its configured default.
-    let paymentSystem: CustomerPaymentSystem = this.config.systemCrmField === 'ufCrm_1797277310' ? 'psb' : this.config.defaultSystem;
-    if (fieldValue != null && typeof fieldValue !== 'string' && typeof fieldValue !== 'number') throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
-    if (rawSystemField) {
-      let label = rawSystemField;
-      if (/^\d+$/.test(rawSystemField)) {
-        const metadata = await vibeGet('/v1/deals/fields');
-        const fields = isRow(metadata) && isRow(metadata['fields']) ? metadata['fields'] : null;
-        const field = fields && this.config.systemCrmField ? fields[this.config.systemCrmField] : null;
-        const options = isRow(field) && Array.isArray(field['items']) ? field['items'] : [];
-        const match = options.filter((item: unknown) => isRow(item) && String(item['ID']) === rawSystemField);
-        if (match.length !== 1 || !isRow(match[0])) throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
-        label = cleanText(match[0]['VALUE']);
-      }
-      const normalized = label.toLowerCase();
-      if (normalized === 'psb' || normalized === 'paykeeper' || normalized.includes('paykeeper') || normalized.includes('псб')) paymentSystem = 'psb';
-      else if (normalized === 'alpha' || normalized === 'alfa' || normalized.includes('альфа') || normalized.includes('alfa')) paymentSystem = 'alpha';
-      else throw new Error('PAYMENT_SYSTEM_UNAVAILABLE');
-    }
+    const rawSystemField = this.config.systemCrmField ? cleanText(deal[this.config.systemCrmField]) : '';
+    const paymentSystem = detectPaymentSystemFromCrmValue(rawSystemField, this.config.defaultSystem);
 
     return {
       bookingId,
@@ -557,6 +658,7 @@ export class CustomerPaymentService {
       method: CustomerPaymentMethod;
       payerEmail?: string;
       refererUrl?: string;
+      requestOrigin?: string;
       clientIp?: string;
     },
   ): Promise<CreateCustomerPaymentLinkResponse> {
@@ -589,32 +691,46 @@ export class CustomerPaymentService {
     }
 
     const gatewayMethod = resolvePaymentGatewayMethod(input.method, ctx.paymentSystem);
+    const returnUrl = this.resolveReturnUrl(ctx.bookingId, input.requestOrigin);
     const prepared = buildPreparedPaymentPayload(
       ctx,
       requestedAmount,
       payerEmail,
       gatewayMethod,
-      this.config.returnUrl,
+      returnUrl,
     );
 
-    // Reuse a matching, unexpired payment link.
+    // 1. Check 24-hour reusable payment link log.
     const reusable = this.store.findReusable(
-      ctx.voucherNumber,
+      prepared.orderId,
       identity.contactId,
       prepared.gatewayMethod,
       prepared.amountKopecks,
     );
     if (reusable && isAllowedPaymentRedirectUrl(reusable.paymentUrl, this.config.allowedRedirectHosts)) {
+      this.store.record({
+        orderRef: prepared.orderId,
+        paymentMethod: prepared.gatewayMethod,
+        dealId: prepared.bitrixDealId,
+        contactId: identity.contactId,
+        amountKopecks: prepared.amountKopecks,
+        ok: true,
+        paymentUrl: reusable.paymentUrl,
+        gatewayOrderId: reusable.gatewayOrderId,
+        gatewayQrId: reusable.gatewayQrId,
+        payerEmail,
+        loggedAt: new Date().toISOString(),
+      });
       return {
         redirectUrl: reusable.paymentUrl,
         reused: true,
         gatewayMethod: prepared.gatewayMethod,
         orderId: prepared.orderId,
         amount: prepared.amount,
-        expiresAt: new Date(Date.parse(reusable.loggedAt) + 24 * 60 * 60 * 1000).toISOString(),
       };
     }
 
+    // 2. Direct gateway call (PayKeeper, Alfa-Bank Card Pre-Auth, or Alfa-Bank SBP).
     void this.recordBitrixConsent(prepared, input.refererUrl ?? '', input.clientIp ?? '');
 
     let gatewayResult: GatewayCallResult;
@@ -626,9 +742,8 @@ export class CustomerPaymentService {
       gatewayResult = await this.createViaAlfaBankSbp(prepared);
     }
 
-    const loggedAt = new Date().toISOString();
     this.store.record({
-      orderRef: ctx.voucherNumber,
+      orderRef: prepared.orderId,
       paymentMethod: prepared.gatewayMethod,
       dealId: prepared.bitrixDealId,
       contactId: identity.contactId,
@@ -637,10 +752,10 @@ export class CustomerPaymentService {
       paymentUrl: gatewayResult.url,
       gatewayOrderId: gatewayResult.gatewayOrderId,
       gatewayQrId: gatewayResult.gatewayQrId,
-      loggedAt,
+      payerEmail,
+      loggedAt: new Date().toISOString(),
     });
 
-    // Record the gateway result in CRM without delaying the payment response.
     void this.logBitrixOutcome(prepared, gatewayResult);
 
     if (!gatewayResult.ok) {
@@ -653,8 +768,299 @@ export class CustomerPaymentService {
       gatewayMethod: prepared.gatewayMethod,
       orderId: prepared.orderId,
       amount: prepared.amount,
-      expiresAt: new Date(Date.parse(loggedAt) + 24 * 60 * 60 * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Read-only payment status verification for PAYMENT_RETURN_URL (/payment/return).
+   * Never triggers capture/deposit or refund/reverse gateway calls.
+   */
+  async getPaymentStatus(
+    identity: {accountId: string; contactId: string},
+    query: {orderId?: string; bookingId?: string},
+  ): Promise<CustomerPaymentStatusResponse> {
+    const rawOrderId = (query.orderId ?? '').trim();
+    const rawBookingId = (query.bookingId ?? '').trim();
+
+    if (rawOrderId && !/^[A-Za-z0-9_-]{1,128}$/.test(rawOrderId)) {
+      throw new Error('INVALID_PAYMENT_QUERY');
+    }
+    if (rawBookingId && !numericId(rawBookingId)) {
+      throw new Error('INVALID_PAYMENT_QUERY');
+    }
+
+    let stored: StoredPaymentLink | null = null;
+    if (rawOrderId) {
+      stored = this.store.findByGatewayOrderId(rawOrderId, identity.contactId);
+    }
+    if (!stored && rawBookingId) {
+      stored = this.store.findLatestForContact(identity.contactId, rawBookingId);
+    }
+    if (!stored && !rawOrderId && !rawBookingId) {
+      stored = this.store.findLatestForContact(identity.contactId);
+    }
+    if (!stored) {
+      throw new Error('PAYMENT_NOT_FOUND');
+    }
+
+    const paymentSystem = gatewayMethodToSystem(stored.paymentMethod);
+    const method = gatewayMethodToClientMethod(stored.paymentMethod);
+    const voucherNumber = stored.orderRef.split('|')[0] || stored.dealId;
+    const amount = Number((stored.amountKopecks / 100).toFixed(2));
+    const checkedAt = new Date().toISOString();
+
+    // 1. Check accepted webhook callback record first.
+    const callbackRecord = this.store.findLatestAcceptedCallback(stored.gatewayOrderId, stored.orderRef);
+    let status: CustomerPaymentStatusState = callbackRecord?.mappedStatus ?? 'pending';
+    let receiptIssued: boolean | undefined;
+
+    // 2. If not yet final (or PayKeeper needs receipt check), perform read-only gateway status check.
+    if (status === 'pending' && stored.gatewayOrderId) {
+      if (paymentSystem === 'alpha') {
+        const alfa = await this.checkAlfaBankStatus(stored.gatewayOrderId);
+        if (alfa) status = alfa.status;
+      } else {
+        const pk = await this.checkPayKeeperStatus(stored.gatewayOrderId);
+        if (pk) {
+          status = pk.status;
+          receiptIssued = pk.receiptIssued;
+        }
+      }
+    }
+
+    return {
+      status,
+      bookingId: stored.dealId,
+      voucherNumber,
+      orderRef: stored.orderRef,
+      gatewayOrderId: stored.gatewayOrderId,
+      paymentSystem,
+      method,
+      amount,
+      currency: 'RUB',
+      payerEmail: stored.payerEmail,
+      checkedAt,
+      message: statusMessageFor(status, method),
+      ...(receiptIssued !== undefined ? {receiptIssued} : {}),
+    };
+  }
+
+  /**
+   * Handles incoming Alfa-Bank signed status callbacks (read-only recording + deduplication).
+   * Strictly excludes any capture (deposit.do) or refund (reverse.do) operations.
+   */
+  handleAlfaBankCallback(rawParams: Record<string, unknown>): {accepted: boolean; duplicate: boolean} {
+    const params: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawParams)) {
+      if (typeof v === 'string' || typeof v === 'number') {
+        params[k] = String(v);
+      }
+    }
+
+    if (!this.config.alfabank.callbackSecret) {
+      throw new Error('CALLBACK_NOT_CONFIGURED');
+    }
+    if (!verifyAlfaBankChecksum(params, this.config.alfabank.callbackSecret)) {
+      throw new Error('INVALID_CALLBACK_SIGNATURE');
+    }
+
+    const mdOrder = cleanText(params['mdOrder']);
+    const operation = cleanText(params['operation']);
+    const rawStatus = cleanText(params['status']);
+    if (!mdOrder || !operation) {
+      throw new Error('INVALID_CALLBACK_PAYLOAD');
+    }
+
+    const mappedStatus = mapAlfaBankOperationToStatus(operation, rawStatus) ?? 'pending';
+    const dedupKey = `alfa|${mdOrder}|${operation}|${rawStatus}`;
+    const stored = this.store.findByGatewayOrderId(mdOrder);
+    const amountRaw = Number(params['amount']);
+    const amountKopecks = Number.isFinite(amountRaw) && amountRaw > 0 ? Math.round(amountRaw) : (stored?.amountKopecks ?? null);
+    const processedAt = new Date().toISOString();
+
+    if (this.store.hasAcceptedCallback(dedupKey)) {
+      this.store.recordCallback({
+        dedupKey,
+        gateway: 'alfabank',
+        gatewayOrderId: mdOrder,
+        orderRef: stored?.orderRef ?? cleanText(params['orderNumber']),
+        operation,
+        rawStatus,
+        mappedStatus,
+        amountKopecks,
+        status: 'duplicate',
+        processedAt,
+      });
+      return {accepted: true, duplicate: true};
+    }
+
+    this.store.recordCallback({
+      dedupKey,
+      gateway: 'alfabank',
+      gatewayOrderId: mdOrder,
+      orderRef: stored?.orderRef ?? cleanText(params['orderNumber']),
+      operation,
+      rawStatus,
+      mappedStatus,
+      amountKopecks,
+      status: 'accepted',
+      processedAt,
+    });
+    return {accepted: true, duplicate: false};
+  }
+
+  /**
+   * Handles incoming PayKeeper signed POST notifications (read-only recording + deduplication).
+   * Strictly excludes any capture or refund API calls.
+   */
+  handlePayKeeperCallback(rawParams: Record<string, unknown>): {reply: string; duplicate: boolean} {
+    const params: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawParams)) {
+      if (typeof v === 'string' || typeof v === 'number') {
+        params[k] = String(v);
+      }
+    }
+
+    const secretSeed = this.config.paykeeper.secretSeed;
+    if (!secretSeed) {
+      throw new Error('CALLBACK_NOT_CONFIGURED');
+    }
+    if (!verifyPayKeeperCallbackKey(params, secretSeed)) {
+      throw new Error('INVALID_CALLBACK_SIGNATURE');
+    }
+
+    const id = cleanText(params['id']);
+    const orderRef = cleanText(params['orderid']);
+    const rawStage = cleanText(params['status'] || params['stage'] || 'paid').toLowerCase();
+    const sumNum = Number(cleanText(params['sum']).replace(',', '.'));
+    const amountKopecks = Number.isFinite(sumNum) && sumNum > 0 ? Math.round(sumNum * 100) : null;
+
+    let mappedStatus: CustomerPaymentStatusState = 'paid';
+    if (rawStage === 'authorized' || rawStage === 'held' || rawStage === 'stuck') {
+      mappedStatus = 'held';
+    } else if (rawStage === 'failed' || rawStage === 'refunded' || rawStage === 'reversed' || rawStage === 'canceled') {
+      mappedStatus = 'failed';
+    } else if (rawStage === 'pending' || rawStage === 'obtained') {
+      mappedStatus = 'pending';
+    }
+
+    const dedupKey = `pk|${id}|${rawStage}`;
+    const processedAt = new Date().toISOString();
+    const reply = buildPayKeeperCallbackReply(id, secretSeed);
+
+    if (this.store.hasAcceptedCallback(dedupKey)) {
+      this.store.recordCallback({
+        dedupKey,
+        gateway: 'paykeeper',
+        gatewayOrderId: id,
+        orderRef,
+        operation: 'post_notification',
+        rawStatus: rawStage,
+        mappedStatus,
+        amountKopecks,
+        status: 'duplicate',
+        processedAt,
+      });
+      return {reply, duplicate: true};
+    }
+
+    this.store.recordCallback({
+      dedupKey,
+      gateway: 'paykeeper',
+      gatewayOrderId: id,
+      orderRef,
+      operation: 'post_notification',
+      rawStatus: rawStage,
+      mappedStatus,
+      amountKopecks,
+      status: 'accepted',
+      processedAt,
+    });
+    return {reply, duplicate: false};
+  }
+
+  /** Read-only Alfa-Bank status check via /payment/rest/getOrderStatusExtended.do. */
+  private async checkAlfaBankStatus(gatewayOrderId: string): Promise<{status: CustomerPaymentStatusState} | null> {
+    if (!this.isConfiguredFor('alpha')) return null;
+    const req = this.buildAlfaRequest('/payment/rest/getOrderStatusExtended.do', {orderId: gatewayOrderId});
+    if (!req) return null;
+    try {
+      const response = await this.request(req.url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: req.body,
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      });
+      if (!response.ok) return null;
+      const body: unknown = await response.json();
+      if (!isRow(body)) return null;
+      const orderStatus = cleanText(body['orderStatus']);
+      // Alfa-Bank orderStatus: 0=created, 1=pre-authorized (held), 2=deposited (paid), 3=reversed, 4=refunded, 5=ACS auth, 6=declined
+      if (orderStatus === '2') return {status: 'paid'};
+      if (orderStatus === '1') return {status: 'held'};
+      if (orderStatus === '3' || orderStatus === '4' || orderStatus === '6') return {status: 'failed'};
+      if (orderStatus === '0' || orderStatus === '5') return {status: 'pending'};
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Read-only PayKeeper status check via /info/invoice/byid/ and /info/options/byid/. */
+  private async checkPayKeeperStatus(
+    gatewayOrderId: string,
+  ): Promise<{status: CustomerPaymentStatusState; receiptIssued?: boolean} | null> {
+    if (!this.isConfiguredFor('psb')) return null;
+    const base = validateExternalHttpsUrl(this.config.paykeeper.baseUrl);
+    if (!base) return null;
+    const basicAuth = `Basic ${Buffer.from(`${this.config.paykeeper.username}:${this.config.paykeeper.password}`, 'utf8').toString('base64')}`;
+
+    try {
+      const invoiceUrl = new URL('/info/invoice/byid/', base.origin);
+      invoiceUrl.searchParams.set('id', gatewayOrderId);
+      const invoiceRes = await this.request(invoiceUrl, {
+        method: 'GET',
+        headers: {Authorization: basicAuth},
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      });
+      if (invoiceRes.ok) {
+        const body: unknown = await invoiceRes.json();
+        if (isRow(body)) {
+          const raw = cleanText(body['status']).toLowerCase();
+          if (raw === 'paid' || raw === 'success') {
+            let receiptIssued: boolean | undefined;
+            const paymentId = cleanText(body['paymentid']) || gatewayOrderId;
+            try {
+              const optUrl = new URL('/info/options/byid/', base.origin);
+              optUrl.searchParams.set('id', paymentId);
+              const optRes = await this.request(optUrl, {
+                method: 'GET',
+                headers: {Authorization: basicAuth},
+                signal: AbortSignal.timeout(10_000),
+                redirect: 'error',
+              });
+              if (optRes.ok) {
+                const optBody: unknown = await optRes.json();
+                if (isRow(optBody)) {
+                  receiptIssued = Boolean(cleanText(optBody['fop_receipt_key']));
+                }
+              }
+            } catch { /* Receipt metadata is optional. */ }
+            return {status: 'paid', receiptIssued};
+          }
+          if (raw === 'authorized' || raw === 'stuck') return {status: 'held'};
+          if (raw === 'expired' || raw === 'canceled' || raw === 'failed' || raw === 'refunded') {
+            return {status: 'failed'};
+          }
+          if (raw === 'sent' || raw === 'created' || raw === 'pending') return {status: 'pending'};
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private async createViaPayKeeper(prepared: PreparedPaymentPayload): Promise<GatewayCallResult> {
@@ -728,8 +1134,8 @@ export class CustomerPaymentService {
     if (this.config.alfabank.token) {
       form.set('token', this.config.alfabank.token);
     } else if (this.config.alfabank.username && this.config.alfabank.password) {
-      url.searchParams.set('userName', this.config.alfabank.username);
-      url.searchParams.set('password', this.config.alfabank.password);
+      form.set('userName', this.config.alfabank.username);
+      form.set('password', this.config.alfabank.password);
     } else {
       return null;
     }
@@ -857,7 +1263,7 @@ export class CustomerPaymentService {
     await this.postBitrixWebhook('userconsent.consent.add', {
       agreement_id: this.config.bitrixAgreementId,
       url: refererUrl,
-      origin_id: prepared.voucherRef,
+      origin_id: prepared.tildaOrderId,
       originator_id: prepared.clientEmail,
       ip: clientIp,
     });

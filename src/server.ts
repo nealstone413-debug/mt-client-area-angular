@@ -45,6 +45,7 @@ const angularApp = new AngularNodeAppEngine();
 
 app.use('/api/portal/profile', express.json({limit: '512kb'}));
 app.use('/api/customer/profile', express.json({limit: '512kb'}));
+app.use('/api/payments/callbacks', express.urlencoded({extended: false, limit: '32kb'}));
 app.use(express.json({limit: '64kb'}));
 
 // Derive internal client-session HMAC key automatically (no extra PORTAL_SESSION_SECRET required)
@@ -746,11 +747,14 @@ app.post('/api/customer/bookings/:id/payment-link', requireClientSession, async 
   }
   const forwardedFor = req.get('cf-connecting-ip') || req.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || '';
   const refererUrl = req.get('referer') ?? '';
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol;
+  const hostHeader = req.get('host') ?? '';
+  const requestOrigin = hostHeader ? `${forwardedProto}://${hostHeader}` : '';
   try {
     const result = await getCustomerPaymentService().createPaymentLink(
       {accountId: identity[1], contactId: identity[2]},
       String(req.params['id']),
-      {amount, method, payerEmail, refererUrl, clientIp: forwardedFor},
+      {amount, method, payerEmail, refererUrl, requestOrigin, clientIp: forwardedFor},
     );
     res.json(result);
   } catch (error) {
@@ -762,6 +766,70 @@ app.post('/api/customer/bookings/:id/payment-link', requireClientSession, async 
     if (code === 'BOOKING_ALREADY_PAID') { res.status(409).json({error: 'Бронирование уже полностью оплачено.'}); return; }
     if (code === 'PAYMENT_GATEWAY_NOT_CONFIGURED') { res.status(503).json({error: 'Платёжный шлюз пока не настроен на сервере. Обратитесь к менеджеру.'}); return; }
     res.status(503).json({error: 'Не удалось сформировать ссылку на оплату. Попробуйте ещё раз или обратитесь к менеджеру.'});
+  }
+});
+
+app.get('/api/customer/payments/status', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const identity = customerIdentity(req);
+  if (!identity) { res.status(403).end(); return; }
+  const orderId = typeof req.query['orderId'] === 'string'
+    ? req.query['orderId']
+    : typeof req.query['mdOrder'] === 'string'
+      ? req.query['mdOrder']
+      : undefined;
+  const bookingId = typeof req.query['bookingId'] === 'string' ? req.query['bookingId'] : undefined;
+  try {
+    const status = await getCustomerPaymentService().getPaymentStatus(
+      {accountId: identity[1], contactId: identity[2]},
+      {orderId, bookingId},
+    );
+    res.json(status);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'UNKNOWN';
+    if (code === 'INVALID_PAYMENT_QUERY') { res.status(400).json({error: 'Некорректные параметры проверки оплаты.'}); return; }
+    if (code === 'PAYMENT_NOT_FOUND') { res.status(404).json({error: 'Запись о платеже не найдена.'}); return; }
+    res.status(503).json({error: 'Не удалось проверить статус оплаты. Попробуйте обновить через несколько секунд.'});
+  }
+});
+
+const handleAlfaCallbackRoute = (req: Request, res: Response): void => {
+  res.setHeader('Cache-Control', 'no-store');
+  const source: Record<string, unknown> =
+    req.method === 'GET'
+      ? (req.query as Record<string, unknown>)
+      : isObjectBody(req.body) && Object.keys(req.body).length > 0
+        ? req.body
+        : (req.query as Record<string, unknown>);
+  try {
+    getCustomerPaymentService().handleAlfaBankCallback(source);
+    res.status(200).type('text/plain; charset=utf-8').send('OK');
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'UNKNOWN';
+    if (code === 'CALLBACK_NOT_CONFIGURED') { res.status(503).end(); return; }
+    if (code === 'INVALID_CALLBACK_SIGNATURE') { res.status(403).end(); return; }
+    res.status(400).end();
+  }
+};
+
+function isObjectBody(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+app.post('/api/payments/callbacks/alfabank', handleAlfaCallbackRoute);
+app.get('/api/payments/callbacks/alfabank', handleAlfaCallbackRoute);
+
+app.post('/api/payments/callbacks/paykeeper', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const source: Record<string, unknown> = isObjectBody(req.body) ? req.body : {};
+  try {
+    const result = getCustomerPaymentService().handlePayKeeperCallback(source);
+    res.status(200).type('text/plain; charset=utf-8').send(result.reply);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'UNKNOWN';
+    if (code === 'CALLBACK_NOT_CONFIGURED') { res.status(503).end(); return; }
+    if (code === 'INVALID_CALLBACK_SIGNATURE') { res.status(403).end(); return; }
+    res.status(400).end();
   }
 });
 

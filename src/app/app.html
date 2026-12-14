@@ -1,4 +1,14 @@
-@if (showAuth()) {
+@if (isPaymentReturn()) {
+  @defer {
+    <app-payment-return
+      [authState]="paymentReturnAuthState()"
+      [orderId]="paymentReturnOrderId()"
+      [bookingId]="paymentReturnBookingId()"
+      (portalRequested)="exitPaymentReturn($event)"
+      (loginRequested)="openLoginFromPaymentReturn()"
+    />
+  }
+} @else if (showAuth()) {
   <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
 } @else {
 @if (isDemo()) {

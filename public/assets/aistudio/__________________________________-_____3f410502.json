@@ -1,0 +1,1945 @@
+{
+  "name": "Прием оповещений о платежах Альфа-Банк",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alfabank-payment-notification",
+        "options": {}
+      },
+      "id": "3b1aad05-1d99-448b-be0c-57342ac71356",
+      "name": "Прием оповещения о платеже",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        384
+      ],
+      "webhookId": "5f2c9a71-8d34-4b6e-9c07-2a1f4d8b6e10"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bitrixRestBase",
+              "name": "bitrixRestBase",
+              "value": "https://megapolus.bitrix24.ru/rest/11/pbjl5ed8q1303lh0/",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a01e7b39-7990-4d8f-825f-93ffa55ff6bb",
+      "name": "Настройки Битрикс24",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "amount",
+              "name": "amount",
+              "value": "={{ $json.body.amount }}",
+              "type": "string"
+            },
+            {
+              "id": "orderNumber",
+              "name": "orderNumber",
+              "value": "={{ $json.body.orderNumber }}",
+              "type": "string"
+            },
+            {
+              "id": "checksum",
+              "name": "checksum",
+              "value": "={{ $json.body.checksum }}",
+              "type": "string"
+            },
+            {
+              "id": "approvedAmount",
+              "name": "approvedAmount",
+              "value": "={{ $json.body.approvedAmount }}",
+              "type": "string"
+            },
+            {
+              "id": "paymentWay",
+              "name": "paymentWay",
+              "value": "={{ $json.body.paymentWay }}",
+              "type": "string"
+            },
+            {
+              "id": "paymentState",
+              "name": "paymentState",
+              "value": "={{ $json.body.paymentState }}",
+              "type": "string"
+            },
+            {
+              "id": "paymentDate",
+              "name": "paymentDate",
+              "value": "={{ $json.body.paymentDate }}",
+              "type": "string"
+            },
+            {
+              "id": "mdOrder",
+              "name": "mdOrder",
+              "value": "={{ $json.body.mdOrder }}",
+              "type": "string"
+            },
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "={{ $json.body.operation }}",
+              "type": "string"
+            },
+            {
+              "id": "paymentStatus",
+              "name": "paymentStatus",
+              "value": "={{ $json.body.status }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5c5c3bfa-8560-436c-847b-1492a9168a16",
+      "name": "Оповещение",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        496,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dedup_key",
+              "name": "dedup_key",
+              "value": "={{ [String($json.mdOrder || \"\"), String($json.operation || \"\"), String($json.paymentStatus || \"\")].join(\"|\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "key00000-0000-4000-8000-000000000004",
+      "name": "Ключ оповещения",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.mdOrder }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "mdchk000-0000-4000-8000-000000000032",
+      "name": "Проверить mdOrder",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        128,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "dedup_key",
+              "keyValue": "={{ $json.dedup_key }}"
+            }
+          ]
+        }
+      },
+      "id": "exst0000-0000-4000-8000-000000000005",
+      "name": "Уже обработан",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        352,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "duplicate",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.mdOrder }}",
+            "stage_id": "={{ $json.paymentStatus }}",
+            "action": "={{ $json.operation }}",
+            "payment_system": "Альфа-Банк"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dup00000-0000-4000-8000-000000000006",
+      "name": "Записать повтор",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "dedup_key",
+              "keyValue": "={{ $json.dedup_key }}"
+            }
+          ]
+        }
+      },
+      "id": "new00000-0000-4000-8000-000000000007",
+      "name": "Новый колбэк",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        352,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "processing",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.mdOrder }}",
+            "stage_id": "={{ $json.paymentStatus }}",
+            "action": "={{ $json.operation }}",
+            "payment_system": "Альфа-Банк",
+            "processed_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "acc00000-0000-4000-8000-000000000008",
+      "name": "Записать приём",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.list",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "filter[title]",
+              "value": "={{ $('Оповещение').first().json.mdOrder }}"
+            },
+            {
+              "name": "select[]",
+              "value": "id"
+            },
+            {
+              "name": "select[]",
+              "value": "parentId2"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eb2044fd-4328-4465-acc7-8ff46bcc7353",
+      "name": "Поиск платежа в CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        800,
+        560
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.result && $json.result.items ? $json.result.items.length : 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "fnd00000-0000-4000-8000-000000000010",
+      "name": "Платёж найден",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        2624
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "result.items",
+        "options": {}
+      },
+      "id": "ce843b22-c3c9-49fd-82aa-92dec6f24b12",
+      "name": "Найденные платежи",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "approved"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Холдирование"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "deposited"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Списание"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "reversed"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Отмена"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "refunded"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Возврат"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "declinedByTimeout"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Истекло время"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Операция не распознана"
+        }
+      },
+      "id": "c68d0c03-2398-489f-b566-2ad53de8d065",
+      "name": "Операция по платежу",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Успешно"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "0"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "c5acdd3f-0ce5-4f83-8174-2366d9157471",
+      "name": "Статус: холдирование",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:PREPARATION"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "de4c2815-e9e5-4250-bd3e-fae6d63b6ddb",
+      "name": "Установить статус платежа \"Захолдирован\"",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.timeline.comment.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fields[ENTITY_ID]",
+              "value": "={{ $json.parentId2 }}"
+            },
+            {
+              "name": "fields[ENTITY_TYPE]",
+              "value": "deal"
+            },
+            {
+              "name": "fields[COMMENT]",
+              "value": "Клиент отказался от свершения платежа или операция по его холдированию завершилась ошибкой."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49dea411-10b0-404d-8746-01d88a5189f2",
+      "name": "Комментарий об ошибке холдирования",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Платёж найден, но статус в оповещении не 0 и не 1",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"mdOrder=\" + String($('Оповещение').first().json.mdOrder) + \", operation=\" + String($('Оповещение').first().json.operation) + \", status=\" + String($('Оповещение').first().json.paymentStatus) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "badst000-0000-4000-8000-000000000030",
+      "name": "Статус не распознан",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1104,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "andrey.koldayev@r-express.ru",
+        "toEmail": "andrey.koldayev@r-express.ru",
+        "subject": "={{ \"Сбой обработки платежа Альфа-Банк: \" + $json.reason }}",
+        "html": "={{ \"<p><b>\" + $json.reason + \"</b></p><p>\" + $json.details + \"</p><p>Время: \" + $now.toISO() + \"</p>\" }}",
+        "options": {}
+      },
+      "id": "alrt0000-0000-4000-8000-000000000031",
+      "name": "Письмо о сбое",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1328,
+        3088
+      ],
+      "webhookId": "3f8e6d97-dd35-4e3b-ba76-d94a842d41ae",
+      "credentials": {
+        "smtp": {
+          "id": "p4yUuetpsNeYGOcC",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Успешно"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "0"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "15429236-90ba-4e61-a35f-b8b96b2a2960",
+      "name": "Статус: списание",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:SUCCESS"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "efd11a30-a5cc-484e-b6c1-408c0e4b78ad",
+      "name": "Установить статус платежа \"Проведен\"",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.timeline.comment.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fields[ENTITY_ID]",
+              "value": "={{ $json.parentId2 }}"
+            },
+            {
+              "name": "fields[ENTITY_TYPE]",
+              "value": "deal"
+            },
+            {
+              "name": "fields[COMMENT]",
+              "value": "Операция списания платежа завершилась ошибкой."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f6f9e30-a2a2-44c7-9aad-e14c55567c42",
+      "name": "Комментарий об ошибке списания",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Успешно"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "0"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "557a506c-873d-4fee-84be-a2b63a2eb005",
+      "name": "Статус: отмена",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:1"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "fields[ufCrm51_1675108112323]",
+              "value": "8165"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "adeab7bb-6b02-4d2f-8c29-a4968e4ec9bd",
+      "name": "Установить статус платежа \"Отменен\"",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.timeline.comment.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fields[ENTITY_ID]",
+              "value": "={{ $json.parentId2 }}"
+            },
+            {
+              "name": "fields[ENTITY_TYPE]",
+              "value": "deal"
+            },
+            {
+              "name": "fields[COMMENT]",
+              "value": "Операция отмены платежа завершилась ошибкой."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f6b1fa24-28ba-4ed1-8ebe-0058fc1943e7",
+      "name": "Комментарий об ошибке отмены",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Успешно"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "0"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "0d0e7472-2b31-488e-b643-55e4cc10c883",
+      "name": "Статус: возврат",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:1"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "fields[ufCrm51_1675108112323]",
+              "value": "8163"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd59c2da-6eef-4c9a-9621-e94c2b260928",
+      "name": "Установить статус платежа \"Отменен\" (возврат)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.timeline.comment.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fields[ENTITY_ID]",
+              "value": "={{ $json.parentId2 }}"
+            },
+            {
+              "name": "fields[ENTITY_TYPE]",
+              "value": "deal"
+            },
+            {
+              "name": "fields[COMMENT]",
+              "value": "Операция возврата платежа завершилась ошибкой."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24c3db10-8bd7-4c34-b037-40a2528cb923",
+      "name": "Комментарий об ошибке возврата",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        896
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "1"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Успешно"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Оповещение').first().json.paymentStatus }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "0"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Статус не распознан"
+        }
+      },
+      "id": "434ce221-091e-4edc-b3b5-a249e1246111",
+      "name": "Статус: истекло время",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.item.update",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "entityTypeId",
+              "value": "146"
+            },
+            {
+              "name": "fields[stageId]",
+              "value": "DT146_79:1"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "fields[ufCrm51_1675108112323]",
+              "value": "8167"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60eb959e-bf17-4b5f-8a51-27a05ad17fb8",
+      "name": "Установить статус платежа \"Отменен\" (таймаут)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        896
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Настройки Битрикс24').first().json.bitrixRestBase }}/crm.timeline.comment.add",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fields[ENTITY_ID]",
+              "value": "={{ $json.parentId2 }}"
+            },
+            {
+              "name": "fields[ENTITY_TYPE]",
+              "value": "deal"
+            },
+            {
+              "name": "fields[COMMENT]",
+              "value": "Операция отмены платежа завершилась ошибкой."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1bdecf16-a9ed-47f8-88e0-cad6e246ade0",
+      "name": "Комментарий об истечении времени",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1104,
+        1088
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Операция Альфа-Банка не подошла ни под одну ветвь",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"mdOrder=\" + String($('Оповещение').first().json.mdOrder) + \", operation=\" + String($('Оповещение').first().json.operation) + \", status=\" + String($('Оповещение').first().json.paymentStatus) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "badop000-0000-4000-8000-000000000029",
+      "name": "Операция не распознана",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1104,
+        3008
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Платёж с таким mdOrder не найден в CRM",
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "name": "details",
+              "value": "={{ \"mdOrder=\" + String($('Оповещение').first().json.mdOrder) + \", operation=\" + String($('Оповещение').first().json.operation) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "nfnd0000-0000-4000-8000-000000000012",
+      "name": "Платёж не найден",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1104,
+        3200
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "payment_callbacks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rejected",
+            "dedup_key": "={{ $json.dedup_key }}",
+            "payment_id": "={{ $json.mdOrder }}",
+            "stage_id": "={{ $json.paymentStatus }}",
+            "action": "={{ $json.operation }}",
+            "payment_system": "Альфа-Банк"
+          },
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedup_key",
+              "displayName": "dedup_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage_id",
+              "displayName": "stage_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_system",
+              "displayName": "payment_system",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "rjct0000-0000-4000-8000-000000000033",
+      "name": "Записать отклонённое",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        352,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Прием оповещения о платеже": {
+      "main": [
+        [
+          {
+            "node": "Настройки Битрикс24",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Настройки Битрикс24": {
+      "main": [
+        [
+          {
+            "node": "Оповещение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Оповещение": {
+      "main": [
+        [
+          {
+            "node": "Ключ оповещения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ключ оповещения": {
+      "main": [
+        [
+          {
+            "node": "Проверить mdOrder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить mdOrder": {
+      "main": [
+        [
+          {
+            "node": "Уже обработан",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Новый колбэк",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Записать отклонённое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Уже обработан": {
+      "main": [
+        [
+          {
+            "node": "Записать повтор",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Новый колбэк": {
+      "main": [
+        [
+          {
+            "node": "Записать приём",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Записать приём": {
+      "main": [
+        [
+          {
+            "node": "Поиск платежа в CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Поиск платежа в CRM": {
+      "main": [
+        [
+          {
+            "node": "Платёж найден",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Платёж найден": {
+      "main": [
+        [
+          {
+            "node": "Найденные платежи",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Платёж не найден",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найденные платежи": {
+      "main": [
+        [
+          {
+            "node": "Операция по платежу",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Операция по платежу": {
+      "main": [
+        [
+          {
+            "node": "Статус: холдирование",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус: списание",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус: отмена",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус: возврат",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус: истекло время",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Операция не распознана",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус: холдирование": {
+      "main": [
+        [
+          {
+            "node": "Установить статус платежа \"Захолдирован\"",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Комментарий об ошибке холдирования",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус не распознан": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус: списание": {
+      "main": [
+        [
+          {
+            "node": "Установить статус платежа \"Проведен\"",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Комментарий об ошибке списания",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус: отмена": {
+      "main": [
+        [
+          {
+            "node": "Установить статус платежа \"Отменен\"",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Комментарий об ошибке отмены",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус: возврат": {
+      "main": [
+        [
+          {
+            "node": "Установить статус платежа \"Отменен\" (возврат)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Комментарий об ошибке возврата",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Статус: истекло время": {
+      "main": [
+        [
+          {
+            "node": "Установить статус платежа \"Отменен\" (таймаут)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Комментарий об истечении времени",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Статус не распознан",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Операция не распознана": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Платёж не найден": {
+      "main": [
+        [
+          {
+            "node": "Письмо о сбое",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "gKwHDrCgHDBWP5dA"
+  },
+  "versionId": "3e184f0e-9206-4895-8e30-9cf91a6c5ebf",
+  "meta": {
+    "instanceId": "aa7562845f33529d86cca25fbb0d8e6879d62895b7d819c9834a1064e5f69b15"
+  },
+  "nodeGroups": [
+    {
+      "id": "3e39cc25-51d6-491c-a5b6-48baa07db3ce",
+      "name": "Приём и защита от повторов",
+      "nodeIds": [
+        "a01e7b39-7990-4d8f-825f-93ffa55ff6bb",
+        "5c5c3bfa-8560-436c-847b-1492a9168a16",
+        "key00000-0000-4000-8000-000000000004",
+        "mdchk000-0000-4000-8000-000000000032",
+        "rjct0000-0000-4000-8000-000000000033",
+        "exst0000-0000-4000-8000-000000000005",
+        "dup00000-0000-4000-8000-000000000006",
+        "new00000-0000-4000-8000-000000000007",
+        "acc00000-0000-4000-8000-000000000008"
+      ],
+      "description": "Принимает колбэк, разбирает поля и отбрасывает повтор, уже записанный в журнал"
+    },
+    {
+      "id": "e88548ff-23e6-48ac-8c90-18f8faad25b2",
+      "name": "Обработка платежа и сигналы",
+      "nodeIds": [
+        "eb2044fd-4328-4465-acc7-8ff46bcc7353",
+        "fnd00000-0000-4000-8000-000000000010",
+        "ce843b22-c3c9-49fd-82aa-92dec6f24b12",
+        "nfnd0000-0000-4000-8000-000000000012",
+        "c68d0c03-2398-489f-b566-2ad53de8d065",
+        "c5acdd3f-0ce5-4f83-8174-2366d9157471",
+        "de4c2815-e9e5-4250-bd3e-fae6d63b6ddb",
+        "49dea411-10b0-404d-8746-01d88a5189f2",
+        "15429236-90ba-4e61-a35f-b8b96b2a2960",
+        "efd11a30-a5cc-484e-b6c1-408c0e4b78ad",
+        "8f6f9e30-a2a2-44c7-9aad-e14c55567c42",
+        "557a506c-873d-4fee-84be-a2b63a2eb005",
+        "adeab7bb-6b02-4d2f-8c29-a4968e4ec9bd",
+        "f6b1fa24-28ba-4ed1-8ebe-0058fc1943e7",
+        "0d0e7472-2b31-488e-b643-55e4cc10c883",
+        "cd59c2da-6eef-4c9a-9621-e94c2b260928",
+        "24c3db10-8bd7-4c34-b037-40a2528cb923",
+        "434ce221-091e-4edc-b3b5-a249e1246111",
+        "60eb959e-bf17-4b5f-8a51-27a05ad17fb8",
+        "1bdecf16-a9ed-47f8-88e0-cad6e246ade0",
+        "badop000-0000-4000-8000-000000000029",
+        "badst000-0000-4000-8000-000000000030",
+        "alrt0000-0000-4000-8000-000000000031"
+      ],
+      "description": "Ищет платёж в CRM, меняет статус по операции или пишет комментарий об ошибке, а нераспознанное сообщает письмом"
+    }
+  ],
+  "id": "g0CNVbqVyPHMeDLQ",
+  "tags": []
+}

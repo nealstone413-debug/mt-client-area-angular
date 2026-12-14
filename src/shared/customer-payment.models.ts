@@ -1,6 +1,7 @@
 export type CustomerPaymentMethod = 'sbp' | 'card';
 export type CustomerPaymentSystem = 'alpha' | 'psb';
 export type PaymentGatewayMethod = 'paykeeper' | 'paykeeperqr' | 'registerpreauth.do' | 'register.do';
+export type CustomerPaymentStatusState = 'paid' | 'held' | 'pending' | 'failed';
 
 export interface CustomerPaymentData {
   bookingId: string;
@@ -30,4 +31,20 @@ export interface CreateCustomerPaymentLinkResponse {
   orderId: string;
   amount: number;
   expiresAt: string;
+}
+
+export interface CustomerPaymentStatusResponse {
+  status: CustomerPaymentStatusState;
+  bookingId: string;
+  voucherNumber: string;
+  orderRef: string;
+  gatewayOrderId: string;
+  paymentSystem: CustomerPaymentSystem;
+  method: CustomerPaymentMethod;
+  amount: number;
+  currency: string;
+  payerEmail: string;
+  checkedAt: string;
+  message: string;
+  receiptIssued?: boolean;
 }
