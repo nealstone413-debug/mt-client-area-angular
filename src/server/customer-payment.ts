@@ -42,6 +42,7 @@ const DEFAULT_ALLOWED_PAYMENT_HOSTS = [
   'megapolus-tours4.server.paykeeper.ru',
   'pay.alfabank.ru',
   'payment.alfabank.ru',
+  'paysecurepayment.com',
   'alfa.rbsuat.com',
   'qr.nspk.ru',
   'sbp.nspk.ru',

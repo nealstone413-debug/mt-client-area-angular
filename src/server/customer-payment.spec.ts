@@ -177,6 +177,8 @@ describe('customer-payment helpers', () => {
   it('validates redirect URLs against HTTPS payment host allowlist', () => {
     expect(isAllowedPaymentRedirectUrl('https://megapolus-tours4.server.paykeeper.ru/bill/12345/?pstype=psb')).toBe(true);
     expect(isAllowedPaymentRedirectUrl('https://pay.alfabank.ru/payment/merchants/sbersafe_sberid/payment_ru.html?mdOrder=abc')).toBe(true);
+    expect(isAllowedPaymentRedirectUrl('https://paysecurepayment.com/payment/merchants/test/payment_ru.html')).toBe(true);
+    expect(isAllowedPaymentRedirectUrl('https://paysecurepayment.com.evil.example/phish')).toBe(false);
     expect(isAllowedPaymentRedirectUrl('https://qr.nspk.ru/AD100000000000000000000000000000')).toBe(true);
     expect(isAllowedPaymentRedirectUrl('http://pay.alfabank.ru/insecure')).toBe(false);
     expect(isAllowedPaymentRedirectUrl('javascript:alert(1)')).toBe(false);
@@ -403,7 +405,7 @@ describe('CustomerPaymentService', () => {
       expect(form.get('returnUrl')).toBe('https://portal.megapolus-tours.ru/payment/return?bookingId=4512');
       return jsonResponse({
         orderId: 'alfa-order-123',
-        formUrl: 'https://pay.alfabank.ru/payment/merchants/test/payment_ru.html?mdOrder=alfa-order-123',
+        formUrl: 'https://paysecurepayment.com/payment/merchants/test/payment_ru.html?mdOrder=alfa-order-123',
       });
     }, bitrixCalls);
 
@@ -415,7 +417,7 @@ describe('CustomerPaymentService', () => {
     );
 
     expect(result.gatewayMethod).toBe('registerpreauth.do');
-    expect(result.redirectUrl).toContain('pay.alfabank.ru');
+    expect(result.redirectUrl).toContain('paysecurepayment.com');
 
     await new Promise((resolve) => setTimeout(resolve, 10));
     const itemCall = bitrixCalls.find((c) => c.method === 'crm.item.add');
