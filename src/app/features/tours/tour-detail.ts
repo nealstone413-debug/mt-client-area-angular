@@ -12,7 +12,7 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
   imports: [MatIconModule, MatRippleModule, InlineLoader, RubPipe],
   template: `
     @if (tour(); as t) {
-      <div class="space-y-2">
+      <div class="space-y-2 m3-section-fade">
         <!-- Back Navigation Row -->
         <div class="flex items-center justify-between gap-4">
           <button

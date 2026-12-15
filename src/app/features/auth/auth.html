@@ -21,7 +21,7 @@
           <mat-button-toggle value="email"><mat-icon>mail_outline</mat-icon>Email</mat-button-toggle>
         </mat-button-toggle-group>
         @if (!challengeId()) {
-        <form (submit)="requestCode(); $event.preventDefault()" class="auth-form" novalidate>
+        <form (submit)="requestCode(); $event.preventDefault()" class="auth-form m3-content-reveal" novalidate>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
             <mat-label>{{ method() === 'phone' ? 'Телефон' : 'Email' }}</mat-label>
             <input matInput [formControl]="contact" [readonly]="busy()" [type]="method() === 'phone' ? 'tel' : 'email'" [attr.autocomplete]="method() === 'phone' ? 'tel' : 'email'" />
@@ -44,11 +44,11 @@
             </span>
           </button>
           @if (notice()) {
-            <p class="auth-notice" role="status">Вход по телефону пока не подключён.</p>
+            <p class="auth-notice m3-content-reveal" role="status">Вход по телефону пока не подключён.</p>
           }
         </form>
         } @else {
-        <form (submit)="verifyCode(); $event.preventDefault()" class="auth-form" novalidate>
+        <form (submit)="verifyCode(); $event.preventDefault()" class="auth-form m3-content-reveal" novalidate>
           <p class="auth-availability" role="status">Если аккаунт найден, код отправлен на указанный email.</p>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
             <mat-label>Код из письма</mat-label>
@@ -74,7 +74,7 @@
           <button mat-button type="button" (click)="changeEmail()" [disabled]="busy()">Изменить email или запросить код заново</button>
         </form>
         }
-        @if (error(); as message) { <p class="auth-notice auth-error" role="alert">{{ message }}</p> }
+        @if (error(); as message) { <p class="auth-notice auth-error m3-content-reveal" role="alert">{{ message }}</p> }
         @if (!challengeId()) {
           <button mat-button type="button" class="auth-resume" (click)="useExistingCode()" [disabled]="busy()">У меня есть код</button>
         }

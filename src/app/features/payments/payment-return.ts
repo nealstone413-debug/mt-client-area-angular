@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {firstValueFrom} from 'rxjs';
 import type {CustomerPaymentStatusResponse} from '../../../shared/customer-payment.models';
 import type {PortalSection} from '../../core/portal-store';
@@ -24,7 +25,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
 @Component({
   selector: 'app-payment-return',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, InlineLoader, MegapolusLogo],
+  imports: [MatIconModule, MatProgressBarModule, MatRippleModule, InlineLoader, MegapolusLogo],
   template: `
     <div class="min-h-dvh flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
       <!-- Top Bar -->
@@ -56,12 +57,17 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
       <!-- Main Status Card -->
       <main class="flex-1 w-full max-w-[760px] mx-auto px-4 py-6 sm:py-10 flex items-start sm:items-center justify-center">
         <section
-          class="w-full m3-surface-card p-6 sm:p-8 space-y-6"
+          class="relative overflow-hidden w-full m3-surface-card p-6 sm:p-8 space-y-6"
           aria-live="polite"
           [attr.aria-busy]="isBusy()"
         >
+          @if (refreshing()) {
+            <div class="absolute inset-x-0 top-0 pointer-events-none" aria-hidden="true">
+              <mat-progress-bar mode="indeterminate" class="!h-1" />
+            </div>
+          }
           @if (authState() === 'checking' || loading()) {
-            <div class="flex flex-col items-center text-center py-6 space-y-4">
+            <div class="flex flex-col items-center text-center py-6 space-y-4 m3-fade-in">
               <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
                 <app-inline-loader [size]="28" label="Проверяем статус оплаты" />
               </div>
@@ -75,7 +81,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
               </div>
             </div>
           } @else if (authState() === 'guest') {
-            <div class="flex flex-col items-center text-center space-y-4">
+            <div class="flex flex-col items-center text-center space-y-4 m3-content-reveal">
               <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center">
                 <mat-icon class="!text-[32px] !w-8 !h-8">lock_open</mat-icon>
               </div>
@@ -100,7 +106,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
               </div>
             </div>
           } @else if (errorMessage(); as error) {
-            <div class="flex flex-col items-center text-center space-y-4">
+            <div class="flex flex-col items-center text-center space-y-4 m3-content-reveal">
               <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center">
                 <mat-icon class="!text-[32px] !w-8 !h-8">receipt_long</mat-icon>
               </div>
@@ -134,7 +140,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
             </div>
           } @else if (result(); as data) {
             <!-- Status Hero -->
-            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4 m3-content-reveal">
               <div
                 class="w-16 h-16 rounded-full flex items-center justify-center shrink-0"
                 [class]="badgeSurfaceClass()"
@@ -155,7 +161,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
             </div>
 
             <!-- Payment Details Grid -->
-            <dl class="rounded-3xl bg-[var(--md-sys-color-surface-container-low)] p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+            <dl class="rounded-3xl bg-[var(--md-sys-color-surface-container-low)] p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 m3-content-reveal">
               <div>
                 <dt class="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">Заявка / путёвка</dt>
                 <dd class="mt-0.5 text-base font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
@@ -234,11 +240,17 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
                   type="button"
                   matRipple
                   [disabled]="refreshing()"
+                  [attr.aria-busy]="refreshing()"
                   (click)="refreshStatus()"
                   class="m3-state h-12 px-5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-base font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
-                  <mat-icon class="!text-[20px] !w-5 !h-5">refresh</mat-icon>
-                  {{ refreshing() ? 'Обновляем…' : 'Обновить статус' }}
+                  @if (refreshing()) {
+                    <app-inline-loader [size]="18" label="Обновление статуса" [decorative]="true" />
+                    <span>Обновляем…</span>
+                  } @else {
+                    <mat-icon class="!text-[20px] !w-5 !h-5">refresh</mat-icon>
+                    <span>Обновить статус</span>
+                  }
                 </button>
               }
 

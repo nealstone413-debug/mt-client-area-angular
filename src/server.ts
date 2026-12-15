@@ -64,7 +64,18 @@ function getSessionSigningKey(): Buffer {
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const SESSION_COOKIE = 'megapolus_session';
-const sessionCookieOptions = {httpOnly: true, secure: process.env['NODE_ENV'] === 'production', sameSite: 'strict' as const, path: '/'};
+function getSessionCookieOptions(req: Request) {
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const appUrl = (process.env['APP_URL'] ?? '').trim();
+  const isHttps =
+    req.secure ||
+    forwardedProto === 'https' ||
+    process.env['NODE_ENV'] === 'production' ||
+    appUrl.startsWith('https://');
+  return isHttps
+    ? {httpOnly: true, secure: true, sameSite: 'none' as const, partitioned: true, path: '/'}
+    : {httpOnly: true, secure: false, sameSite: 'lax' as const, path: '/'};
+}
 
 const store = createInitialPortalStore();
 // In production keep revocation and active sessions on the persistent volume.
@@ -214,8 +225,12 @@ function requireClientSession(
   if (cookie && !authHeader && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const fetchSite = req.get('Sec-Fetch-Site');
     const origin = req.get('Origin');
-    const configuredOrigin = process.env['OPENLINE_AVATAR_BASE_URL'];
-    if (!isTrustedSessionOrigin({fetchSite, origin, configuredOrigin, host: req.get('Host'), production: process.env['NODE_ENV'] === 'production'})) {
+    const appUrl = (process.env['APP_URL'] ?? '').trim();
+    const configuredOrigin =
+      process.env['OPENLINE_AVATAR_BASE_URL'] ||
+      (appUrl && appUrl !== 'MY_APP_URL' ? appUrl : undefined);
+    const host = req.get('X-Forwarded-Host')?.split(',')[0]?.trim() || req.get('Host');
+    if (!isTrustedSessionOrigin({fetchSite, origin, configuredOrigin, host, production: process.env['NODE_ENV'] === 'production'})) {
       console.warn('Client session request rejected: origin check', {fetchSite: fetchSite ?? 'missing', originProvided: Boolean(origin)});
       res.status(403).json({error: 'Запрос отклонён.'});
       return;
@@ -243,7 +258,7 @@ app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, 
   const nextSession = signSessionToken(req.portalSession!.clientId);
   activeSessions.delete(req.portalSessionToken!);
   res.setHeader('Cache-Control', 'no-store');
-  res.cookie(SESSION_COOKIE, nextSession.token, {...sessionCookieOptions, maxAge: SESSION_TTL_MS});
+  res.cookie(SESSION_COOKIE, nextSession.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
   res.json({expiresAt: nextSession.expiresAt});
 });
 
@@ -291,7 +306,7 @@ app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
 
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   activeSessions.delete(req.portalSessionToken!);
-  res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
+  res.clearCookie(SESSION_COOKIE, getSessionCookieOptions(req));
   contractViewTickets.revokeForClient(req.portalSession!.clientId);
   res.json({ok: true});
 });
@@ -335,7 +350,7 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
     }
     const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
     res.setHeader('Cache-Control', 'no-store');
-    res.cookie(SESSION_COOKIE, session.token, {...sessionCookieOptions, maxAge: SESSION_TTL_MS});
+    res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
     res.json({expiresAt: session.expiresAt});
   } catch {
     res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});

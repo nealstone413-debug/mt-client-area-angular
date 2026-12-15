@@ -71,6 +71,7 @@ export class App {
   readonly theme = inject(ThemeStore);
   private readonly api = inject(Bitrix24Service);
 
+  readonly sessionChecking = signal(true);
   readonly showAuth = signal(true);
   readonly isPaymentReturn = signal(false);
   readonly paymentReturnAuthState = signal<PaymentReturnAuthState>('checking');
@@ -83,6 +84,7 @@ export class App {
   readonly showDesignSystemModal = signal(false);
   readonly isNavExpanded = signal(false);
   readonly accountSubmitting = signal(false);
+  readonly codeRequesting = signal(false);
   readonly accountError = signal<string | null>(null);
   readonly emailChallengeId = signal<string | null>(null);
   readonly emailCode = new FormControl('', {nonNullable: true, validators: [Validators.pattern(/^\d{6}$/)]});
@@ -114,29 +116,40 @@ export class App {
         this.isPaymentReturn.set(true);
         this.paymentReturnAuthState.set('checking');
       }
-      void firstValueFrom(this.api.restoreAuthenticatedSession()).then(restored => {
-        if (restored) {
-          if (this.isPaymentReturn()) {
-            this.paymentReturnAuthState.set('authenticated');
-          } else {
-            this.openCustomer();
-          }
-          return;
-        }
-        void firstValueFrom(this.api.startDevelopmentSession())
-          .then(() => {
+      void firstValueFrom(this.api.restoreAuthenticatedSession())
+        .then(restored => {
+          if (restored) {
             if (this.isPaymentReturn()) {
               this.paymentReturnAuthState.set('authenticated');
             } else {
               this.openCustomer();
             }
-          })
-          .catch(() => {
-            if (this.isPaymentReturn()) {
-              this.paymentReturnAuthState.set('guest');
-            }
-          });
-      });
+            this.sessionChecking.set(false);
+            return;
+          }
+          return firstValueFrom(this.api.startDevelopmentSession())
+            .then(() => {
+              if (this.isPaymentReturn()) {
+                this.paymentReturnAuthState.set('authenticated');
+              } else {
+                this.openCustomer();
+              }
+            })
+            .catch(() => {
+              if (this.isPaymentReturn()) {
+                this.paymentReturnAuthState.set('guest');
+              }
+            })
+            .finally(() => {
+              this.sessionChecking.set(false);
+            });
+        })
+        .catch(() => {
+          if (this.isPaymentReturn()) {
+            this.paymentReturnAuthState.set('guest');
+          }
+          this.sessionChecking.set(false);
+        });
     });
   }
 
@@ -168,6 +181,7 @@ export class App {
     try {
       await this.store.startDemo();
       this.isDemo.set(true);
+      this.sessionChecking.set(false);
       this.showAuth.set(false);
     } catch {
       this.store.notify('Демо-кабинет недоступен.');
@@ -179,6 +193,7 @@ export class App {
   openCustomer(): void {
     this.isDemo.set(false);
     this.store.loading.set(false);
+    this.sessionChecking.set(false);
     if (this.returnAfterLogin) {
       this.returnAfterLogin = false;
       this.showAuth.set(false);
@@ -230,12 +245,13 @@ export class App {
     this.emailCode.reset('');
     this.avatarChanged.set(false);
     this.avatarPreview.set(client.avatarUrl ?? null);
+    this.codeRequesting.set(false);
     this.accountError.set(null);
     this.showAccountModal.set(true);
   }
 
   async logout(): Promise<void> {
-    if (this.accountSubmitting()) return;
+    if (this.accountSubmitting() || this.codeRequesting()) return;
     this.accountSubmitting.set(true);
     this.accountError.set(null);
     try {
@@ -255,7 +271,7 @@ export class App {
   }
 
   closeAccountModal(force = false): void {
-    if ((!force && this.accountSubmitting()) || !this.showAccountModal() || this.accountModalClosing()) return;
+    if ((!force && (this.accountSubmitting() || this.codeRequesting())) || !this.showAccountModal() || this.accountModalClosing()) return;
     this.accountModalClosing.set(true);
     this.clearAccountCloseTimer();
     this.accountCloseTimer = setTimeout(() => {
@@ -290,7 +306,7 @@ export class App {
   }
 
   async saveProfile(): Promise<void> {
-    if (this.accountForm.invalid || this.accountSubmitting()) return;
+    if (this.accountForm.invalid || this.accountSubmitting() || this.codeRequesting()) return;
     const values = this.accountForm.getRawValue();
     if (!values.fullName.trim() || !values.phone.trim()) {
       this.accountError.set('Заполните ФИО и телефон.');
@@ -329,10 +345,10 @@ export class App {
   }
 
   async requestProfileCode(): Promise<void> {
-    if (this.accountSubmitting() || this.accountForm.controls.email.invalid) return;
-    this.accountSubmitting.set(true); this.accountError.set(null);
+    if (this.accountSubmitting() || this.codeRequesting() || this.accountForm.controls.email.invalid) return;
+    this.codeRequesting.set(true); this.accountError.set(null);
     try { this.emailChallengeId.set((await firstValueFrom(this.api.requestProfileEmailCode(this.accountForm.controls.email.value.trim()))).challengeId); this.emailCode.reset(''); }
     catch (error: unknown) { const message = (error as {error?: {error?: unknown}})?.error?.error; this.accountError.set(typeof message === 'string' ? message : 'Не удалось отправить код. Попробуйте позже.'); }
-    finally { this.accountSubmitting.set(false); }
+    finally { this.codeRequesting.set(false); }
   }
 }

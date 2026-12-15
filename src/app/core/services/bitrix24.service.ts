@@ -329,10 +329,18 @@ export class Bitrix24Service {
     if (!token) return of({ok: true});
     return this.http.post<{ok: boolean}>('/api/auth/logout', {}, {
       headers: this.buildAuthHeaders(token),
-    }).pipe(tap(() => {
-      this.clearSession();
-      this.connectionStatus.set(null);
-    }));
+    }).pipe(
+      catchError((error: unknown) => {
+        if ((error as {status?: number})?.status === 401) {
+          return of({ok: true});
+        }
+        return throwError(() => error);
+      }),
+      tap(() => {
+        this.clearSession();
+        this.connectionStatus.set(null);
+      }),
+    );
   }
 
   /**

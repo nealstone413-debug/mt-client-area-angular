@@ -8,7 +8,16 @@ import {Bitrix24Service} from '../../core/services/bitrix24.service';
   host: {class: 'absolute inset-0 pointer-events-none overflow-hidden'},
   template: `
     @if (cover(); as url) {
-      <img [src]="url" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-500" [class.opacity-0]="!loaded()" [class.opacity-100]="loaded()" (load)="loaded.set(true)" />
+      <img
+        [src]="url"
+        alt=""
+        aria-hidden="true"
+        class="absolute inset-0 w-full h-full object-cover transition-opacity duration-[var(--md-sys-motion-duration-medium4)] ease-[var(--md-sys-motion-easing-emphasized-decelerate)]"
+        [class.opacity-0]="!loaded()"
+        [class.opacity-100]="loaded()"
+        (load)="loaded.set(true)"
+        (error)="cover.set(null)"
+      />
     }
   `,
 })

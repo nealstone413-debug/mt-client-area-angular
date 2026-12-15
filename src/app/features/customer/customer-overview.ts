@@ -384,10 +384,16 @@ interface AggregatedPaymentItem {
                       matRipple
                       (click)="openBooking(unpaid.id)"
                       [disabled]="detailLoading()"
+                      [attr.aria-busy]="openingBookingId() === unpaid.id"
                       class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-base font-semibold m3-state disabled:opacity-[0.38] whitespace-nowrap cursor-pointer"
                     >
-                      <span class="truncate">Детали</span>
-                      <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
+                      @if (openingBookingId() === unpaid.id) {
+                        <app-inline-loader [size]="20" label="Загрузка деталей тура" [decorative]="true" />
+                        <span class="truncate">Загрузка...</span>
+                      } @else {
+                        <span class="truncate">Детали</span>
+                        <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
+                      }
                     </button>
                   </div>
                 </section>
@@ -423,7 +429,7 @@ interface AggregatedPaymentItem {
               <section class="lg:col-span-5 m3-surface-card p-6 flex flex-col justify-between gap-6">
                 <div class="flex items-center gap-4">
                   @if (heroBooking()?.detail?.manager?.photoUrl; as photo) {
-                    <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-16 h-16 rounded-full object-cover shrink-0" />
+                    <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-16 h-16 rounded-full object-cover shrink-0 m3-media-reveal" />
                   } @else {
                     <div class="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                       <mat-icon class="!text-[30px] !w-[30px] !h-[30px]">support_agent</mat-icon>
@@ -642,18 +648,18 @@ interface AggregatedPaymentItem {
                       @else { <mat-icon class="!text-[20px] !w-5 !h-5">open_in_new</mat-icon><span>Открыть договор</span> }
                     </button>
                     @if (readyContractUrl(); as contractUrl) {
-                      <a [href]="contractUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] text-base font-semibold m3-state">
+                      <a [href]="contractUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] text-base font-semibold m3-state m3-content-reveal">
                         <mat-icon class="!text-[20px] !w-5 !h-5">description</mat-icon>
                         <span>Открыть в новой вкладке</span>
                       </a>
                     }
                   </div>
-                  @if (contractError(); as message) { <p role="alert" class="text-[var(--md-sys-color-error)] text-base">{{ message }}</p> }
+                  @if (contractError(); as message) { <p role="alert" class="text-[var(--md-sys-color-error)] text-base m3-content-reveal">{{ message }}</p> }
 
                   @if (downloadError()) {
                     <div
                       role="alert"
-                      class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+                      class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2 m3-content-reveal"
                     >
                       <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
                       <span>Не удалось скачать документ. Попробуйте ещё раз.</span>
@@ -1123,10 +1129,10 @@ interface AggregatedPaymentItem {
               <!-- Left: Payment Summary & Checkout Form -->
               <section
                 class="relative overflow-hidden lg:col-span-7 m3-surface-card p-6 space-y-6"
-                [attr.aria-busy]="paymentSubmitting()"
+                [attr.aria-busy]="paymentCardBusy()"
               >
-                @if (paymentSubmitting()) {
-                  <div class="absolute inset-x-0 top-0">
+                @if (paymentCardBusy()) {
+                  <div class="absolute inset-x-0 top-0 pointer-events-none" aria-hidden="true">
                     <mat-progress-bar mode="indeterminate" class="!h-1" />
                   </div>
                 }
@@ -1206,9 +1212,22 @@ interface AggregatedPaymentItem {
                         </mat-form-field>
                       }
 
-                      @if (paymentData(); as payment) {
+                      @if (isPaymentDataPending(payCard.id)) {
+                        <p
+                          class="min-h-6 flex items-center gap-2 text-base text-[var(--md-sys-color-on-surface-variant)]"
+                          role="status"
+                          aria-busy="true"
+                        >
+                          <span>Заказчик:</span>
+                          <span
+                            class="inline-block h-4 w-44 sm:w-56 rounded-md m3-skeleton-tonal"
+                            aria-hidden="true"
+                          ></span>
+                          <span class="sr-only">Загрузка данных заказчика</span>
+                        </p>
+                      } @else if (paymentData(); as payment) {
                         @if (payment.bookingId === payCard.id && payment.clientName) {
-                          <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">Заказчик: <strong class="text-[var(--md-sys-color-on-surface)]">{{ payment.clientName }}</strong></p>
+                          <p class="min-h-6 text-base text-[var(--md-sys-color-on-surface-variant)] m3-content-reveal">Заказчик: <strong class="text-[var(--md-sys-color-on-surface)]">{{ payment.clientName }}</strong></p>
                         }
                       }
                       <div class="space-y-2">
@@ -1310,10 +1329,31 @@ interface AggregatedPaymentItem {
                         </div>
                       </div>
 
+                      @if (paymentDataError()) {
+                        <div
+                          role="alert"
+                          class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex flex-wrap items-center justify-between gap-3 m3-content-reveal"
+                        >
+                          <span class="flex items-center gap-2">
+                            <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
+                            <span>Не удалось загрузить платёжные реквизиты.</span>
+                          </span>
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="retryPaymentData()"
+                            class="inline-flex items-center gap-1.5 px-4 h-10 rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] text-sm font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">refresh</mat-icon>
+                            <span>Повторить</span>
+                          </button>
+                        </div>
+                      }
+
                       @if (paymentSubmitError()) {
                         <div
                           role="alert"
-                          class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2"
+                          class="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-base font-medium flex items-center gap-2 m3-content-reveal"
                         >
                           <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">error_outline</mat-icon>
                           <span>{{ paymentSubmitError() }}</span>
@@ -1323,7 +1363,7 @@ interface AggregatedPaymentItem {
                       @if (readyPaymentUrl(); as payUrl) {
                         <div
                           role="status"
-                          class="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-medium flex flex-wrap items-center justify-between gap-3"
+                          class="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-base font-medium flex flex-wrap items-center justify-between gap-3 m3-content-reveal"
                         >
                           <span class="flex items-center gap-2">
                             <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">open_in_new</mat-icon>
@@ -1346,18 +1386,22 @@ interface AggregatedPaymentItem {
                         matRipple
                         [disabled]="
                           paymentSubmitting() ||
+                          isPaymentDataPending(payCard.id) ||
                           paymentForm.invalid ||
                           paymentMaxAmount() <= 0 ||
                           !paymentData()?.configured ||
                           paymentData()?.bookingId !== payCard.id ||
                           (payCard.detail ? financialsInconsistent(payCard.detail.financials) : false)
                         "
-                        [attr.aria-busy]="paymentSubmitting()"
+                        [attr.aria-busy]="paymentSubmitting() || isPaymentDataPending(payCard.id)"
                         class="w-full inline-flex items-center justify-center gap-2 h-14 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-bold m3-state disabled:opacity-[0.38] transition-colors cursor-pointer"
                       >
                         @if (paymentSubmitting()) {
                           <app-inline-loader [size]="20" label="Формирование ссылки на оплату" [decorative]="true" />
                           <span>Формируем ссылку на оплату...</span>
+                        } @else if (isPaymentDataPending(payCard.id)) {
+                          <app-inline-loader [size]="20" label="Подготовка данных оплаты" [decorative]="true" />
+                          <span>Загружаем данные для оплаты...</span>
                         } @else {
                           <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">payments</mat-icon>
                           <span>
@@ -1366,8 +1410,16 @@ interface AggregatedPaymentItem {
                         }
                       </button>
                       <div class="text-center">
-                        <button type="button" matRipple (click)="openPaymentSafety()" class="inline-flex max-w-full items-center justify-center rounded-full px-4 py-2 text-sm font-medium leading-5 text-[var(--md-sys-color-primary)] underline underline-offset-2 m3-state cursor-pointer">
-                          Правила оплаты и безопасность платежей, конфиденциальность информации
+                        <button
+                          type="button"
+                          matRipple
+                          (click)="openPaymentSafety()"
+                          class="inline-flex max-w-full min-h-11 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold leading-5 text-[var(--md-sys-color-primary)] overflow-hidden m3-state cursor-pointer"
+                        >
+                          <mat-icon class="!text-[18px] !w-[18px] !h-[18px] shrink-0" aria-hidden="true">verified_user</mat-icon>
+                          <span class="text-left sm:text-center">
+                            Правила оплаты, безопасность платежей и конфиденциальность
+                          </span>
                         </button>
                       </div>
                     </form>
@@ -1446,16 +1498,25 @@ interface AggregatedPaymentItem {
             <header class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
               <div class="w-full px-2 py-2 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-4 min-w-0">
-                  @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-12 h-12 rounded-full object-cover shrink-0" /> }
-                  @else { <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0"><mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon></div> }
-                  <div class="min-w-0">
-                    <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                      {{ chatManager()?.fullName || 'Ожидаем менеджера' }}
-                    </h2>
-                    <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
-                      {{ chatManager()?.position || 'Megapolus Tours' }}
-                    </p>
-                  </div>
+                  @if (chatState() === 'loading' && !chatManager()) {
+                    <div class="w-12 h-12 rounded-full m3-skeleton-tonal shrink-0" aria-hidden="true"></div>
+                    <div class="min-w-0 space-y-2 py-0.5" aria-busy="true">
+                      <div class="h-5 w-40 rounded-md m3-skeleton-tonal" aria-hidden="true"></div>
+                      <div class="h-4 w-28 rounded-md m3-skeleton-tonal" aria-hidden="true"></div>
+                      <span class="sr-only">Загружаем данные менеджера</span>
+                    </div>
+                  } @else {
+                    @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-12 h-12 rounded-full object-cover shrink-0 m3-media-reveal" /> }
+                    @else { <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0 m3-fade-in"><mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon></div> }
+                    <div class="min-w-0 m3-content-reveal">
+                      <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                        {{ chatManager()?.fullName || 'Ожидаем менеджера' }}
+                      </h2>
+                      <p class="text-base text-[var(--md-sys-color-on-surface-variant)] truncate">
+                        {{ chatManager()?.position || 'Megapolus Tours' }}
+                      </p>
+                    </div>
+                  }
                 </div>
               </div>
             </header>
@@ -1465,25 +1526,39 @@ interface AggregatedPaymentItem {
               @if (!chatBookingId()) {
                 <p role="status" class="text-center text-[var(--md-sys-color-on-surface-variant)]">Переписка станет доступна, когда появится путёвка.</p>
               } @else if (chatState() === 'loading') {
-                <p role="status" class="text-center text-[var(--md-sys-color-on-surface-variant)]">Загружаем переписку…</p>
+                <div role="status" aria-busy="true" class="flex flex-col gap-3 py-2 m3-fade-in">
+                  <span class="sr-only">Загружаем переписку…</span>
+                  <div class="flex items-end gap-2 self-start max-w-[78%]" aria-hidden="true">
+                    <span class="w-8 h-8 rounded-full m3-skeleton shrink-0"></span>
+                    <div class="h-14 w-56 sm:w-72 rounded-3xl m3-skeleton"></div>
+                  </div>
+                  <div class="flex items-end gap-2 self-end max-w-[72%]" aria-hidden="true">
+                    <div class="h-12 w-44 sm:w-60 rounded-3xl m3-skeleton"></div>
+                    <span class="w-8 h-8 rounded-full m3-skeleton shrink-0"></span>
+                  </div>
+                  <div class="flex items-end gap-2 self-start max-w-[82%]" aria-hidden="true">
+                    <span class="w-8 h-8 rounded-full m3-skeleton shrink-0"></span>
+                    <div class="h-20 w-64 sm:w-80 rounded-3xl m3-skeleton"></div>
+                  </div>
+                </div>
               } @else if (chatState() === 'unavailable') {
-                <div class="max-w-md mx-auto text-center space-y-3 py-8">
+                <div class="max-w-md mx-auto text-center space-y-3 py-8 m3-content-reveal">
                   <mat-icon class="!text-[32px] !w-8 !h-8 text-[var(--md-sys-color-primary)]">forum</mat-icon>
                   <h3 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">Чат с менеджером пока недоступен</h3>
                   <p role="status" class="text-base text-[var(--md-sys-color-on-surface-variant)]">Попробуйте позже или свяжитесь с вашим менеджером.</p>
                 </div>
               } @else if (!chatMessages().length) {
-                <p class="text-center text-[var(--md-sys-color-on-surface-variant)]">Здесь появится переписка по выбранной путёвке.</p>
+                <p class="text-center text-[var(--md-sys-color-on-surface-variant)] m3-content-reveal">Здесь появится переписка по выбранной путёвке.</p>
               } @else {
-                <div class="flex flex-col gap-3">
+                <div class="flex flex-col gap-3 m3-content-reveal">
                   @for (message of chatMessages(); track message.id) {
                     <div class="flex items-end gap-2 max-w-[95%]" [class.self-end]="message.sender === 'client'" [class.self-start]="message.sender === 'manager'">
-                    @if (message.sender === 'manager') { @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
+                    @if (message.sender === 'manager') { @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
                     <div class="rounded-3xl px-4 py-3 whitespace-pre-wrap break-words min-w-0" [attr.data-chat-message]="message.sender === 'manager' ? message.id : null" [class]="message.sender === 'client' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'">
                       <p>{{ message.sender === 'manager' ? chatMessageText(message.text) : message.text }}</p>
                       @if (message.sender === 'client' && message.status !== 'sent') { <p class="text-xs mt-1">{{ chatMessageStatus(message.status) }}</p> }
                     </div>
-                    @if (message.sender === 'client') { @if (store.client()?.avatarUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
+                    @if (message.sender === 'client') { @if (store.client()?.avatarUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
                     </div>
                   }
                 </div>
@@ -1535,11 +1610,17 @@ interface AggregatedPaymentItem {
                     type="submit"
                     matRipple
                     [disabled]="chatState() !== 'available' || chatSending() || chatForm.invalid || !chatForm.controls.text.value.trim()"
+                    [attr.aria-busy]="chatSending()"
                     aria-label="Отправить сообщение"
                     class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
                   >
-                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">send</mat-icon>
-                    <span class="hidden sm:inline">Отправить</span>
+                    @if (chatSending()) {
+                      <app-inline-loader [size]="20" label="Отправка сообщения" [decorative]="true" />
+                      <span class="hidden sm:inline">Отправка...</span>
+                    } @else {
+                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">send</mat-icon>
+                      <span class="hidden sm:inline">Отправить</span>
+                    }
                   </button>
                 </form>
               </div>
@@ -1556,9 +1637,34 @@ export class CustomerOverviewView {
   private readonly destroyRef = inject(DestroyRef);
   readonly store = inject(PortalStore);
 
+  private paymentSafetyOpening = false;
+
   async openPaymentSafety(): Promise<void> {
-    const [{MatDialog}, {PaymentSafetyDialog}] = await Promise.all([import('@angular/material/dialog'), import('./payment-safety-dialog')]);
-    this.injector.get(MatDialog).open(PaymentSafetyDialog, {width: 'calc(100vw - 32px)', maxWidth: '720px', maxHeight: 'calc(100dvh - 32px)', autoFocus: 'first-heading', restoreFocus: true});
+    if (this.paymentSafetyOpening) return;
+    this.paymentSafetyOpening = true;
+    try {
+      const [{MatDialog}, {PaymentSafetyDialog}] = await Promise.all([
+        import('@angular/material/dialog'),
+        import('./payment-safety-dialog'),
+      ]);
+      const dialog = this.injector.get(MatDialog);
+      if (dialog.getDialogById('payment-safety-dialog')) return;
+      dialog.open(PaymentSafetyDialog, {
+        id: 'payment-safety-dialog',
+        width: 'min(calc(100vw - 24px), 680px)',
+        maxWidth: '680px',
+        maxHeight: 'calc(100dvh - 32px)',
+        panelClass: 'mp-safety-dialog',
+        backdropClass: 'mp-dialog-backdrop',
+        ariaLabelledBy: 'payment-safety-title',
+        autoFocus: 'first-heading',
+        restoreFocus: true,
+        enterAnimationDuration: '250ms',
+        exitAnimationDuration: '150ms',
+      });
+    } finally {
+      this.paymentSafetyOpening = false;
+    }
   }
   readonly logoutRequested = output<void>();
 
@@ -1578,6 +1684,8 @@ export class CustomerOverviewView {
   readonly tourFilter = signal<TourFilter>('upcoming');
   readonly paymentMethod = signal<PaymentMethod>('sbp');
   readonly paymentData = signal<CustomerPaymentData | null>(null);
+  readonly paymentDataLoading = signal(false);
+  readonly paymentDataError = signal(false);
   readonly paymentSubmitting = signal(false);
   readonly paymentSubmitError = signal<string | null>(null);
   readonly readyPaymentUrl = signal<string | null>(null);
@@ -1932,6 +2040,12 @@ export class CustomerOverviewView {
     return unpaid.find((card) => card.id === chosenId) ?? unpaid[0] ?? null;
   });
 
+  readonly paymentCardBusy = computed<boolean>(() => {
+    if (this.paymentSubmitting()) return true;
+    const selected = this.selectedPayBooking();
+    return selected ? this.isPaymentDataPending(selected.id) : false;
+  });
+
   readonly paymentMaxAmount = computed<number>(() => {
     const selected = this.selectedPayBooking();
     if (!selected) return 0;
@@ -1941,6 +2055,20 @@ export class CustomerOverviewView {
     }
     return selected.balanceAmount;
   });
+
+  isPaymentDataPending(bookingId: string): boolean {
+    if (!bookingId) return false;
+    return (
+      this.paymentDataLoading() ||
+      (!this.paymentDataError() && this.paymentData()?.bookingId !== bookingId)
+    );
+  }
+
+  retryPaymentData(): void {
+    const selected = this.selectedPayBooking();
+    if (!selected || this.paymentDataLoading()) return;
+    void this.loadPaymentData(selected.id);
+  }
 
   readonly totalRemainingMoney = computed<CustomerMoney | null>(() => {
     const unpaid = this.unpaidBookingCards();
@@ -2185,6 +2313,7 @@ export class CustomerOverviewView {
           this.lastPaymentBookingId = target.id;
           this.paymentForm.controls.amount.setValue(target.balanceAmount, {emitEvent: false});
           this.paymentForm.controls.amount.markAsPristine();
+          this.paymentDataError.set(false);
           this.paymentSubmitError.set(null);
           this.readyPaymentUrl.set(null);
         }
@@ -2202,6 +2331,7 @@ export class CustomerOverviewView {
     const bookingIdSub = this.paymentForm.controls.bookingId.valueChanges.subscribe((id) => {
       this.selectedPaymentBookingId.set(id);
       this.lastPaymentBookingId = id;
+      this.paymentDataError.set(false);
       this.paymentSubmitError.set(null);
       this.readyPaymentUrl.set(null);
       const target = this.unpaidBookingCards().find((c) => c.id === id);
@@ -2264,7 +2394,11 @@ export class CustomerOverviewView {
         }
         this.bookingDetails.set(loadedMap);
       }
-    } catch {
+    } catch (err: unknown) {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.logoutRequested.emit();
+        return;
+      }
       this.error.set(true);
     } finally {
       this.loading.set(false);
@@ -2360,10 +2494,13 @@ export class CustomerOverviewView {
 
   private async loadPaymentData(bookingId: string): Promise<void> {
     const gen = ++this.paymentDataGen;
+    this.paymentDataLoading.set(true);
+    this.paymentDataError.set(false);
     try {
       const loaded = await firstValueFrom(this.api.getCustomerPaymentData(bookingId));
       if (gen !== this.paymentDataGen || this.selectedPayBooking()?.id !== bookingId) return;
       this.paymentData.set(loaded);
+      this.paymentDataError.set(false);
       if (loaded.clientEmail && !this.paymentForm.controls.payerEmail.dirty) {
         this.paymentForm.controls.payerEmail.setValue(loaded.clientEmail, {emitEvent: false});
       }
@@ -2373,6 +2510,11 @@ export class CustomerOverviewView {
     } catch {
       if (gen === this.paymentDataGen) {
         this.paymentData.set(null);
+        this.paymentDataError.set(true);
+      }
+    } finally {
+      if (gen === this.paymentDataGen) {
+        this.paymentDataLoading.set(false);
       }
     }
   }

@@ -8,8 +8,23 @@
       (loginRequested)="openLoginFromPaymentReturn()"
     />
   }
+} @else if (sessionChecking()) {
+  <div
+    class="min-h-dvh flex flex-col items-center justify-center gap-6 px-6 bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] m3-fade-in"
+    role="status"
+    aria-live="polite"
+    aria-busy="true"
+  >
+    <app-megapolus-logo [height]="44" />
+    <div class="w-48 max-w-full rounded-full overflow-hidden">
+      <mat-progress-bar mode="indeterminate" class="!h-1" />
+    </div>
+    <span class="sr-only">Проверяем сессию личного кабинета</span>
+  </div>
 } @else if (showAuth()) {
-  <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
+  <div class="m3-fade-in">
+    <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
+  </div>
 } @else {
 @if (isDemo()) {
 <div role="status" class="fixed z-50 bottom-20 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
@@ -119,7 +134,7 @@
           >
             <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center shrink-0" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
               @if (store.client()?.avatarUrl; as avatar) {
-                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover m3-media-reveal" />
               } @else {
                 {{ clientInitials() }}
               }
@@ -256,7 +271,7 @@
           >
             <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
               @if (store.client()?.avatarUrl; as avatar) {
-                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover m3-media-reveal" />
               } @else {
                 {{ clientInitials() }}
               }
@@ -330,7 +345,7 @@
         >
           <span class="w-10 h-10 rounded-full text-[var(--md-sys-color-on-primary)] font-display text-base font-bold flex items-center justify-center" [style.background-color]="store.client()?.avatarUrl ? 'transparent' : 'var(--md-sys-color-primary)'">
             @if (store.client()?.avatarUrl; as avatar) {
-                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover" />
+                <img [src]="avatar" alt="" class="w-full h-full rounded-full object-cover m3-media-reveal" />
               } @else {
                 {{ clientInitials() }}
               }
@@ -550,11 +565,26 @@
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
           @if (!isDemo() && emailChanged()) {
-            <div class="space-y-4">
+            <div class="space-y-4 m3-content-reveal">
               <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Для изменения email подтвердите новый адрес кодом из письма.</p>
-              <button type="button" mat-button (click)="requestProfileCode()" [disabled]="accountSubmitting() || accountForm.controls.email.invalid">{{ emailChallengeId() ? 'Отправить код повторно' : 'Получить код' }}</button>
+              <button
+                type="button"
+                mat-button
+                (click)="requestProfileCode()"
+                [disabled]="accountSubmitting() || codeRequesting() || accountForm.controls.email.invalid"
+                [attr.aria-busy]="codeRequesting()"
+              >
+                <span class="inline-flex items-center gap-2">
+                  @if (codeRequesting()) {
+                    <app-inline-loader [size]="16" label="Отправка кода подтверждения" [decorative]="true" />
+                    <span>Отправляем код…</span>
+                  } @else {
+                    <span>{{ emailChallengeId() ? 'Отправить код повторно' : 'Получить код' }}</span>
+                  }
+                </span>
+              </button>
               @if (emailChallengeId()) {
-                <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                <mat-form-field appearance="outline" class="w-full m3-content-reveal" subscriptSizing="dynamic">
                   <mat-label>Код из письма</mat-label>
                   <input matInput type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [formControl]="emailCode" />
                   <mat-error>Введите шестизначный код</mat-error>
@@ -562,13 +592,13 @@
               }
             </div>
           }
-          @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)]">{{ accountError() }}</p> }
+          @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)] m3-content-reveal">{{ accountError() }}</p> }
           <div class="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
               matRipple
               (click)="logout()"
-              [disabled]="accountSubmitting()"
+              [disabled]="accountSubmitting() || codeRequesting()"
               aria-label="Выйти"
               matTooltip="Выйти"
               matTooltipPosition="above"
@@ -576,9 +606,9 @@
             >
               <mat-icon class="!flex items-center justify-center !w-6 !h-6 !text-[24px] !leading-none">logout</mat-icon>
             </button>
-            <button type="button" (click)="closeAccountModal()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer">Отмена</button>
-            <button type="submit" matRipple [disabled]="accountSubmitting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
-              @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" /> Сохраняем... } @else { Сохранить }
+            <button type="button" (click)="closeAccountModal()" [disabled]="accountSubmitting() || codeRequesting()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] disabled:opacity-[0.38] cursor-pointer">Отмена</button>
+            <button type="submit" matRipple [disabled]="accountSubmitting() || codeRequesting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
+              @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" [decorative]="true" /> Сохраняем... } @else { Сохранить }
             </button>
           </div>
         </form>

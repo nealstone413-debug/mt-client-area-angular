@@ -272,6 +272,25 @@ app-chat-view {
   animation: m3-dialog-surface-out var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) both;
 }
 
+/* M3 MatDialog Surface & Backdrop (28dp Extra-large shape, elevation level 3) */
+.cdk-overlay-backdrop.mp-dialog-backdrop {
+  background-color: rgba(9, 17, 19, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.mp-safety-dialog .mat-mdc-dialog-surface {
+  border-radius: 28px !important;
+  background-color: var(--md-sys-color-surface-container-lowest) !important;
+  color: var(--md-sys-color-on-surface) !important;
+  box-shadow: var(--md-sys-elevation-level3) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.dark .mp-safety-dialog .mat-mdc-dialog-surface {
+  background-color: var(--md-sys-color-surface-container) !important;
+}
+
 /* M3 Snackbar Styling */
 .mat-mdc-snack-bar-container.mp-snackbar .mdc-snackbar__surface {
   background-color: var(--md-sys-color-on-surface) !important;
@@ -336,6 +355,59 @@ app-chat-view {
   );
   background-size: 200% 100%;
   animation: m3-shimmer 1.6s linear infinite;
+}
+
+.m3-skeleton-tonal {
+  background-image: linear-gradient(
+    90deg,
+    var(--md-sys-color-surface-container) 25%,
+    var(--md-sys-color-surface-container-highest) 50%,
+    var(--md-sys-color-surface-container) 75%
+  );
+  background-size: 200% 100%;
+  animation: m3-shimmer 1.6s linear infinite;
+}
+
+.dark .m3-skeleton-tonal {
+  background-image: linear-gradient(
+    90deg,
+    var(--md-sys-color-surface-container-highest) 25%,
+    color-mix(in srgb, var(--md-sys-color-on-surface) 14%, var(--md-sys-color-surface-container-highest)) 50%,
+    var(--md-sys-color-surface-container-highest) 75%
+  );
+}
+
+/* M3 Inline Async Content & Media Reveals (compositor-only, emphasized decelerate) */
+@keyframes m3-content-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes m3-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.m3-content-reveal {
+  animation: m3-content-reveal var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+.m3-fade-in {
+  animation: m3-fade-in var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+.m3-media-reveal {
+  animation: m3-fade-in var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
 }
 
 /* M3 Chat Typing / Sending Dots */
