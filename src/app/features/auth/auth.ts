@@ -16,7 +16,7 @@ import {InlineLoader} from '../../shared/inline-loader';
 
 const CHALLENGE_STORAGE_KEY = 'mt-email-login-challenge';
 const CHALLENGE_LIFETIME_MS = 5 * 60_000;
-interface SavedChallenge { id: string; expiresAt: number; }
+interface SavedChallenge { id: string; expiresAt: number; method: 'phone' | 'email'; }
 
 @Component({
   selector: 'app-auth',
@@ -74,13 +74,13 @@ export class AuthView {
       this.contact.markAsTouched();
       return;
     }
-    if (this.method() === 'phone') { this.notice.set(true); return; }
     this.pendingAction.set('request');
     this.error.set(null);
     const expiresAt = Date.now() + CHALLENGE_LIFETIME_MS;
     try {
-      const response = await firstValueFrom(this.api.requestEmailCode(this.contact.value.trim()));
-      this.saveChallenge({id: response.challengeId, expiresAt});
+      const method = this.method();
+      const response = await firstValueFrom(method === 'phone' ? this.api.requestPhoneCode(this.contact.value.trim()) : this.api.requestEmailCode(this.contact.value.trim()));
+      this.saveChallenge({id: response.challengeId, expiresAt, method});
       this.challengeId.set(response.challengeId);
     } catch {
       this.error.set('Не удалось запросить код. Попробуйте позже.');
@@ -94,7 +94,7 @@ export class AuthView {
     this.pendingAction.set('verify');
     this.error.set(null);
     try {
-      await firstValueFrom(this.api.verifyEmailCode(challengeId, this.code.value));
+      await firstValueFrom(this.method() === 'phone' ? this.api.verifyPhoneCode(challengeId, this.code.value) : this.api.verifyEmailCode(challengeId, this.code.value));
       this.clearSavedChallenge();
       this.signedIn.emit();
     } catch {
@@ -123,7 +123,7 @@ export class AuthView {
       this.error.set('Действующий запрос кода не найден. Запросите новый код.');
       return;
     }
-    this.setMethod('email');
+    this.setMethod(saved.method);
     this.challengeId.set(saved.id);
     this.code.reset('');
     this.error.set(null);
@@ -143,7 +143,9 @@ export class AuthView {
         window.localStorage.removeItem(CHALLENGE_STORAGE_KEY);
         return null;
       }
-      return {id: value.id, expiresAt: value.expiresAt};
+      const method = 'method' in value ? value.method : 'email';
+      if (method !== 'phone' && method !== 'email') return null;
+      return {id: value.id, expiresAt: value.expiresAt, method};
     } catch { return null; }
   }
 

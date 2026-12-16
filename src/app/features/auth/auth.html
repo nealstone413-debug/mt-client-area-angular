@@ -49,9 +49,9 @@
         </form>
         } @else {
         <form (submit)="verifyCode(); $event.preventDefault()" class="auth-form m3-content-reveal" novalidate>
-          <p class="auth-availability" role="status">Если аккаунт найден, код отправлен на указанный email.</p>
+          <p class="auth-availability" role="status">Если аккаунт найден, код отправлен {{ method() === 'phone' ? 'на указанный телефон' : 'на указанный email' }}.</p>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
-            <mat-label>Код из письма</mat-label>
+            <mat-label>{{ method() === 'phone' ? 'Код из SMS' : 'Код из письма' }}</mat-label>
             <input matInput [formControl]="code" [readonly]="busy()" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
             <mat-error>Введите шестизначный код</mat-error>
           </mat-form-field>
@@ -71,7 +71,7 @@
               }
             </span>
           </button>
-          <button mat-button type="button" (click)="changeEmail()" [disabled]="busy()">Изменить email или запросить код заново</button>
+          <button mat-button type="button" (click)="changeEmail()" [disabled]="busy()">Изменить {{ method() === 'phone' ? 'телефон' : 'email' }} или запросить код заново</button>
         </form>
         }
         @if (error(); as message) { <p class="auth-notice auth-error m3-content-reveal" role="alert">{{ message }}</p> }

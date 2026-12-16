@@ -10,7 +10,9 @@ import {readFile} from 'node:fs/promises';
 import {isAbsolute, resolve, sep} from 'node:path';
 import {join} from 'node:path';
 import {EmailLogin} from './server/email-login';
-import {findAccountByEmail} from './server/crm-account';
+import {findAccountByEmail, findAccountByPhone, normalizeLoginPhone} from './server/crm-account';
+import {SmsLogin, startSmsWorkflow} from './server/sms-login';
+import {SmsChallenges} from './server/sms-challenges';
 import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
 import {loadCustomerOverview} from './server/customer-overview';
@@ -86,6 +88,18 @@ const emailLogin = new EmailLogin(
   (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
   (email, code) => sendOtpEmail(getVibeMailConfig(), email, code),
 );
+let smsLogin: SmsLogin | null = null;
+function getSmsLogin(): SmsLogin {
+  if (smsLogin) return smsLogin;
+  const configuredPath = process.env['SMS_OTP_DB_PATH'] || (sessionDbPath ? `${sessionDbPath}.sms-otp` : '');
+  const path = resolvePaymentDbPath({PAYMENT_DB_PATH: configuredPath});
+  const secret = process.env['SMS_OTP_SECRET'] || process.env['VIBE_API_KEY'] || '';
+  if (process.env['NODE_ENV'] === 'production' && path === ':memory:') throw new Error('SMS_STORAGE_NOT_CONFIGURED');
+  smsLogin = new SmsLogin(new SmsChallenges(path, secret),
+    phone => findAccountByPhone(process.env['VIBE_API_KEY'] ?? '', phone),
+    (identity, code) => startSmsWorkflow(process.env['VIBE_API_KEY'] ?? '', identity, code));
+  return smsLogin;
+}
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
 const paymentLinkStore = new PaymentLinkStore(resolvePaymentDbPath(process.env));
@@ -309,6 +323,34 @@ app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, r
   res.clearCookie(SESSION_COOKIE, getSessionCookieOptions(req));
   contractViewTickets.revokeForClient(req.portalSession!.clientId);
   res.json({ok: true});
+});
+
+app.post('/api/auth/phone/request', async (req: Request, res: Response) => {
+  const phone: unknown = req.body?.phone;
+  if (typeof phone !== 'string' || !normalizeLoginPhone(phone)) { res.status(400).json({error: 'Укажите корректный телефон.'}); return; }
+  try {
+    const challengeId = await getSmsLogin().request(phone, req.socket.remoteAddress ?? 'unknown');
+    res.setHeader('Cache-Control', 'no-store'); res.json({challengeId});
+  } catch (error) {
+    if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
+    console.warn('SMS login request failed');
+    res.setHeader('Cache-Control', 'no-store'); res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
+  }
+});
+
+app.post('/api/auth/phone/verify', async (req: Request, res: Response) => {
+  const {challengeId, code} = req.body ?? {};
+  if (typeof challengeId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(challengeId) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+    res.status(400).json({error: 'Проверьте код и повторите попытку.'}); return;
+  }
+  try {
+    const identity = await getSmsLogin().verify(challengeId, code);
+    if (!identity) { res.status(401).json({error: 'Код неверен или срок его действия истёк.'}); return; }
+    const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
+    res.json({expiresAt: session.expiresAt});
+  } catch { res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'}); }
 });
 
 app.post('/api/auth/email/request', async (req: Request, res: Response) => {

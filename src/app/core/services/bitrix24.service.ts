@@ -94,6 +94,15 @@ export class Bitrix24Service {
     return this.http.post<{challengeId: string}>('/api/auth/email/request', {email});
   }
 
+  requestPhoneCode(phone: string): Observable<{challengeId: string}> {
+    return this.http.post<{challengeId: string}>('/api/auth/phone/request', {phone});
+  }
+
+  verifyPhoneCode(challengeId: string, code: string): Observable<{expiresAt: string}> {
+    return this.http.post<{expiresAt: string}>('/api/auth/phone/verify', {challengeId, code})
+      .pipe(tap(() => this.saveCookieSession()));
+  }
+
   startDevelopmentSession(): Observable<{token: string; expiresAt: string}> {
     return this.http.post<{token: string; expiresAt: string}>('/api/auth/dev-session', {})
       .pipe(tap((session) => this.sessionToken.set(session.token)));
