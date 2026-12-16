@@ -213,6 +213,7 @@ export class App {
   exitPaymentReturn(target: {section: PortalSection; bookingId?: string}): void {
     this.returnAfterLogin = false;
     this.isPaymentReturn.set(false);
+    this.api.invalidateCustomerCaches();
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', '/');
     }

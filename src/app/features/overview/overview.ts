@@ -3,12 +3,13 @@ import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
 import {RubPipe} from '../../shared/rub-pipe';
+import {TourCoverImage} from '../../shared/tour-cover-image';
 import type {TourBooking} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-overview-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, RubPipe],
+  imports: [MatIconModule, MatRippleModule, RubPipe, TourCoverImage],
   template: `
     <div class="space-y-2">
       <!-- 1. Hero Surface (Upcoming Tour Summary & Direct Entry to Tour Details) -->
@@ -17,13 +18,8 @@ import type {TourBooking} from '../../../shared/portal.models';
           aria-label="Ближайшее путешествие"
           class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
         >
-          <div class="relative lg:col-span-5 min-h-[280px] lg:min-h-[400px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f]">
-            <img
-              [src]="tour.imageUrl"
-              [alt]="tour.hotelName + ', ' + tour.resort"
-              referrerpolicy="no-referrer"
-              class="w-full h-full object-cover lg:absolute lg:inset-0"
-            />
+          <div class="relative lg:col-span-5 min-h-[280px] lg:min-h-[400px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f] overflow-hidden">
+            <app-tour-cover-image [src]="tour.imageUrl" [alt]="tour.hotelName + ', ' + tour.resort" />
             <div
               class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
               aria-hidden="true"

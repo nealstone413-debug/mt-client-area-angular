@@ -4,12 +4,13 @@ import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
 import {InlineLoader} from '../../shared/inline-loader';
 import {RubPipe} from '../../shared/rub-pipe';
+import {TourCoverImage} from '../../shared/tour-cover-image';
 import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/portal.models';
 
 @Component({
   selector: 'app-tour-detail-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, InlineLoader, RubPipe],
+  imports: [MatIconModule, MatRippleModule, InlineLoader, RubPipe, TourCoverImage],
   template: `
     @if (tour(); as t) {
       <div class="space-y-2 m3-section-fade">
@@ -29,13 +30,8 @@ import type {DocumentType, TourBooking, TravelDocument} from '../../../shared/po
 
         <!-- 1. Tour Hero, Status Timeline & Payment Summary -->
         <section class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          <div class="relative lg:col-span-5 min-h-[260px] lg:min-h-[384px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f]">
-            <img
-              [src]="t.imageUrl"
-              [alt]="t.hotelName + ', ' + t.resort"
-              referrerpolicy="no-referrer"
-              class="w-full h-full object-cover lg:absolute lg:inset-0"
-            />
+          <div class="relative lg:col-span-5 min-h-[260px] lg:min-h-[384px] bg-gradient-to-br from-[#164d55] to-[#0b2a2f] overflow-hidden">
+            <app-tour-cover-image [src]="t.imageUrl" [alt]="t.hotelName + ', ' + t.resort" />
             <div
               class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
               aria-hidden="true"

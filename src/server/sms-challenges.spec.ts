@@ -21,10 +21,10 @@ describe('persistent SMS challenges', () => {
       store = new SmsChallenges(path, 'test-secret');
       expect(store.verify(id, code)).toBe(identity);
       expect(store.verify(id, code)).toBeNull();
-      for (let i = 0; i < 2; i++) await store.issue(identity, 'ip', async () => {});
+      for (let i = 0; i < 2; i++) await store.issue(identity, 'ip', async () => undefined);
       store.close();
       store = new SmsChallenges(path, 'test-secret');
-      await expect(store.issue(identity, 'ip', async () => {})).rejects.toThrow('RATE_LIMITED');
+      await expect(store.issue(identity, 'ip', async () => undefined)).rejects.toThrow('RATE_LIMITED');
       store.close();
     } finally { rmSync(dir, {recursive: true, force: true}); }
   });

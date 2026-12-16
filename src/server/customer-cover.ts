@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {loadCustomerOverview} from './customer-overview';
+import {type CustomerOverview, loadCustomerOverview} from './customer-overview';
 
 type Row = Record<string, unknown>;
 interface Cover {bytes: Buffer; type: string;}
@@ -118,9 +118,17 @@ export class CustomerCoverService {
     this.inFlightDestinations.set(cacheKey,job);
     try { return await job; } finally { this.inFlightDestinations.delete(cacheKey); }
   }
-  async getCover(key: string, accountId: string, contactId: string, bookingId: string): Promise<Cover | null> {
+  async getCover(
+    key: string,
+    accountId: string,
+    contactId: string,
+    bookingId: string,
+    loadOverview?: () => Promise<CustomerOverview>,
+  ): Promise<Cover | null> {
     if (!/^[1-9]\d*$/.test(bookingId)) throw new Error('NOT_FOUND');
-    const overview = await loadCustomerOverview(key,accountId,contactId,this.request);
+    const overview = loadOverview
+      ? await loadOverview()
+      : await loadCustomerOverview(key, accountId, contactId, this.request);
     if (!overview.bookings.some(b => b.id === bookingId)) throw new Error('NOT_FOUND');
     // Re-check ownership for every caller before sharing a running job.
     const deal = await this.readDeal(key,contactId,bookingId);

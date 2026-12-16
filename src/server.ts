@@ -26,6 +26,7 @@ import {OpenLineChatService} from './server/openline-chat-service';
 import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
 import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
 import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './server/customer-profile';
+import {CustomerCrmCache, matchesIfNoneMatch} from './server/customer-cache';
 import {CustomerPaymentService, readCustomerPaymentConfig} from './server/customer-payment';
 import {PaymentLinkStore, resolvePaymentDbPath} from './server/payment-link-store';
 import {
@@ -102,6 +103,7 @@ function getSmsLogin(): SmsLogin {
 }
 const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
+const customerCache = new CustomerCrmCache();
 const paymentLinkStore = new PaymentLinkStore(resolvePaymentDbPath(process.env));
 function getCustomerPaymentService(): CustomerPaymentService {
   return new CustomerPaymentService(readCustomerPaymentConfig(process.env), paymentLinkStore);
@@ -262,9 +264,20 @@ function requireClientSession(
   next();
 }
 
+function sessionCacheScope(clientId: string): string {
+  return crypto
+    .createHmac('sha256', getSessionSigningKey())
+    .update(`megapolus-swr-scope-v1:${clientId}`)
+    .digest('base64url')
+    .slice(0, 22);
+}
+
 app.get('/api/auth/current', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({expiresAt: new Date(req.portalSession!.exp).toISOString()});
+  res.json({
+    expiresAt: new Date(req.portalSession!.exp).toISOString(),
+    cacheScope: sessionCacheScope(req.portalSession!.clientId),
+  });
 });
 
 app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
@@ -273,7 +286,10 @@ app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, 
   activeSessions.delete(req.portalSessionToken!);
   res.setHeader('Cache-Control', 'no-store');
   res.cookie(SESSION_COOKIE, nextSession.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
-  res.json({expiresAt: nextSession.expiresAt});
+  res.json({
+    expiresAt: nextSession.expiresAt,
+    cacheScope: sessionCacheScope(req.portalSession!.clientId),
+  });
 });
 
 function escapeHtml(value: string): string {
@@ -315,7 +331,8 @@ app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
     return;
   }
   res.setHeader('Cache-Control', 'no-store');
-  res.json(signSessionToken(`crm:${accountId}:${contactId}`));
+  const devClientId = `crm:${accountId}:${contactId}`;
+  res.json({...signSessionToken(devClientId), cacheScope: sessionCacheScope(devClientId)});
 });
 
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
@@ -346,10 +363,11 @@ app.post('/api/auth/phone/verify', async (req: Request, res: Response) => {
   try {
     const identity = await getSmsLogin().verify(challengeId, code);
     if (!identity) { res.status(401).json({error: 'Код неверен или срок его действия истёк.'}); return; }
-    const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
+    const clientId = `crm:${identity.accountId}:${identity.contactId}`;
+    const session = signSessionToken(clientId);
     res.setHeader('Cache-Control', 'no-store');
     res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
-    res.json({expiresAt: session.expiresAt});
+    res.json({expiresAt: session.expiresAt, cacheScope: sessionCacheScope(clientId)});
   } catch { res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'}); }
 });
 
@@ -390,10 +408,11 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
       res.status(401).json({error: 'Код неверен или срок его действия истёк.'});
       return;
     }
-    const session = signSessionToken(`crm:${identity.accountId}:${identity.contactId}`);
+    const clientId = `crm:${identity.accountId}:${identity.contactId}`;
+    const session = signSessionToken(clientId);
     res.setHeader('Cache-Control', 'no-store');
     res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
-    res.json({expiresAt: session.expiresAt});
+    res.json({expiresAt: session.expiresAt, cacheScope: sessionCacheScope(clientId)});
   } catch {
     res.status(503).json({error: 'Не удалось проверить код. Попробуйте позже.'});
   }
@@ -422,13 +441,30 @@ app.get('/api/customer/profile/avatar', requireClientSession, async (req: Authen
   const identity = customerIdentity(req);
   if (!identity) { res.status(403).end(); return; }
   try {
-    const avatar = await readCustomerAvatar(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
-    res.setHeader('Cache-Control', 'no-store');
-    if (!avatar) { res.status(204).end(); return; }
-    res.setHeader('Content-Type', avatar.type);
+    const avatar = await customerCache.getAvatar(
+      identity[1],
+      identity[2],
+      () => readCustomerAvatar(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]),
+    );
+    res.setHeader('Vary', 'Cookie, Authorization');
+    if (!avatar) {
+      res.setHeader('Cache-Control', 'private, no-cache');
+      res.status(204).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.setHeader('ETag', avatar.etag);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (matchesIfNoneMatch(req.headers['if-none-match'], avatar.etag)) {
+      res.status(304).end();
+      return;
+    }
+    res.setHeader('Content-Type', avatar.type);
     res.send(avatar.bytes);
-  } catch { res.status(503).json({error: 'Не удалось загрузить фото.'}); }
+  } catch {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(503).json({error: 'Не удалось загрузить фото.'});
+  }
 });
 
 app.post('/api/customer/profile/email-code', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
@@ -460,6 +496,7 @@ app.put('/api/customer/profile', requireClientSession, async (req: Authenticated
       if (typeof challengeId !== 'string' || typeof code !== 'string' || profileEmailChallenges.verify(challengeId, code) !== profileChallengeIdentity(req, email)) { res.status(400).json({error: 'Подтвердите новый email действующим кодом.'}); return; }
     }
     await updateCustomerProfile(key, identity[1], identity[2], {fullName, phone, avatar, ...(emailChanged ? {email: email.trim()} : {})});
+    customerCache.invalidateProfile(identity[1], identity[2]);
     const profile = await readCustomerProfile(key, identity[1], identity[2]);
     res.setHeader('Cache-Control', 'no-store'); res.json({fullName: profile.fullName, phone: profile.phone, email: profile.email});
   } catch (error) {
@@ -473,8 +510,12 @@ app.get('/api/customer/overview', requireClientSession, async (req: Authenticate
   const identity = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
   if (!identity) { res.status(403).json({error: 'Требуется клиентская сессия.'}); return; }
   try {
-    const overview = await loadCustomerOverview(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
-    res.setHeader('Cache-Control', 'no-store');
+    const overview = await customerCache.getOverview(
+      identity[1],
+      identity[2],
+      () => loadCustomerOverview(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]),
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
     res.json(overview);
   } catch {
     res.status(503).json({error: 'Не удалось безопасно загрузить данные из CRM. Попробуйте позже или обратитесь к менеджеру.'});
@@ -484,12 +525,30 @@ app.get('/api/customer/overview', requireClientSession, async (req: Authenticate
 app.get('/api/customer/bookings/:id/cover', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
   const identity = customerIdentity(req);
   if (!identity) { res.status(403).end(); return; }
+  const bookingId = String(req.params['id']);
   try {
-    const cover = await customerCovers.getCover(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
-    res.setHeader('Cache-Control', 'private, no-store');
-    if (!cover) { res.status(204).end(); return; }
-    res.setHeader('Content-Type', cover.type);
+    const key = process.env['VIBE_API_KEY'] ?? '';
+    const cover = await customerCache.getCover(identity[1], identity[2], bookingId, () =>
+      customerCovers.getCover(key, identity[1], identity[2], bookingId, () =>
+        customerCache.getOverview(identity[1], identity[2], () =>
+          loadCustomerOverview(key, identity[1], identity[2]),
+        ),
+      ),
+    );
+    res.setHeader('Vary', 'Cookie, Authorization');
+    if (!cover) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(204).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, max-age=86400, stale-while-revalidate=604800');
+    res.setHeader('ETag', cover.etag);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (matchesIfNoneMatch(req.headers['if-none-match'], cover.etag)) {
+      res.status(304).end();
+      return;
+    }
+    res.setHeader('Content-Type', cover.type);
     res.send(cover.bytes);
   } catch (error) {
     res.setHeader('Cache-Control', 'no-store');
@@ -501,9 +560,19 @@ app.get('/api/customer/bookings/:id/cover', requireClientSession, async (req: Au
 app.get('/api/customer/bookings/:id', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
   const identity = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(req.portalSession?.clientId ?? '');
   if (!identity) { res.status(403).json({error: 'Требуется клиентская сессия.'}); return; }
+  const bookingId = String(req.params['id']);
   try {
-    const detail = await loadCustomerBookingDetail(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
-    res.setHeader('Cache-Control', 'no-store');
+    const key = process.env['VIBE_API_KEY'] ?? '';
+    const detail = await customerCache.getBookingDetail(identity[1], identity[2], bookingId, () =>
+      loadCustomerBookingDetail(key, identity[1], identity[2], bookingId, fetch, {
+        loadOverview: () =>
+          customerCache.getOverview(identity[1], identity[2], () =>
+            loadCustomerOverview(key, identity[1], identity[2]),
+          ),
+        loadServiceCategories: (fetcher) => customerCache.getServiceCategories(fetcher),
+      }),
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
     res.json(detail);
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
@@ -774,10 +843,13 @@ app.get('/api/customer/bookings/:id/payment-data', requireClientSession, async (
   res.setHeader('Cache-Control', 'private, no-store');
   const identity = customerIdentity(req);
   if (!identity) { res.status(403).end(); return; }
+  const bookingId = String(req.params['id']);
   try {
-    const data = await getCustomerPaymentService().getPaymentData(
-      {accountId: identity[1], contactId: identity[2]},
-      String(req.params['id']),
+    const data = await customerCache.getPaymentData(identity[1], identity[2], bookingId, () =>
+      getCustomerPaymentService().getPaymentData(
+        {accountId: identity[1], contactId: identity[2]},
+        bookingId,
+      ),
     );
     res.json(data);
   } catch (error) {
@@ -841,6 +913,9 @@ app.get('/api/customer/payments/status', requireClientSession, async (req: Authe
       {accountId: identity[1], contactId: identity[2]},
       {orderId, bookingId},
     );
+    if (status.status !== 'pending') {
+      customerCache.invalidateAccountFinancials(identity[1], identity[2]);
+    }
     res.json(status);
   } catch (error) {
     const code = error instanceof Error ? error.message : 'UNKNOWN';
@@ -859,7 +934,8 @@ const handleAlfaCallbackRoute = (req: Request, res: Response): void => {
         ? req.body
         : (req.query as Record<string, unknown>);
   try {
-    getCustomerPaymentService().handleAlfaBankCallback(source);
+    const result = getCustomerPaymentService().handleAlfaBankCallback(source);
+    if (!result.duplicate) customerCache.invalidateAllFinancials();
     res.status(200).type('text/plain; charset=utf-8').send('OK');
   } catch (error) {
     const code = error instanceof Error ? error.message : 'UNKNOWN';
@@ -881,6 +957,7 @@ app.post('/api/payments/callbacks/paykeeper', (req: Request, res: Response) => {
   const source: Record<string, unknown> = isObjectBody(req.body) ? req.body : {};
   try {
     const result = getCustomerPaymentService().handlePayKeeperCallback(source);
+    if (!result.duplicate) customerCache.invalidateAllFinancials();
     res.status(200).type('text/plain; charset=utf-8').send(result.reply);
   } catch (error) {
     const code = error instanceof Error ? error.message : 'UNKNOWN';

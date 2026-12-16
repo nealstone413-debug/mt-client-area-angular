@@ -3,6 +3,7 @@ import {MatRippleModule} from '@angular/material/core';
 import {MatIconModule} from '@angular/material/icon';
 import {PortalStore} from '../../core/portal-store';
 import {RubPipe} from '../../shared/rub-pipe';
+import {TourCoverImage} from '../../shared/tour-cover-image';
 import type {TourBooking} from '../../../shared/portal.models';
 import {TourDetailView} from './tour-detail';
 
@@ -11,7 +12,7 @@ type TourFilter = 'upcoming' | 'completed';
 @Component({
   selector: 'app-tours-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatRippleModule, RubPipe, TourDetailView],
+  imports: [MatIconModule, MatRippleModule, RubPipe, TourCoverImage, TourDetailView],
   template: `
     @if (store.detailTour(); as activeDetail) {
       <app-tour-detail-view [tour]="activeDetail" />
@@ -90,12 +91,7 @@ type TourFilter = 'upcoming' | 'completed';
                   (click)="store.openTourDetails(tour.id)"
                   class="relative block w-full h-56 sm:h-64 text-left bg-gradient-to-br from-[#164d55] to-[#0b2a2f] overflow-hidden cursor-pointer"
                 >
-                  <img
-                    [src]="tour.imageUrl"
-                    [alt]="tour.hotelName"
-                    referrerpolicy="no-referrer"
-                    class="w-full h-full object-cover"
-                  />
+                  <app-tour-cover-image [src]="tour.imageUrl" [alt]="tour.hotelName" />
                   <div
                     class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
                     aria-hidden="true"

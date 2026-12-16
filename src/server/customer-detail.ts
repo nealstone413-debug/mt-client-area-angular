@@ -1,5 +1,5 @@
 import type {CustomerBookingDetail, CustomerMoney} from '../shared/customer-detail.models';
-import {loadCustomerOverview} from './customer-overview';
+import {type CustomerOverview, loadCustomerOverview} from './customer-overview';
 
 type Row = Record<string, unknown>;
 const FIELD = 'ufCrm_1670873443';
@@ -71,9 +71,23 @@ async function list(apiKey: string, path: string, params: Record<string, string>
   throw new Error('CRM_PAGINATION_LIMIT');
 }
 
-export async function loadCustomerBookingDetail(apiKey: string, accountId: string, contactId: string, bookingId: string, request: typeof fetch = fetch): Promise<CustomerBookingDetail> {
+export interface BookingDetailCacheDeps {
+  readonly loadOverview?: () => Promise<CustomerOverview>;
+  readonly loadServiceCategories?: (fetcher: () => Promise<ReadonlyMap<string, string>>) => Promise<ReadonlyMap<string, string>>;
+}
+
+export async function loadCustomerBookingDetail(
+  apiKey: string,
+  accountId: string,
+  contactId: string,
+  bookingId: string,
+  request: typeof fetch = fetch,
+  cacheDeps?: BookingDetailCacheDeps,
+): Promise<CustomerBookingDetail> {
   if (!/^[1-9]\d*$/.test(bookingId)) throw new Error('NOT_FOUND');
-  const overview = await loadCustomerOverview(apiKey, accountId, contactId, request);
+  const overview = cacheDeps?.loadOverview
+    ? await cacheDeps.loadOverview()
+    : await loadCustomerOverview(apiKey, accountId, contactId, request);
   if (!overview.bookings.some((booking) => booking.id === bookingId)) throw new Error('NOT_FOUND');
   const deals = await list(apiKey, '/v1/deals', {'filter[id]': bookingId,
     select: `id,title,stageId,assignedById,contactId,categoryId,amount,currency,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
@@ -85,15 +99,22 @@ export async function loadCustomerBookingDetail(apiKey: string, accountId: strin
   for (const item of [...tourists, ...services]) if (String(item['parentId2']) !== bookingId || !/^[1-9]\d*$/.test(String(item['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
   // Category names are optional metadata: an unavailable dictionary must not block
   // viewing the booking or downloading its documents.
-  const categoryNames = new Map<string, string>();
+  let categoryNames: ReadonlyMap<string, string> = new Map<string, string>();
   if (services.length) {
-    try {
+    const fetchCategories = async (): Promise<ReadonlyMap<string, string>> => {
+      const map = new Map<string, string>();
       const categories = await list(apiKey, '/v1/categories/137', {select: 'id,name'}, request);
       for (const category of categories) {
         const id = String(category['id'] ?? '');
         const name = str(category['name']);
-        if (/^\d+$/.test(id) && name) categoryNames.set(id, name);
+        if (/^\d+$/.test(id) && name) map.set(id, name);
       }
+      return map;
+    };
+    try {
+      categoryNames = cacheDeps?.loadServiceCategories
+        ? await cacheDeps.loadServiceCategories(fetchCategories)
+        : await fetchCategories();
     } catch { /* Services remain visible under an unspecified type. */ }
   }
   // Only these stages have been confirmed for this portal's payment pipeline.

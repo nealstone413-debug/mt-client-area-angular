@@ -377,6 +377,39 @@ app-chat-view {
   );
 }
 
+/* M3 Tour Card Cover Media Skeleton (Deep Marine + Turquoise tonal shimmer, preserves WCAG AA contrast for overlaid white card text) */
+.m3-skeleton-cover {
+  background-color: #10383e;
+  background-image: linear-gradient(
+    110deg,
+    #10383e 20%,
+    #19565e 40%,
+    #257a7e 50%,
+    #19565e 60%,
+    #10383e 80%
+  );
+  background-size: 220% 100%;
+  animation: m3-shimmer 1.6s linear infinite;
+}
+
+.dark .m3-skeleton-cover {
+  background-color: #0e282d;
+  background-image: linear-gradient(
+    110deg,
+    #0e282d 20%,
+    #163d44 40%,
+    #215a61 50%,
+    #163d44 60%,
+    #0e282d 80%
+  );
+  background-size: 220% 100%;
+  animation: m3-shimmer 1.6s linear infinite;
+}
+
+.m3-skeleton-paused {
+  animation-play-state: paused;
+}
+
 /* M3 Inline Async Content & Media Reveals (compositor-only, emphasized decelerate) */
 @keyframes m3-content-reveal {
   0% {

@@ -1,6 +1,7 @@
 import {HttpClient, HttpHeaders, HttpParams} from '@angular/common/http';
 import {Injectable, computed, inject, signal} from '@angular/core';
-import {Observable, catchError, firstValueFrom, of, switchMap, tap, throwError} from 'rxjs';
+import {Observable, catchError, finalize, firstValueFrom, of, shareReplay, switchMap, tap, throwError} from 'rxjs';
+import {clearCustomerSwrSnapshot} from '../customer-swr-cache';
 import type {CustomerBookingDetail} from '../../../shared/customer-detail.models';
 import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
 import type {
@@ -38,10 +39,20 @@ export class Bitrix24Service {
   private readonly http = inject(HttpClient);
 
   private readonly sessionToken = signal<string | null>(null);
+  readonly sessionCacheScope = signal<string | null>(null);
   private readonly cookieSession = 'cookie-session';
   private readonly coverRequests = new Map<string, Promise<string | null>>();
   private readonly coverUrls = new Set<string>();
   private coverSession = 0;
+
+  private readonly bookingCacheTtlMs = 30_000;
+  private readonly paymentDataCacheTtlMs = 20_000;
+  private cacheEpoch = 0;
+  private inFlightOverview: Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> | null = null;
+  private readonly bookingCache = new Map<string, {value: CustomerBookingDetail; expiresAt: number}>();
+  private readonly inFlightBookings = new Map<string, Observable<CustomerBookingDetail>>();
+  private readonly paymentDataCache = new Map<string, {value: CustomerPaymentData; expiresAt: number}>();
+  private readonly inFlightPaymentData = new Map<string, Observable<CustomerPaymentData>>();
 
   readonly connectionStatus = signal<BitrixConnectionStatus | null>(null);
   readonly isAuthenticated = computed(() => this.sessionToken() !== null);
@@ -56,19 +67,28 @@ export class Bitrix24Service {
     return null;
   }
 
-  private saveCookieSession(): void {
+  private saveCookieSession(cacheScope?: string): void {
     this.sessionToken.set(this.cookieSession);
+    this.sessionCacheScope.set(typeof cacheScope === 'string' && cacheScope ? cacheScope : null);
     try { sessionStorage.removeItem('megapolus.session'); } catch { /* Storage may be unavailable. */ }
   }
 
   restoreAuthenticatedSession(): Observable<boolean> {
     const legacy = this.restoreSession();
     const request = legacy
-      ? this.http.post<{expiresAt: string}>('/api/auth/upgrade', {}, {headers: new HttpHeaders({Authorization: `Bearer ${legacy}`})}).pipe(
-          catchError(() => this.http.get<{expiresAt: string}>('/api/auth/current')),
+      ? this.http.post<{expiresAt: string; cacheScope?: string}>('/api/auth/upgrade', {}, {headers: new HttpHeaders({Authorization: `Bearer ${legacy}`})}).pipe(
+          catchError(() => this.http.get<{expiresAt: string; cacheScope?: string}>('/api/auth/current')),
         )
-      : this.http.get<{expiresAt: string}>('/api/auth/current');
-    return request.pipe(tap(() => this.saveCookieSession()), switchMap(() => of(true)), catchError(() => of(false)));
+      : this.http.get<{expiresAt: string; cacheScope?: string}>('/api/auth/current');
+    return request.pipe(
+      tap((session) => this.saveCookieSession(session?.cacheScope)),
+      switchMap(() => of(true)),
+      catchError(() => {
+        this.sessionCacheScope.set(null);
+        clearCustomerSwrSnapshot();
+        return of(false);
+      }),
+    );
   }
 
   private buildAuthHeaders(token: string): HttpHeaders {
@@ -86,6 +106,8 @@ export class Bitrix24Service {
       .pipe(
         tap((session) => {
           this.sessionToken.set(session.token);
+          this.sessionCacheScope.set(null);
+          clearCustomerSwrSnapshot();
         }),
       );
   }
@@ -98,31 +120,89 @@ export class Bitrix24Service {
     return this.http.post<{challengeId: string}>('/api/auth/phone/request', {phone});
   }
 
-  verifyPhoneCode(challengeId: string, code: string): Observable<{expiresAt: string}> {
-    return this.http.post<{expiresAt: string}>('/api/auth/phone/verify', {challengeId, code})
-      .pipe(tap(() => this.saveCookieSession()));
+  verifyPhoneCode(challengeId: string, code: string): Observable<{expiresAt: string; cacheScope?: string}> {
+    return this.http.post<{expiresAt: string; cacheScope?: string}>('/api/auth/phone/verify', {challengeId, code})
+      .pipe(tap((session) => this.saveCookieSession(session?.cacheScope)));
   }
 
-  startDevelopmentSession(): Observable<{token: string; expiresAt: string}> {
-    return this.http.post<{token: string; expiresAt: string}>('/api/auth/dev-session', {})
-      .pipe(tap((session) => this.sessionToken.set(session.token)));
+  startDevelopmentSession(): Observable<{token: string; expiresAt: string; cacheScope?: string}> {
+    return this.http.post<{token: string; expiresAt: string; cacheScope?: string}>('/api/auth/dev-session', {})
+      .pipe(tap((session) => {
+        this.sessionToken.set(session.token);
+        this.sessionCacheScope.set(typeof session.cacheScope === 'string' && session.cacheScope ? session.cacheScope : null);
+      }));
   }
 
-  verifyEmailCode(challengeId: string, code: string): Observable<{expiresAt: string}> {
-    return this.http.post<{expiresAt: string}>('/api/auth/email/verify', {challengeId, code})
-      .pipe(tap(() => this.saveCookieSession()));
+  verifyEmailCode(challengeId: string, code: string): Observable<{expiresAt: string; cacheScope?: string}> {
+    return this.http.post<{expiresAt: string; cacheScope?: string}>('/api/auth/email/verify', {challengeId, code})
+      .pipe(tap((session) => this.saveCookieSession(session?.cacheScope)));
   }
 
   getCustomerOverview(): Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> {
-    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}>(
-      '/api/customer/overview', {headers: this.buildAuthHeaders(token)},
-    )));
+    if (this.inFlightOverview) return this.inFlightOverview;
+    const epoch = this.cacheEpoch;
+    const request$ = this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}>(
+          '/api/customer/overview',
+          {headers: this.buildAuthHeaders(token)},
+        ),
+      ),
+      finalize(() => {
+        if (this.cacheEpoch === epoch && this.inFlightOverview === request$) {
+          this.inFlightOverview = null;
+        }
+      }),
+      shareReplay(1),
+    );
+    this.inFlightOverview = request$;
+    return request$;
   }
 
-  getCustomerBooking(id: string): Observable<CustomerBookingDetail> {
-    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<CustomerBookingDetail>(
-      `/api/customer/bookings/${encodeURIComponent(id)}`, {headers: this.buildAuthHeaders(token)},
-    )));
+  getCachedBooking(id: string): CustomerBookingDetail | null {
+    const entry = this.bookingCache.get(id);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      this.bookingCache.delete(id);
+      return null;
+    }
+    return entry.value;
+  }
+
+  getCustomerBooking(id: string, options?: {force?: boolean}): Observable<CustomerBookingDetail> {
+    if (!options?.force) {
+      const cached = this.getCachedBooking(id);
+      if (cached) return of(cached);
+      const existing = this.inFlightBookings.get(id);
+      if (existing) return existing;
+    }
+    const epoch = this.cacheEpoch;
+    const request$ = this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<CustomerBookingDetail>(
+          `/api/customer/bookings/${encodeURIComponent(id)}`,
+          {headers: this.buildAuthHeaders(token)},
+        ),
+      ),
+      tap((detail) => {
+        if (this.cacheEpoch === epoch) {
+          this.bookingCache.set(id, {value: detail, expiresAt: Date.now() + this.bookingCacheTtlMs});
+        }
+      }),
+      finalize(() => {
+        if (this.cacheEpoch === epoch && this.inFlightBookings.get(id) === request$) {
+          this.inFlightBookings.delete(id);
+        }
+      }),
+      shareReplay(1),
+    );
+    this.inFlightBookings.set(id, request$);
+    return request$;
+  }
+
+  prefetchCustomerBooking(id: string): void {
+    if (!id || !this.sessionToken() || this.getCachedBooking(id) || this.inFlightBookings.has(id)) return;
+    this.getCustomerBooking(id).subscribe({error: () => undefined});
   }
 
   getCustomerChat(bookingId: string): Observable<{messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null}> {
@@ -253,7 +333,10 @@ export class Bitrix24Service {
   }
 
   updateCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Observable<{fullName: string; phone: string; email: string}> {
-    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.put<{fullName: string; phone: string; email: string}>('/api/customer/profile', profile, {headers: this.buildAuthHeaders(token)})));
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) => this.http.put<{fullName: string; phone: string; email: string}>('/api/customer/profile', profile, {headers: this.buildAuthHeaders(token)})),
+      tap(() => this.invalidateCustomerCaches()),
+    );
   }
 
   downloadCustomerDocument(bookingId: string, fileId: string) {
@@ -278,22 +361,71 @@ export class Bitrix24Service {
     )));
   }
 
-  getCustomerPaymentData(bookingId: string): Observable<CustomerPaymentData> {
-    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.get<CustomerPaymentData>(
-      `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-data`,
-      {headers: this.buildAuthHeaders(token)},
-    )));
+  getCachedPaymentData(bookingId: string): CustomerPaymentData | null {
+    const entry = this.paymentDataCache.get(bookingId);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      this.paymentDataCache.delete(bookingId);
+      return null;
+    }
+    return entry.value;
+  }
+
+  getCustomerPaymentData(bookingId: string, options?: {force?: boolean}): Observable<CustomerPaymentData> {
+    if (!options?.force) {
+      const cached = this.getCachedPaymentData(bookingId);
+      if (cached) return of(cached);
+      const existing = this.inFlightPaymentData.get(bookingId);
+      if (existing) return existing;
+    }
+    const epoch = this.cacheEpoch;
+    const request$ = this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.get<CustomerPaymentData>(
+          `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-data`,
+          {headers: this.buildAuthHeaders(token)},
+        ),
+      ),
+      tap((data) => {
+        if (this.cacheEpoch === epoch) {
+          this.paymentDataCache.set(bookingId, {
+            value: data,
+            expiresAt: Date.now() + this.paymentDataCacheTtlMs,
+          });
+        }
+      }),
+      finalize(() => {
+        if (this.cacheEpoch === epoch && this.inFlightPaymentData.get(bookingId) === request$) {
+          this.inFlightPaymentData.delete(bookingId);
+        }
+      }),
+      shareReplay(1),
+    );
+    this.inFlightPaymentData.set(bookingId, request$);
+    return request$;
+  }
+
+  prefetchCustomerPaymentData(bookingId: string): void {
+    if (!bookingId || !this.sessionToken() || this.getCachedPaymentData(bookingId) || this.inFlightPaymentData.has(bookingId)) return;
+    this.getCustomerPaymentData(bookingId).subscribe({error: () => undefined});
   }
 
   createCustomerPaymentLink(
     bookingId: string,
     payload: CreateCustomerPaymentLinkRequest,
   ): Observable<CreateCustomerPaymentLinkResponse> {
-    return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<CreateCustomerPaymentLinkResponse>(
-      `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-link`,
-      payload,
-      {headers: this.buildAuthHeaders(token)},
-    )));
+    return this.ensureAuthenticated().pipe(
+      switchMap((token) =>
+        this.http.post<CreateCustomerPaymentLinkResponse>(
+          `/api/customer/bookings/${encodeURIComponent(bookingId)}/payment-link`,
+          payload,
+          {headers: this.buildAuthHeaders(token)},
+        ),
+      ),
+      tap(() => {
+        this.paymentDataCache.delete(bookingId);
+      }),
+    );
   }
 
   getCustomerPaymentStatus(params: {orderId?: string | null; bookingId?: string | null}): Observable<CustomerPaymentStatusResponse> {
@@ -307,7 +439,22 @@ export class Bitrix24Service {
           params: httpParams,
         });
       }),
+      tap((status) => {
+        if (status.status !== 'pending') {
+          this.invalidateCustomerCaches();
+        }
+      }),
     );
+  }
+
+  invalidateCustomerCaches(): void {
+    this.cacheEpoch++;
+    this.inFlightOverview = null;
+    this.bookingCache.clear();
+    this.inFlightBookings.clear();
+    this.paymentDataCache.clear();
+    this.inFlightPaymentData.clear();
+    clearCustomerSwrSnapshot();
   }
 
   /**
@@ -322,11 +469,13 @@ export class Bitrix24Service {
   }
 
   /**
-   * Clears the in-memory client session token.
+   * Clears the in-memory client session token and all cached customer data.
    */
   clearSession(): void {
     this.sessionToken.set(null);
+    this.sessionCacheScope.set(null);
     try { sessionStorage.removeItem('megapolus.session'); } catch { /* Storage may be unavailable. */ }
+    this.invalidateCustomerCaches();
     this.coverSession++;
     for (const url of this.coverUrls) URL.revokeObjectURL(url);
     this.coverUrls.clear();

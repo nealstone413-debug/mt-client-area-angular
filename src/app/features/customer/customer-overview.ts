@@ -6,7 +6,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  Injector,
   computed,
   effect,
   inject,
@@ -17,6 +16,7 @@ import {
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatRippleModule} from '@angular/material/core';
+import {MatDialog} from '@angular/material/dialog';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
@@ -27,12 +27,18 @@ import type {CustomerBookingDetail, CustomerMoney} from '../../../shared/custome
 import type {CustomerChatMessage} from '../../../shared/customer-chat.models';
 import type {CustomerPaymentData} from '../../../shared/customer-payment.models';
 import type {PaymentMethod} from '../../../shared/portal.models';
+import {
+  clearCustomerSwrSnapshot,
+  readCustomerSwrSnapshot,
+  writeCustomerSwrSnapshot,
+} from '../../core/customer-swr-cache';
 import {PortalStore} from '../../core/portal-store';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
 import {emailAddress} from '../../shared/form-validators';
 import {InlineLoader} from '../../shared/inline-loader';
 import {BookingCover} from './booking-cover';
 import {bookingSteps, type BookingStep} from './customer-booking-steps';
+import {PaymentSafetyDialog} from './payment-safety-dialog';
 
 type TourFilter = 'upcoming' | 'completed';
 type BookingStage = 'booked' | 'awaiting_payment' | 'confirmed' | 'documents_ready' | 'completed';
@@ -373,6 +379,8 @@ interface AggregatedPaymentItem {
                     <button
                       type="button"
                       matRipple
+                      (mouseenter)="prefetchPaymentData(unpaid.id)"
+                      (focus)="prefetchPaymentData(unpaid.id)"
                       (click)="goToPayments(unpaid.id)"
                       class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-base font-semibold m3-state transition-colors whitespace-nowrap cursor-pointer"
                     >
@@ -605,6 +613,8 @@ interface AggregatedPaymentItem {
                           <button
                             type="button"
                             matRipple
+                            (mouseenter)="prefetchPaymentData(tour.id)"
+                            (focus)="prefetchPaymentData(tour.id)"
                             (click)="goToPayments(tour.id)"
                             class="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] text-base font-semibold m3-state whitespace-nowrap cursor-pointer"
                           >
@@ -1000,6 +1010,8 @@ interface AggregatedPaymentItem {
                       <!-- Clickable Cover Media -->
                       <button
                         type="button"
+                        (mouseenter)="prefetchBooking(card.id)"
+                        (focus)="prefetchBooking(card.id)"
                         (click)="openBooking(card.id)"
                         [disabled]="detailLoading()"
                         class="relative block w-full h-56 sm:h-64 text-left bg-gradient-to-br from-[#164d55] via-[#0e6d6a] to-[#0b2a2f] overflow-hidden cursor-pointer disabled:cursor-wait"
@@ -1073,6 +1085,8 @@ interface AggregatedPaymentItem {
                           <button
                             type="button"
                             matRipple
+                            (mouseenter)="prefetchBooking(card.id)"
+                            (focus)="prefetchBooking(card.id)"
                             (click)="openBooking(card.id)"
                             [disabled]="detailLoading()"
                             [attr.aria-busy]="openingBookingId() === card.id"
@@ -1633,45 +1647,34 @@ interface AggregatedPaymentItem {
 })
 export class CustomerOverviewView {
   private readonly api = inject(Bitrix24Service);
-  private readonly injector = inject(Injector);
+  private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   readonly store = inject(PortalStore);
 
-  private paymentSafetyOpening = false;
-
-  async openPaymentSafety(): Promise<void> {
-    if (this.paymentSafetyOpening) return;
-    this.paymentSafetyOpening = true;
-    try {
-      const [{MatDialog}, {PaymentSafetyDialog}] = await Promise.all([
-        import('@angular/material/dialog'),
-        import('./payment-safety-dialog'),
-      ]);
-      const dialog = this.injector.get(MatDialog);
-      if (dialog.getDialogById('payment-safety-dialog')) return;
-      dialog.open(PaymentSafetyDialog, {
-        id: 'payment-safety-dialog',
-        width: 'min(calc(100vw - 24px), 680px)',
-        maxWidth: '680px',
-        maxHeight: 'calc(100dvh - 32px)',
-        panelClass: 'mp-safety-dialog',
-        backdropClass: 'mp-dialog-backdrop',
-        ariaLabelledBy: 'payment-safety-title',
-        autoFocus: 'first-heading',
-        restoreFocus: true,
-        enterAnimationDuration: '250ms',
-        exitAnimationDuration: '150ms',
-      });
-    } finally {
-      this.paymentSafetyOpening = false;
-    }
+  openPaymentSafety(): void {
+    if (this.dialog.getDialogById('payment-safety-dialog')) return;
+    this.dialog.open(PaymentSafetyDialog, {
+      id: 'payment-safety-dialog',
+      width: 'min(calc(100vw - 24px), 680px)',
+      maxWidth: '680px',
+      maxHeight: 'calc(100dvh - 32px)',
+      panelClass: 'mp-safety-dialog',
+      backdropClass: 'mp-dialog-backdrop',
+      ariaLabelledBy: 'payment-safety-title',
+      autoFocus: 'first-heading',
+      restoreFocus: true,
+      enterAnimationDuration: '250ms',
+      exitAnimationDuration: '150ms',
+    });
   }
   readonly logoutRequested = output<void>();
 
   readonly loading = signal(false);
+  readonly revalidating = signal(false);
   readonly error = signal(false);
   readonly detail = signal<CustomerBookingDetail | null>(null);
   readonly bookingDetails = signal<Record<string, CustomerBookingDetail>>({});
+  private swrSummaryOnlyIds = new Set<string>();
   readonly detailLoading = signal(false);
   readonly openingBookingId = signal<string | null>(null);
   readonly detailError = signal(false);
@@ -2067,7 +2070,17 @@ export class CustomerOverviewView {
   retryPaymentData(): void {
     const selected = this.selectedPayBooking();
     if (!selected || this.paymentDataLoading()) return;
-    void this.loadPaymentData(selected.id);
+    void this.loadPaymentData(selected.id, true);
+  }
+
+  prefetchBooking(id: string): void {
+    if (!id || this.bookingDetails()[id]) return;
+    this.api.prefetchCustomerBooking(id);
+  }
+
+  prefetchPaymentData(bookingId: string): void {
+    if (!bookingId) return;
+    this.api.prefetchCustomerPaymentData(bookingId);
   }
 
   readonly totalRemainingMoney = computed<CustomerMoney | null>(() => {
@@ -2259,6 +2272,7 @@ export class CustomerOverviewView {
     effect(() => {
       this.store.externalBusy.set(
         this.loading() ||
+          this.revalidating() ||
           this.detailLoading() ||
           this.contractLoading() ||
           this.paymentSubmitting() ||
@@ -2344,6 +2358,7 @@ export class CustomerOverviewView {
 
     this.destroyRef.onDestroy(() => {
       bookingIdSub.unsubscribe();
+      this.cancelIdlePaymentPrefetch();
       if (this.readyPaymentTimer !== null) clearTimeout(this.readyPaymentTimer);
       this.clearReadyContractUrl();
       this.store.externalBusy.set(false);
@@ -2354,54 +2369,124 @@ export class CustomerOverviewView {
     void this.load();
   }
 
+  private idlePrefetchCancel: (() => void) | null = null;
+
+  private cancelIdlePaymentPrefetch(): void {
+    this.idlePrefetchCancel?.();
+    this.idlePrefetchCancel = null;
+  }
+
+  private scheduleIdlePaymentPrefetch(bookingId: string | undefined): void {
+    this.cancelIdlePaymentPrefetch();
+    if (!bookingId || typeof window === 'undefined') return;
+    const run = () => {
+      this.idlePrefetchCancel = null;
+      this.api.prefetchCustomerPaymentData(bookingId);
+    };
+    const idleApi = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idleApi.requestIdleCallback === 'function') {
+      const id = idleApi.requestIdleCallback(run, {timeout: 2_000});
+      this.idlePrefetchCancel = () => idleApi.cancelIdleCallback?.(id);
+    } else {
+      const id = window.setTimeout(run, 400);
+      this.idlePrefetchCancel = () => window.clearTimeout(id);
+    }
+  }
+
   private fetchData() {
     return firstValueFrom(this.api.getCustomerOverview());
   }
 
   async load(): Promise<void> {
-    this.loading.set(true);
     this.error.set(false);
     this.detailError.set(false);
+
+    const scope = this.api.sessionCacheScope();
+    let hydratedFromSwr = false;
+    if (!this.data()) {
+      const snapshot = readCustomerSwrSnapshot(scope);
+      if (snapshot) {
+        hydratedFromSwr = true;
+        this.data.set(snapshot.overview);
+        this.bookingDetails.set(snapshot.bookingDetails);
+        this.swrSummaryOnlyIds = new Set(Object.keys(snapshot.bookingDetails));
+        const cachedName = snapshot.overview.profile.fullName;
+        this.store.client.update((prev) => ({
+          id: 'customer',
+          fullName: cachedName,
+          shortName: cachedName || 'Клиент',
+          email: prev?.email ?? '',
+          phone: prev?.phone ?? '',
+          avatarUrl: prev?.avatarUrl,
+          contractCode: '',
+          loyaltyLevel: '',
+          bonusPoints: 0,
+          bitrixContactId: '',
+        }));
+        void this.store.loadCustomerAvatar().catch(() => undefined);
+        this.loading.set(false);
+        this.revalidating.set(true);
+      }
+    }
+
+    if (!hydratedFromSwr) {
+      this.loading.set(true);
+    } else {
+      this.revalidating.set(true);
+    }
+
     try {
       const data = await this.fetchData();
       this.data.set(data);
       const name = data.profile.fullName;
-      this.store.client.set({
+      this.store.client.update((prev) => ({
         id: 'customer',
         fullName: name,
         shortName: name || 'Клиент',
         email: data.profile.email,
         phone: data.profile.phone,
+        avatarUrl: prev?.avatarUrl,
         contractCode: '',
         loyaltyLevel: '',
         bonusPoints: 0,
         bitrixContactId: '',
-      });
+      }));
       void this.store.loadCustomerAvatar().catch(() => undefined);
-      this.bookingDetails.set({});
 
       // Preload up to 12 bookings in parallel so Overview, Tours cards, filters, and Payments have complete real CRM data
       const toPreload = data.bookings.slice(0, 12);
+      const loadedMap: Record<string, CustomerBookingDetail> = {};
       if (toPreload.length > 0) {
         const settled = await Promise.allSettled(
           toPreload.map((booking) => firstValueFrom(this.api.getCustomerBooking(booking.id))),
         );
-        const loadedMap: Record<string, CustomerBookingDetail> = {};
         for (const result of settled) {
           if (result.status === 'fulfilled') {
             loadedMap[result.value.id] = result.value;
           }
         }
-        this.bookingDetails.set(loadedMap);
       }
+      this.swrSummaryOnlyIds.clear();
+      this.bookingDetails.set(loadedMap);
+      writeCustomerSwrSnapshot(this.api.sessionCacheScope(), data, loadedMap);
+      this.scheduleIdlePaymentPrefetch(this.firstUnpaidBooking()?.id);
     } catch (err: unknown) {
       if (err instanceof HttpErrorResponse && err.status === 401) {
+        clearCustomerSwrSnapshot();
         this.logoutRequested.emit();
         return;
       }
-      this.error.set(true);
+      if (hydratedFromSwr) {
+        this.store.notify('Показаны сохранённые данные — не удалось обновить из CRM');
+      } else {
+        this.error.set(true);
+      }
     } finally {
       this.loading.set(false);
+      this.revalidating.set(false);
     }
   }
 
@@ -2411,8 +2496,13 @@ export class CustomerOverviewView {
     this.downloadError.set(false);
     this.contractError.set(null);
 
-    const cached = this.bookingDetails()[id];
+    const localDetail = this.swrSummaryOnlyIds.has(id) ? null : this.bookingDetails()[id];
+    const cached = localDetail ?? this.api.getCachedBooking(id);
     if (cached) {
+      this.swrSummaryOnlyIds.delete(id);
+      if (!localDetail) {
+        this.bookingDetails.update((prev) => ({...prev, [cached.id]: cached}));
+      }
       this.detail.set(cached);
       this.store.openTourDetails(id, cached.title);
       return;
@@ -2422,6 +2512,7 @@ export class CustomerOverviewView {
     this.openingBookingId.set(id);
     try {
       const loaded = await firstValueFrom(this.api.getCustomerBooking(id));
+      this.swrSummaryOnlyIds.delete(loaded.id);
       this.bookingDetails.update((prev) => ({...prev, [loaded.id]: loaded}));
       this.detail.set(loaded);
       this.store.openTourDetails(id, loaded.title);
@@ -2492,21 +2583,33 @@ export class CustomerOverviewView {
     this.readyPaymentTimer = setTimeout(() => this.refreshReadyPaymentUrl(), remaining);
   }
 
-  private async loadPaymentData(bookingId: string): Promise<void> {
+  private applyLoadedPaymentData(loaded: CustomerPaymentData): void {
+    this.paymentData.set(loaded);
+    this.paymentDataError.set(false);
+    if (loaded.clientEmail && !this.paymentForm.controls.payerEmail.dirty) {
+      this.paymentForm.controls.payerEmail.setValue(loaded.clientEmail, {emitEvent: false});
+    }
+    if (loaded.amount > 0 && !this.paymentForm.controls.amount.dirty) {
+      this.paymentForm.controls.amount.setValue(loaded.amount, {emitEvent: false});
+    }
+  }
+
+  private async loadPaymentData(bookingId: string, force = false): Promise<void> {
     const gen = ++this.paymentDataGen;
+    if (!force) {
+      const cached = this.api.getCachedPaymentData(bookingId);
+      if (cached) {
+        this.paymentDataLoading.set(false);
+        this.applyLoadedPaymentData(cached);
+        return;
+      }
+    }
     this.paymentDataLoading.set(true);
     this.paymentDataError.set(false);
     try {
-      const loaded = await firstValueFrom(this.api.getCustomerPaymentData(bookingId));
+      const loaded = await firstValueFrom(this.api.getCustomerPaymentData(bookingId, {force}));
       if (gen !== this.paymentDataGen || this.selectedPayBooking()?.id !== bookingId) return;
-      this.paymentData.set(loaded);
-      this.paymentDataError.set(false);
-      if (loaded.clientEmail && !this.paymentForm.controls.payerEmail.dirty) {
-        this.paymentForm.controls.payerEmail.setValue(loaded.clientEmail, {emitEvent: false});
-      }
-      if (loaded.amount > 0 && !this.paymentForm.controls.amount.dirty) {
-        this.paymentForm.controls.amount.setValue(loaded.amount, {emitEvent: false});
-      }
+      this.applyLoadedPaymentData(loaded);
     } catch {
       if (gen === this.paymentDataGen) {
         this.paymentData.set(null);
