@@ -205,7 +205,7 @@ interface AggregatedPaymentItem {
 
                   <div class="absolute inset-x-0 bottom-0 p-6 text-white">
                     <p class="text-base font-medium text-white/85 tabular-nums">
-                      Бронирование №{{ hero.id }}@if (hero.nights !== null) { · {{ hero.nights }} {{ pluralRu(hero.nights, 'ночь', 'ночи', 'ночей') }} }
+                      Бронирование №{{ hero.title }}@if (hero.nights !== null) { · {{ hero.nights }} {{ pluralRu(hero.nights, 'ночь', 'ночи', 'ночей') }} }
                     </p>
                     <h2 class="mt-2 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
                       {{ hero.title }}
@@ -516,7 +516,7 @@ interface AggregatedPaymentItem {
                     </span>
                     <div class="absolute inset-x-0 bottom-0 p-6 text-white">
                       <div class="text-base tabular-nums text-white/85">
-                        Бронирование №{{ tour.id }}
+                        Бронирование №{{ tour.title }}
                       </div>
                       <h2 class="mt-2 font-display text-3xl font-extrabold text-white">
                         {{ tour.title }}
@@ -644,7 +644,7 @@ interface AggregatedPaymentItem {
                         Документы по туру
                       </h3>
                       <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                        Ваучеры, маршрутные квитанции, полисы и договор бронирования №{{ tour.id }}
+                        Ваучеры, маршрутные квитанции, полисы и договор бронирования №{{ tour.title }}
                       </p>
                     </div>
                     <span class="text-base tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
@@ -840,7 +840,7 @@ interface AggregatedPaymentItem {
                         Туристы
                       </h3>
                       <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                        Включены в бронирование №{{ tour.id }} ({{ tour.tourists.length }} чел.)
+                        Включены в бронирование №{{ tour.title }} ({{ tour.tourists.length }} чел.)
                       </p>
                     </div>
 
@@ -876,7 +876,7 @@ interface AggregatedPaymentItem {
                         История платежей
                       </h3>
                       <p class="text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                        Поступления по бронированию №{{ tour.id }}
+                        Поступления по бронированию №{{ tour.title }}
                       </p>
                     </div>
                     @if (tour.financials.paid; as paid) {
@@ -1035,7 +1035,7 @@ interface AggregatedPaymentItem {
                         </span>
                         <div class="absolute inset-x-0 bottom-0 p-6 text-white">
                           <div class="text-base tabular-nums text-white/85">
-                            Бронирование №{{ card.id }}
+                            Бронирование №{{ card.title }}
                           </div>
                           <h3 class="mt-1 font-display text-2xl font-extrabold text-white">
                             {{ card.title }}
@@ -1200,7 +1200,7 @@ interface AggregatedPaymentItem {
                       <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <div class="text-base tabular-nums text-[var(--md-sys-color-primary)] font-semibold">
-                            Бронирование №{{ payCard.id }}
+                            Бронирование №{{ payCard.title }}
                           </div>
                           <h3 class="mt-1 font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
                             {{ payCard.title }}@if (payCard.hotelName) { · {{ payCard.hotelName }} }
@@ -1219,7 +1219,7 @@ interface AggregatedPaymentItem {
                           <mat-select [formControl]="paymentForm.controls.bookingId">
                             @for (item of unpaidBookingCards(); track item.id) {
                               <mat-option [value]="item.id">
-                                {{ item.title }} (№{{ item.id }})@if (item.balance; as bal) { — {{ formatMoney(bal) }} }
+                                {{ item.title }}@if (item.balance; as bal) { — {{ formatMoney(bal) }} }
                               </mat-option>
                             }
                           </mat-select>

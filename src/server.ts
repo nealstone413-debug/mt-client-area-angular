@@ -29,6 +29,7 @@ import {readCustomerProfile, readCustomerAvatar, updateCustomerProfile} from './
 import {CustomerCrmCache, matchesIfNoneMatch} from './server/customer-cache';
 import {CustomerPaymentService, readCustomerPaymentConfig} from './server/customer-payment';
 import {PaymentLinkStore, resolvePaymentDbPath} from './server/payment-link-store';
+import {DiagnosticLog} from './server/diagnostic-log';
 import {
   buildDashboardBookingData,
   createInitialPortalStore,
@@ -105,6 +106,30 @@ const profileEmailChallenges = new OtpChallenges();
 const customerCovers = new CustomerCoverService();
 const customerCache = new CustomerCrmCache();
 const paymentLinkStore = new PaymentLinkStore(resolvePaymentDbPath(process.env));
+let diagnosticLog: DiagnosticLog | null = null;
+try {
+  const path = process.env['ERROR_LOG_DB_PATH'] || (sessionDbPath ? `${sessionDbPath}.errors` : '');
+  diagnosticLog = new DiagnosticLog(resolvePaymentDbPath({PAYMENT_DB_PATH: path}));
+} catch { console.warn('Diagnostic log unavailable'); }
+
+app.use('/api', (req, res, next) => {
+  const started = Date.now(), requestId = crypto.randomUUID();
+  res.setHeader('X-Request-Id', requestId);
+  let recorded = false;
+  const record = (aborted: boolean) => {
+    if (recorded) return;
+    recorded = true;
+    const durationMs = Date.now() - started;
+    if (!aborted && res.statusCode < 400 && durationMs < 20_000 && !res.locals['diagnosticReason']) return;
+    const route = typeof req.route?.path === 'string' && req.route.path.startsWith('/api/') ? req.route.path : '/api/*';
+    try { diagnosticLog?.record({requestId, method: req.method, route, status: aborted ? 499 : res.statusCode, durationMs,
+      reason: String(res.locals['diagnosticReason'] || (aborted ? 'connection_closed' : durationMs >= 20_000 && res.statusCode < 400 ? 'slow_request' : 'http_error'))}); }
+    catch { console.warn('Diagnostic log write failed'); }
+  };
+  res.on('finish', () => record(false));
+  res.on('close', () => record(!res.writableFinished));
+  next();
+});
 function getCustomerPaymentService(): CustomerPaymentService {
   return new CustomerPaymentService(readCustomerPaymentConfig(process.env), paymentLinkStore);
 }
@@ -235,6 +260,7 @@ function requireClientSession(
   const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${SESSION_COOKIE}=`));
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : cookie?.slice(SESSION_COOKIE.length + 1) ?? '';
   if (!token) {
+    res.locals['diagnosticReason'] = 'missing_session';
     res.status(401).json({error: 'Требуется авторизация в личном кабинете.'});
     return;
   }
@@ -247,6 +273,7 @@ function requireClientSession(
       (appUrl && appUrl !== 'MY_APP_URL' ? appUrl : undefined);
     const host = req.get('X-Forwarded-Host')?.split(',')[0]?.trim() || req.get('Host');
     if (!isTrustedSessionOrigin({fetchSite, origin, configuredOrigin, host, production: process.env['NODE_ENV'] === 'production'})) {
+      res.locals['diagnosticReason'] = 'origin_rejected';
       console.warn('Client session request rejected: origin check', {fetchSite: fetchSite ?? 'missing', originProvided: Boolean(origin)});
       res.status(403).json({error: 'Запрос отклонён.'});
       return;
@@ -254,6 +281,7 @@ function requireClientSession(
   }
   const session = verifySessionToken(token);
   if (!session) {
+    res.locals['diagnosticReason'] = 'invalid_session';
     res
       .status(401)
       .json({error: 'Сессия недействительна или истекла. Войдите снова.'});
@@ -350,6 +378,7 @@ app.post('/api/auth/phone/request', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store'); res.json({challengeId});
   } catch (error) {
     if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
+    res.locals['diagnosticReason'] = 'sms_request_failed';
     console.warn('SMS login request failed');
     res.setHeader('Cache-Control', 'no-store'); res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
   }
@@ -388,6 +417,7 @@ app.post('/api/auth/email/request', async (req: Request, res: Response) => {
       return;
     }
     const code = error instanceof Error && ['CRM_NOT_CONFIGURED', 'CRM_UNAVAILABLE', 'MAIL_NOT_CONFIGURED', 'MAIL_DELIVERY_FAILED'].includes(error.message) ? error.message : 'UNAVAILABLE';
+    res.locals['diagnosticReason'] = code;
     console.warn('Email login request failed:', code);
     // Do not disclose account existence or delivery failures to unauthenticated callers.
     res.setHeader('Cache-Control', 'no-store');
@@ -576,6 +606,7 @@ app.get('/api/customer/bookings/:id', requireClientSession, async (req: Authenti
     res.json(detail);
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).json({error: 'Бронирование не найдено.'}); return; }
+    res.locals['diagnosticReason'] = error instanceof Error && /^[A-Z][A-Z0-9_]{1,60}$/.test(error.message) ? error.message : error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'upstream_timeout' : 'booking_load_failed';
     res.status(503).json({error: 'Не удалось загрузить информацию о туре.'});
   }
 });

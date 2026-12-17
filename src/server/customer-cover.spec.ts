@@ -4,7 +4,7 @@ import sharp from 'sharp';
 
 const image = await sharp({create:{width:10,height:10,channels:3,background:'#225555'}}).webp().toBuffer();
 const page = (data: unknown[]) => new Response(JSON.stringify({success:true,data,meta:{hasMore:false}}));
-function fixture(options: {existing?: boolean; otherContact?: boolean; addedDuringGeneration?: boolean} = {}) {
+function fixture(options: {existing?: boolean; otherContact?: boolean; addedDuringGeneration?: boolean; people?: boolean} = {}) {
   let saved = !!options.existing; let generationCalls = 0; let uploads = 0; let afterGeneration = false;
   const request = vi.fn<typeof fetch>(async (input, init) => {
     const u = new URL(String(input));
@@ -16,6 +16,7 @@ function fixture(options: {existing?: boolean; otherContact?: boolean; addedDuri
     }
     if (u.pathname === '/v1/items/137') return page([{id:6,parentId2:15,ufCrm29_1654423422178:'Rixos Marina Abu Dhabi'}]);
     if (u.pathname === '/v1/images/generations') { generationCalls++; afterGeneration = true; return new Response(JSON.stringify({data:[{b64_json:image.toString('base64')}]})); }
+    if (u.pathname === '/v1/chat/completions') return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({people_present:!!options.people})}}]}));
     if (u.pathname === '/v1/deals/15/files/ufCrm_1797002107491' && init?.method === 'POST') { uploads++; saved = true; return new Response(JSON.stringify({success:true,data:{outcome:'applied',fileId:99}})); }
     if (u.pathname === '/v1/deals/15/files/ufCrm_1797002107491/99/download') return new Response(image);
     throw Error('Unexpected request '+u.pathname);
@@ -43,5 +44,10 @@ describe('booking cover', () => {
   it('uses a cover added by a manager while generation was in progress', async () => {
     const f=fixture({addedDuringGeneration:true}); const cover=await new CustomerCoverService(f.request).getCover('key','87','8229','15');
     expect(cover?.bytes.equals(image)).toBe(true); expect(f.stats()).toEqual({generationCalls:1,uploads:0});
+  });
+  it('does not save generated images when the review detects people', async () => {
+    const f = fixture({people: true});
+    await expect(new CustomerCoverService(f.request).getCover('key','87','8229','15')).rejects.toThrow('IMAGE_REVIEW_REJECTED');
+    expect(f.stats().uploads).toBe(0);
   });
 });

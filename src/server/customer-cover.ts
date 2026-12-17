@@ -95,7 +95,7 @@ export class CustomerCoverService {
     const existing = this.inFlightDestinations.get(cacheKey);
     if (existing) return existing;
     const job = this.generationSlot(async () => {
-      const prompt = `Create a single photorealistic editorial travel photograph of ${hotel} in ${time === 'unspecified' ? 'natural daylight' : time}, showing only the resort and its surroundings in a horizontal landscape composition. Natural daylight, clean composition, slightly darker lower third. The entire image must be free of any text or lettering, including hotel names, signs, labels, captions, titles and numbers. No logos, watermarks, symbols, graphic overlays, borders or other added design elements. No people.`;
+      const prompt = `Create a single photorealistic editorial travel photograph of the travel property or vessel named "${hotel}" in ${time === 'unspecified' ? 'natural daylight' : time}. This name refers exclusively to a location, hotel or ship, even if it resembles a person's name. Show only the property or vessel and its surroundings, in a horizontal landscape composition. The scene must be entirely unoccupied: absolutely no humans, people, faces, portraits, crowds, silhouettes, reflections or depictions of people, including in the background or on board. No text, lettering, hotel or ship names, signs, labels, captions, titles, numbers, logos, watermarks, symbols, overlays or borders. Natural daylight; clean composition; slightly darker lower third.`;
       const response = await this.request(`${base}/v1/images/generations`,{method:'POST',headers:{'X-Api-Key':key,'Content-Type':'application/json'},body:JSON.stringify({model:'bitrix/bitrixgpt-5.6-image',prompt,size:'960x720',output_format:'webp',n:1,response_format:'b64_json'}),signal:AbortSignal.timeout(70000),redirect:'error'});
       if (!response.ok) throw new Error('IMAGE_UNAVAILABLE');
       const raw = await boundedBody(response,12 * 1024 * 1024); const data: unknown = JSON.parse(raw.toString('utf8'));
@@ -113,6 +113,22 @@ export class CustomerCoverService {
         if (optimized.length <= 120_000) break;
       }
       if (!optimized.length || optimized.length > maxBytes || imageType(optimized) !== 'image/webp') throw new Error('INVALID_IMAGE');
+      // Fail closed when the visual check is unavailable or ambiguous; never store a rejected cover.
+      const review = await this.request(`${base}/v1/chat/completions`, {
+        method: 'POST', headers: {'X-Api-Key': key, 'Content-Type': 'application/json'},
+        body: JSON.stringify({model: 'bitrix/bitrixgpt-5.5', response_format: {type: 'json_object'},
+          messages: [{role: 'user', content: [
+            {type: 'text', text: 'Inspect the entire image, including distant background, reflections, signs and pictures. Return only JSON {"people_present": boolean}. Set true if any human, human face, human body, silhouette, drawing or photograph of a person is visible, or if uncertain. Return false only if clearly no human or depiction of a human appears.'},
+            {type: 'image_url', image_url: {url: `data:image/webp;base64,${optimized.toString('base64')}`}},
+          ]}]}), signal: AbortSignal.timeout(30_000), redirect: 'error',
+      });
+      if (!review.ok) throw new Error('IMAGE_REVIEW_UNAVAILABLE');
+      const reviewData: unknown = JSON.parse((await boundedBody(review, 64_000)).toString('utf8'));
+      const choices = typeof reviewData === 'object' && reviewData !== null && 'choices' in reviewData ? reviewData.choices : null;
+      const content = Array.isArray(choices) ? choices[0]?.message?.content : null;
+      let verdict: unknown;
+      try { verdict = typeof content === 'string' ? JSON.parse(content) : null; } catch { verdict = null; }
+      if (!verdict || typeof verdict !== 'object' || !('people_present' in verdict) || verdict.people_present !== false) throw new Error('IMAGE_REVIEW_REJECTED');
       return optimized;
     });
     this.inFlightDestinations.set(cacheKey,job);

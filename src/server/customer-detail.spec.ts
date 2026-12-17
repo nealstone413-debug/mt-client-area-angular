@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {downloadCustomerDocument, loadCustomerBookingDetail} from './customer-detail';
+import {downloadCustomerDocument, loadCustomerBookingDetail, loadManagerPhoto} from './customer-detail';
 
 const account = {id: 87, contactId: 8229, contactIds: [8229], ufCrm71Email: 'client@example.com'};
 const booking = {id: 15, title: 'Путешествие', contactId: 8229, categoryId: 11};
@@ -15,6 +15,12 @@ const requestForDetail = (record = deal) => vi.fn<typeof fetch>().mockResolvedVa
   .mockResolvedValueOnce(page([]));
 
 describe('customer booking details', () => {
+  it('accepts a manager photo larger than 512 KB while retaining the size bound', async () => {
+    const bytes = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(930_000)]);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(bytes));
+    const value = await loadManagerPhoto('https://cdn-ru.bitrix24.ru/b17918838/photo.png', fetcher);
+    expect(value?.startsWith('data:image/png;base64,')).toBe(true);
+  });
   it('maps linked information without exposing CRM file URLs', async () => {
     const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', requestForDetail());
     expect(detail.stageId).toBe('C11:7');

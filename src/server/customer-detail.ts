@@ -7,10 +7,11 @@ const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
 export async function loadManagerPhoto(value: unknown, request: typeof fetch): Promise<string | null> {
   try {
+    const maxPhotoBytes = 5 * 1024 * 1024;
     const url = new URL(str(value));
     if (url.protocol !== 'https:' || url.hostname !== 'cdn-ru.bitrix24.ru' || url.port || url.username || url.password || url.search || url.hash || !/^\/b\d+\//.test(url.pathname)) return null;
     const response = await request(url, {signal: AbortSignal.timeout(5000), redirect: 'error'});
-    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > 512_000) return null;
+    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > maxPhotoBytes) return null;
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let length = 0;
@@ -19,7 +20,7 @@ export async function loadManagerPhoto(value: unknown, request: typeof fetch): P
         const {done, value: chunk} = await reader.read();
         if (done) break;
         length += chunk.byteLength;
-        if (length > 512_000) return null;
+        if (length > maxPhotoBytes) return null;
         chunks.push(chunk);
       }
     } finally { await reader.cancel().catch(() => undefined); }
