@@ -1366,6 +1366,11 @@ app.post(
 app.use(
   express.static(browserDistFolder, {
     maxAge: '1y',
+    setHeaders: (res, path) => {
+      if (path.endsWith('/sw.js') || path.endsWith('/manifest.webmanifest') || path.endsWith('/offline.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
     index: false,
     redirect: false,
   }),
