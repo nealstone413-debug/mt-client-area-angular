@@ -25,7 +25,7 @@ function imageType(bytes: Buffer): string | null {
 function hotelName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const name = value.normalize('NFKC').replace(/\s+/g, ' ').trim();
-  if (name.length < 3 || name.length > 140 || /@|https?:|www\.|\d{5,}|[\r\n]/i.test(name) || !/^[\p{L}\p{N}\s.,'’&()\-★*]+$/u.test(name)) return null;
+  if (name.length < 3 || name.length > 140 || /@|https?:|www\.|\d{5,}|[\r\n]/i.test(name) || !/^[\p{L}\p{N}\s.,:'’&()\-★*]+$/u.test(name)) return null;
   return name;
 }
 function season(value: unknown): string {
