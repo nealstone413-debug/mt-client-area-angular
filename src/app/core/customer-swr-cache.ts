@@ -2,7 +2,7 @@ import type {CustomerBookingDetail} from '../../shared/customer-detail.models';
 
 export interface CustomerOverviewSnapshot {
   readonly profile: {fullName: string; email: string; phone: string};
-  readonly bookings: {id: string; title: string}[];
+  readonly bookings: {id: string; title: string; endDate?: string | null}[];
 }
 
 export interface CustomerSwrSnapshot {
@@ -116,9 +116,14 @@ export function readCustomerSwrSnapshot(
     }
 
     const bookings = overview['bookings'].filter(
-      (item): item is {id: string; title: string} =>
+      (item): item is {id: string; title: string; endDate?: string | null} =>
         isRecord(item) && typeof item['id'] === 'string' && typeof item['title'] === 'string',
     );
+    // Older snapshots omitted dates, so they cannot classify cards before revalidation.
+    if (bookings.some((booking) => booking.endDate === undefined)) {
+      storage.removeItem(STORAGE_KEY);
+      return null;
+    }
 
     return {
       overview: {
@@ -156,7 +161,7 @@ export function writeCustomerSwrSnapshot(
 
   const sanitizedBookings = overview.bookings
     .slice(0, 50)
-    .map((booking) => ({id: booking.id, title: booking.title}));
+    .map((booking) => ({id: booking.id, title: booking.title, endDate: booking.endDate ?? null}));
 
   const sanitizedDetails: Record<string, CustomerBookingDetail> = {};
   let count = 0;

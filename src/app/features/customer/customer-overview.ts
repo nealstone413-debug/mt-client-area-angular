@@ -38,6 +38,7 @@ import {emailAddress} from '../../shared/form-validators';
 import {InlineLoader} from '../../shared/inline-loader';
 import {BookingCover} from './booking-cover';
 import {bookingSteps, type BookingStep} from './customer-booking-steps';
+import {isPastBookingDate} from './customer-booking-date';
 import {PaymentSafetyDialog} from './payment-safety-dialog';
 
 type TourFilter = 'upcoming' | 'completed';
@@ -47,6 +48,7 @@ interface BookingCardItem {
   id: string;
   title: string;
   detail: CustomerBookingDetail | null;
+  endDate: string | null;
   stage: BookingStage;
   stageLabel: string;
   completed: boolean;
@@ -1750,13 +1752,15 @@ export class CustomerOverviewView {
     const details = this.bookingDetails();
     return bookings.map((booking) => {
       const detail = details[booking.id] ?? null;
-      const stage = this.bookingStage(detail);
+      const endDate = booking.endDate !== undefined ? booking.endDate : detail?.endDate ?? null;
+      const stage = this.bookingStage(detail, endDate);
       const summary = this.hotelSummary(detail);
       const balance = detail?.financials.balance ?? null;
       return {
         id: booking.id,
         title: detail?.title || booking.title,
         detail,
+        endDate,
         stage,
         stageLabel: this.stageLabel(stage),
         completed: stage === 'completed',
@@ -2827,18 +2831,9 @@ export class CustomerOverviewView {
     return diff >= 0 ? diff : null;
   }
 
-  private isPastDate(isoDate: string | null): boolean {
-    if (!isoDate) return false;
-    const targetMs = Date.parse(`${isoDate}T00:00:00Z`);
-    if (!Number.isFinite(targetMs)) return false;
-    const now = new Date();
-    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    return targetMs < todayUtc;
-  }
-
-  bookingStage(detail: CustomerBookingDetail | null): BookingStage {
+  bookingStage(detail: CustomerBookingDetail | null, endDate = detail?.endDate ?? null): BookingStage {
+    if (isPastBookingDate(endDate)) return 'completed';
     if (!detail) return 'booked';
-    if (this.isPastDate(detail.endDate)) return 'completed';
     if (detail.financials.balance && detail.financials.balance.amount > 0) return 'awaiting_payment';
     if (detail.documents.length > 0) return 'documents_ready';
     if (detail.financials.paid && detail.financials.paid.amount > 0) return 'confirmed';
@@ -2913,7 +2908,7 @@ export class CustomerOverviewView {
 
   private compareCardsByPriority(a: BookingCardItem, b: BookingCardItem): number {
     if (a.completed && b.completed) {
-      return (b.detail?.endDate ?? '').localeCompare(a.detail?.endDate ?? '');
+      return (b.endDate ?? '').localeCompare(a.endDate ?? '');
     }
     const score = (item: BookingCardItem): number => {
       let base = 100;

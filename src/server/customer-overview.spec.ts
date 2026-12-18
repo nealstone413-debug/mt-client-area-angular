@@ -25,4 +25,14 @@ describe('loadCustomerOverview', () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('', {status: 503}));
     await expect(loadCustomerOverview('key', '87', '8229', request)).rejects.toThrow('CRM_UNAVAILABLE');
   });
+
+  it('includes the end date in the initial summary for every booking', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(result([account])).mockResolvedValueOnce(result([
+      {...deal, ufCrm_1625731552: '2021-08-21T03:00:00+03:00'},
+      {...deal, id: 16, ufCrm_1625731552: null},
+    ]));
+    const overview = await loadCustomerOverview('key', '87', '8229', request);
+    expect(overview.bookings.map((booking) => booking.endDate)).toEqual(['2021-08-21', null]);
+    expect(new URL(String(request.mock.calls[1][0])).searchParams.get('select')).toContain('ufCrm_1625731552');
+  });
 });

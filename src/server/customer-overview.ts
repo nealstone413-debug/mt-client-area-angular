@@ -1,6 +1,6 @@
 export interface CustomerOverview {
   profile: {fullName: string; email: string; phone: string};
-  bookings: {id: string; title: string}[];
+  bookings: {id: string; title: string; endDate: string | null}[];
 }
 
 type Row = Record<string, unknown>;
@@ -35,10 +35,12 @@ export async function loadCustomerOverview(apiKey: string, accountId: string, co
   let offset = 0;
   for (let page = 0; page < 100; page++) {
     const result = await list('/v1/deals', {'filter[contactId]': contactId, 'filter[categoryId]': '11',
-      select: 'id,title,contactId,categoryId', limit: '100', offset: String(offset)});
+      select: 'id,title,contactId,categoryId,ufCrm_1625731552', limit: '100', offset: String(offset)});
     for (const deal of result.rows) {
       if (String(deal['contactId']) !== contactId || String(deal['categoryId']) !== '11' || !/^[1-9]\d*$/.test(String(deal['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
-      bookings.push({id: String(deal['id']), title: str(deal['title']) || 'Бронирование'});
+      const endDate = str(deal['ufCrm_1625731552']);
+      bookings.push({id: String(deal['id']), title: str(deal['title']) || 'Бронирование',
+        endDate: /^\d{4}-\d{2}-\d{2}/.test(endDate) ? endDate.slice(0, 10) : null});
     }
     if (!result.more) return {profile, bookings};
     if (!result.rows.length) throw new Error('CRM_PAGINATION_ERROR');

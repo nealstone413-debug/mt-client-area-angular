@@ -48,7 +48,7 @@ export class Bitrix24Service {
   private readonly bookingCacheTtlMs = 30_000;
   private readonly paymentDataCacheTtlMs = 20_000;
   private cacheEpoch = 0;
-  private inFlightOverview: Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> | null = null;
+  private inFlightOverview: Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string; endDate?: string | null}[]}> | null = null;
   private readonly bookingCache = new Map<string, {value: CustomerBookingDetail; expiresAt: number}>();
   private readonly inFlightBookings = new Map<string, Observable<CustomerBookingDetail>>();
   private readonly paymentDataCache = new Map<string, {value: CustomerPaymentData; expiresAt: number}>();
@@ -138,12 +138,12 @@ export class Bitrix24Service {
       .pipe(tap((session) => this.saveCookieSession(session?.cacheScope)));
   }
 
-  getCustomerOverview(): Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}> {
+  getCustomerOverview(): Observable<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string; endDate?: string | null}[]}> {
     if (this.inFlightOverview) return this.inFlightOverview;
     const epoch = this.cacheEpoch;
     const request$ = this.ensureAuthenticated().pipe(
       switchMap((token) =>
-        this.http.get<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string}[]}>(
+        this.http.get<{profile: {fullName: string; email: string; phone: string}; bookings: {id: string; title: string; endDate?: string | null}[]}>(
           '/api/customer/overview',
           {headers: this.buildAuthHeaders(token)},
         ),
