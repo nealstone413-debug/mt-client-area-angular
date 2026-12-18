@@ -64,6 +64,15 @@
   --md-sys-spacing-6: 24px;  /* Expanded margin, pane gutter, dialog/card/button padding */
   --md-sys-spacing-8: 32px;  /* Large desktop margin, hero padding, major section rhythm */
 
+  /* Mobile M3 Navigation Bar & Safe-Area Geometry (iOS Home Indicator / Notch) */
+  --mp-safe-top: env(safe-area-inset-top, 0px);
+  --mp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mp-safe-left: env(safe-area-inset-left, 0px);
+  --mp-safe-right: env(safe-area-inset-right, 0px);
+  --mp-mobile-nav-content-height: 64px;
+  --mp-mobile-nav-safe-bottom: max(12px, var(--mp-safe-bottom));
+  --mp-mobile-nav-height: calc(var(--mp-mobile-nav-content-height) + var(--mp-mobile-nav-safe-bottom));
+
   /* 6. Elevation Tokens */
   --md-sys-elevation-level1: 0 1px 2px rgba(22, 77, 85, 0.06), 0 1px 3px 1px rgba(22, 77, 85, 0.04);
   --md-sys-elevation-level2: 0 2px 6px 2px rgba(22, 77, 85, 0.08), 0 1px 2px rgba(22, 77, 85, 0.05);

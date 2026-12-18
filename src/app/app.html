@@ -27,7 +27,7 @@
   </div>
 } @else {
 @if (isDemo()) {
-<div role="status" class="fixed z-50 bottom-20 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
+<div role="status" class="fixed z-50 bottom-[calc(var(--mp-mobile-nav-height)+12px)] lg:bottom-4 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
 }
 <div
   class="flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]"
@@ -287,9 +287,9 @@
     class="flex-1 flex flex-col min-w-0"
     [class]="store.activeSection() === 'chat' ? 'h-full min-h-0 overflow-hidden' : ''"
   >
-    <!-- M3 Top App Bar (56dp mobile / 64dp desktop; max 1200px aligned with main content) -->
-    <header class="sticky top-0 z-30 shrink-0 h-14 lg:h-16 flex items-center bg-[var(--md-sys-color-background)]/90 backdrop-blur-md">
-      <div class="w-full max-w-[1200px] mx-auto px-2 flex items-center justify-between gap-2">
+    <!-- M3 Top App Bar (56dp mobile / 64dp desktop + iOS safe-area top inset; max 1200px aligned with main content) -->
+    <header class="m3-top-app-bar sticky top-0 z-30 shrink-0 min-h-14 lg:min-h-16 flex items-center bg-[var(--md-sys-color-background)]/90 backdrop-blur-md">
+      <div class="w-full max-w-[1200px] mx-auto h-14 lg:h-16 px-2 flex items-center justify-between gap-2">
         <div class="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -369,8 +369,8 @@
       class="flex-1 w-full max-w-[1200px] mx-auto flex flex-col"
       [class]="
         store.activeSection() === 'chat'
-          ? 'min-h-0 overflow-hidden pb-16 lg:pb-0'
-          : 'px-2 py-2 pb-[72px] lg:pb-2'
+          ? 'min-h-0 overflow-hidden m3-main-chat-offset'
+          : 'px-2 py-2 m3-main-bottom-offset'
       "
     >
       @if (!isDemo()) {
@@ -454,63 +454,65 @@
     </main>
   </div>
 
-  <!-- Mobile M3 Navigation Bar (64dp height, canonical 64x32dp active indicator pill, ripple & state layer strictly clipped to icon pill) -->
+  <!-- Mobile M3 Navigation Bar (64dp interactive row + iOS safe-area bottom/side insets, canonical 64x32dp active indicator pill) -->
   <nav
     aria-label="Мобильная навигация"
-    class="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[var(--md-sys-color-surface-container)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2"
+    class="m3-mobile-nav-bar lg:hidden fixed bottom-0 inset-x-0 z-40"
   >
-    @for (item of navItems; track item.id) {
-      <button
-        #mobileNavBtn
-        type="button"
-        (click)="selectNav(item.id)"
-        [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
-        class="m3-nav-item group h-full flex flex-col items-center justify-center gap-1 cursor-pointer select-none"
-      >
-        <span class="relative w-16 h-8 flex items-center justify-center">
+    <div class="grid grid-cols-4 items-center h-[var(--mp-mobile-nav-content-height)]">
+      @for (item of navItems; track item.id) {
+        <button
+          #mobileNavBtn
+          type="button"
+          (click)="selectNav(item.id)"
+          [attr.aria-current]="store.activeSection() === item.id ? 'page' : null"
+          class="m3-nav-item group h-full min-w-0 pt-2.5 pb-0.5 flex flex-col items-center justify-center gap-1 cursor-pointer select-none"
+        >
+          <span class="relative w-16 h-8 flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              class="m3-nav-indicator-bg absolute inset-0 rounded-full"
+            ></span>
+            <span
+              matRipple
+              [matRippleTrigger]="mobileNavBtn"
+              aria-hidden="true"
+              class="m3-nav-indicator-state absolute inset-0 rounded-full overflow-hidden pointer-events-none"
+            ></span>
+            <mat-icon
+              class="relative z-10 !text-[24px] !w-6 !h-6 transition-colors"
+              [class]="
+                store.activeSection() === item.id
+                  ? 'text-[var(--md-sys-color-on-secondary-container)]'
+                  : 'text-[var(--md-sys-color-on-surface-variant)]'
+              "
+            >
+              {{ item.icon }}
+            </mat-icon>
+            @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
+              <span class="absolute top-0 right-2.5 z-20 min-w-4 h-4 px-1 rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] tabular-nums text-[11px] leading-4 font-medium text-center">
+                {{ store.unreadMessagesCount() }}
+              </span>
+            } @else if (item.id === 'payments' && store.totalRemainingBalance() > 0) {
+              <span
+                class="absolute top-0.5 right-4 z-20 w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-error)]"
+                aria-hidden="true"
+              ></span>
+            }
+          </span>
           <span
-            aria-hidden="true"
-            class="m3-nav-indicator-bg absolute inset-0 rounded-full"
-          ></span>
-          <span
-            matRipple
-            [matRippleTrigger]="mobileNavBtn"
-            aria-hidden="true"
-            class="m3-nav-indicator-state absolute inset-0 rounded-full overflow-hidden pointer-events-none"
-          ></span>
-          <mat-icon
-            class="relative z-10 !text-[24px] !w-6 !h-6 transition-colors"
+            class="text-xs leading-4 tracking-wide truncate max-w-full transition-colors"
             [class]="
               store.activeSection() === item.id
-                ? 'text-[var(--md-sys-color-on-secondary-container)]'
-                : 'text-[var(--md-sys-color-on-surface-variant)]'
+                ? 'font-bold text-[var(--md-sys-color-on-surface)]'
+                : 'font-medium text-[var(--md-sys-color-on-surface-variant)]'
             "
           >
-            {{ item.icon }}
-          </mat-icon>
-          @if (item.id === 'chat' && store.unreadMessagesCount() > 0) {
-            <span class="absolute top-0 right-2.5 z-20 min-w-4 h-4 px-1 rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] tabular-nums text-[11px] leading-4 font-medium text-center">
-              {{ store.unreadMessagesCount() }}
-            </span>
-          } @else if (item.id === 'payments' && store.totalRemainingBalance() > 0) {
-            <span
-              class="absolute top-0.5 right-4 z-20 w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-error)]"
-              aria-hidden="true"
-            ></span>
-          }
-        </span>
-        <span
-          class="text-xs leading-4 tracking-wide truncate max-w-full transition-colors"
-          [class]="
-            store.activeSection() === item.id
-              ? 'font-bold text-[var(--md-sys-color-on-surface)]'
-              : 'font-medium text-[var(--md-sys-color-on-surface-variant)]'
-          "
-        >
-          {{ item.shortLabel }}
-        </span>
-      </button>
-    }
+            {{ item.shortLabel }}
+          </span>
+        </button>
+      }
+    </div>
   </nav>
 
   <!-- M3 Basic Dialog (24dp container padding, 24dp section spacing, 8dp action button gap) -->
@@ -524,7 +526,7 @@
       aria-labelledby="account-modal-title"
     >
       <div
-        class="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6"
+        class="w-full max-w-md max-h-[calc(100dvh-16px-var(--mp-safe-top)-var(--mp-safe-bottom))] overflow-y-auto rounded-[28px] bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container)] shadow-xl p-6 space-y-6"
         [class.m3-dialog-surface]="!accountModalClosing()"
         [class.m3-dialog-surface-exit]="accountModalClosing()"
       >

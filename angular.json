@@ -21,7 +21,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
-            "externalDependencies": ["jsdom", "puppeteer-core"],
+            "externalDependencies": ["jsdom", "puppeteer-core", "sharp"],
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {
@@ -68,7 +68,11 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": {
+                "scripts": true,
+                "styles": false,
+                "vendor": false
+              }
             }
           },
           "defaultConfiguration": "production"

@@ -14,6 +14,7 @@
   body {
     height: 100%;
     margin: 0;
+    overflow-x: clip;
     background-color: var(--md-sys-color-background);
     color: var(--md-sys-color-on-background);
     font-family: var(--font-body);
@@ -170,6 +171,41 @@
   opacity: var(--md-sys-state-pressed);
 }
 
+/* M3 Mobile Top App Bar & Navigation Bar with full iOS/Android safe-area insets */
+.m3-top-app-bar {
+  padding-top: var(--mp-safe-top);
+  padding-left: var(--mp-safe-left);
+  padding-right: var(--mp-safe-right);
+}
+
+.m3-mobile-nav-bar {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 95%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+  padding-bottom: var(--mp-mobile-nav-safe-bottom);
+  padding-left: max(8px, var(--mp-safe-left));
+  padding-right: max(8px, var(--mp-safe-right));
+}
+
+.m3-main-bottom-offset {
+  padding-bottom: calc(var(--mp-mobile-nav-height) + 12px);
+}
+
+.m3-main-chat-offset {
+  padding-bottom: var(--mp-mobile-nav-height);
+}
+
+@media (min-width: 1024px) {
+  .m3-main-bottom-offset {
+    padding-bottom: 8px;
+  }
+
+  .m3-main-chat-offset {
+    padding-bottom: 0;
+  }
+}
+
 /* M3 interactive card: elevation change (level1 -> level2), no movement */
 .m3-card-interactive {
   transition: box-shadow var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
@@ -297,6 +333,12 @@ app-chat-view {
   color: var(--md-sys-color-surface-container-lowest) !important;
   border-radius: var(--md-sys-shape-corner-large) !important;
   font-family: var(--font-body) !important;
+}
+
+@media (max-width: 1023px) {
+  .mat-mdc-snack-bar-container.mp-snackbar {
+    margin-bottom: calc(var(--mp-mobile-nav-height) + 8px) !important;
+  }
 }
 
 /* Material Icons smooth rendering */
