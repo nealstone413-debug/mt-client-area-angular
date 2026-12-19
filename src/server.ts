@@ -688,8 +688,12 @@ app.get('/api/customer/bookings/:id/chat/stream', requireClientSession, async (r
   chat.chat.triggerReconcile(externalId);
   chat.chat.triggerManagerRefresh(externalId);
 
-  // Lightweight local SQLite check handles multi-instance writes without external API calls.
-  syncTimer = setInterval(() => pushSync(false), 3_000);
+  // Check the manager assignment independently of messages while the chat is open.
+  // The service deduplicates requests and caches profiles and photos.
+  syncTimer = setInterval(() => {
+    pushSync(false);
+    chat.chat.triggerManagerRefresh(externalId);
+  }, 3_000);
   // Keepalive ping, session validity enforcement, and Bitrix history fallback recovery.
   heartbeatTimer = setInterval(() => {
     if (closed || res.writableEnded) return;

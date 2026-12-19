@@ -11,8 +11,11 @@ export interface ChatManagerProfile {fullName: string; position: string; photoUr
 export interface ChatSnapshot {messages: StoredChatMessage[]; manager: ChatManagerProfile | null}
 
 const OWNERSHIP_CACHE_TTL_MS = 15_000;
-const MANAGER_CACHE_TTL_MS = 60_000;
-const MANAGER_NULL_CACHE_TTL_MS = 15_000;
+// Assignment changes are not delivered by the connector as message events.
+// Poll the owner while a stream is open; cache the much larger profile/photo separately.
+const MANAGER_CACHE_TTL_MS = 5_000;
+const MANAGER_PROFILE_CACHE_TTL_MS = 60_000;
+const MANAGER_PHOTO_RETRY_TTL_MS = 10_000;
 const MANAGER_COLD_WAIT_MS = 1_200;
 const HISTORY_RECONCILE_COOLDOWN_MS = 8_000;
 const MAX_CACHE_ENTRIES = 500;
@@ -28,6 +31,7 @@ function managersEqual(a: ChatManagerProfile | null, b: ChatManagerProfile | nul
 export class OpenLineChatService {
   private readonly managers = new Map<string, {until: number; value: ChatManagerProfile | null}>();
   private readonly managersInFlight = new Map<string, Promise<ChatManagerProfile | null>>();
+  private readonly managerProfiles = new Map<string, {until: number; value: ChatManagerProfile}>();
   private readonly ownedBookings = new Map<string, {until: number; bookings: Set<string>}>();
   private readonly ownershipInFlight = new Map<string, Promise<Set<string>>>();
   private readonly historyChecks = new Map<string, number>();
@@ -265,8 +269,7 @@ export class OpenLineChatService {
     const previous = this.managers.get(externalId)?.value ?? null;
     const job = this.fetchManager(externalId)
       .then(value => {
-        const ttl = value ? MANAGER_CACHE_TTL_MS : MANAGER_NULL_CACHE_TTL_MS;
-        this.setBounded(this.managers, externalId, {until: Date.now() + ttl, value});
+        this.setBounded(this.managers, externalId, {until: Date.now() + MANAGER_CACHE_TTL_MS, value});
         if (!managersEqual(previous, value)) this.notify(externalId);
         return value;
       })
@@ -287,6 +290,8 @@ export class OpenLineChatService {
       if (!body || typeof body !== 'object' || !('result' in body) || !body.result || typeof body.result !== 'object' || !('owner' in body.result)) return null;
       const managerId = String(body.result.owner);
       if (!/^[1-9]\d*$/.test(managerId)) return null;
+      const cachedProfile = this.managerProfiles.get(managerId);
+      if (cachedProfile && cachedProfile.until > Date.now()) return cachedProfile.value;
       const url = new URL(`https://vibecode.bitrix24.tech/v1/users/${managerId}`);
       url.searchParams.set('select', 'id,name,lastName,workPosition,personalPhoto');
       const userResponse = await this.request(url, {headers: {'X-Api-Key': this.config.apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(10000), redirect: 'error'});
@@ -298,7 +303,9 @@ export class OpenLineChatService {
       const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
       const fullName = [clean(user['name']), clean(user['lastName'])].filter(Boolean).join(' ');
       if (!fullName) return null;
-      return {fullName, position: clean(user['workPosition']), photoUrl: await loadManagerPhoto(user['personalPhoto'], this.request)};
+      const value = {fullName, position: clean(user['workPosition']), photoUrl: await loadManagerPhoto(user['personalPhoto'], this.request)};
+      this.setBounded(this.managerProfiles, managerId, {value, until: Date.now() + (value.photoUrl ? MANAGER_PROFILE_CACHE_TTL_MS : MANAGER_PHOTO_RETRY_TTL_MS)});
+      return value;
     } catch { return null; }
   }
 }

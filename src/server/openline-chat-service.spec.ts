@@ -160,4 +160,39 @@ describe('open line chat service', () => {
       await expect(service.snapshot(identity, '999')).rejects.toThrow('NOT_FOUND');
     } finally { store.close(); }
   });
+  it('notifies an open chat when a manager accepts it without sending a message', async () => {
+    const store = new OpenLineStore(':memory:');
+    const external = openLineExternalId(config.identitySecret, '8229', '15');
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let owner: number | null = null;
+    const photo = Buffer.from([0xff, 0xd8, 0xff, 0x01]);
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/rest/imopenlines.dialog.get') return new Response(JSON.stringify({result: {owner}}));
+      if (url.pathname === '/v1/users/7') return new Response(JSON.stringify({success: true, data: {id: 7, name: 'Анна', lastName: 'Иванова', personalPhoto: 'https://cdn-ru.bitrix24.ru/b123/photo.jpg'}}));
+      if (url.hostname === 'cdn-ru.bitrix24.ru') return new Response(photo);
+      throw new Error('Unexpected request');
+    });
+    try {
+      const service = new OpenLineChatService(config, store, async () => 'token', fetcher);
+      const listener = vi.fn();
+      const unsubscribe = service.subscribe(external, listener);
+      service.triggerManagerRefresh(external);
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(service.readCachedSnapshot(identity, '15').manager).toBeNull();
+      owner = 7;
+      now += 5_001;
+      service.triggerManagerRefresh(external);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+      expect(service.readCachedSnapshot(identity, '15').manager).toEqual({fullName: 'Анна Иванова', position: '', photoUrl: `data:image/jpeg;base64,${photo.toString('base64')}`});
+      now += 5_001;
+      service.triggerManagerRefresh(external);
+      await vi.waitFor(() => expect(fetcher.mock.calls.filter(c => String(c[0]).includes('imopenlines.dialog.get'))).toHaveLength(3));
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('/v1/users/7'))).toHaveLength(1);
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('cdn-ru.bitrix24.ru'))).toHaveLength(1);
+      unsubscribe?.();
+    } finally { clock.mockRestore(); store.close(); }
+  });
 });
