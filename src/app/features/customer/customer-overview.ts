@@ -34,6 +34,7 @@ import {
 } from '../../core/customer-swr-cache';
 import {PortalStore} from '../../core/portal-store';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
+import {ThemeStore} from '../../core/theme-store';
 import {emailAddress} from '../../shared/form-validators';
 import {InlineLoader} from '../../shared/inline-loader';
 import {BookingCover} from './booking-cover';
@@ -1651,6 +1652,7 @@ export class CustomerOverviewView {
   private readonly api = inject(Bitrix24Service);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly theme = inject(ThemeStore);
   readonly store = inject(PortalStore);
 
   openPaymentSafety(): void {
@@ -2714,7 +2716,11 @@ export class CustomerOverviewView {
     if (this.contractLoading()) return;
     const ticketId = this.createContractTicketId();
     // Open the waiting tab synchronously during the user click so popup blockers permit it.
-    const preview = window.open(`/contract-viewer.html#${encodeURIComponent(ticketId)}`, '_blank');
+    const themeMode = this.theme.mode() === 'dark' ? 'dark' : 'light';
+    const preview = window.open(
+      `/contract-viewer.html?theme=${themeMode}#${encodeURIComponent(ticketId)}`,
+      '_blank',
+    );
     this.contractLoading.set(true);
     this.contractError.set(null);
     this.clearReadyContractUrl();

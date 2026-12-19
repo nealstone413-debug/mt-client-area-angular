@@ -171,6 +171,63 @@
   opacity: var(--md-sys-state-pressed);
 }
 
+/* M3 Adaptive Desktop Navigation Rail / Drawer (smooth M3 Emphasized enter/exit on viewport resize & expand/collapse) */
+.m3-desktop-nav-shell {
+  --m3-nav-width: 80px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  flex-shrink: 0;
+  overflow: hidden;
+  width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background-color: var(--md-sys-color-surface-container);
+  transition:
+    width var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-accelerate),
+    opacity var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-accelerate),
+    visibility 0s linear var(--md-sys-motion-duration-medium1);
+}
+
+.m3-desktop-nav-shell.m3-desktop-nav-expanded {
+  --m3-nav-width: 280px;
+}
+
+.m3-desktop-nav-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--m3-nav-width);
+  display: flex;
+  flex-direction: column;
+  padding-block: 12px;
+  transform: translateX(-100%);
+  will-change: transform;
+  transition:
+    transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-accelerate);
+}
+
+@media (min-width: 1024px) {
+  .m3-desktop-nav-shell {
+    width: var(--m3-nav-width);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      width var(--md-sys-motion-duration-medium3) var(--md-sys-motion-easing-emphasized-decelerate),
+      opacity var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard-decelerate),
+      visibility 0s linear 0s;
+  }
+
+  .m3-desktop-nav-inner {
+    transform: translateX(0);
+    transition:
+      transform var(--md-sys-motion-duration-medium3) var(--md-sys-motion-easing-emphasized-decelerate);
+  }
+}
+
 /* M3 Mobile Top App Bar & Navigation Bar with full iOS/Android safe-area insets */
 .m3-top-app-bar {
   padding-top: var(--mp-safe-top);
@@ -186,14 +243,38 @@
   padding-bottom: var(--mp-mobile-nav-safe-bottom);
   padding-left: max(8px, var(--mp-safe-left));
   padding-right: max(8px, var(--mp-safe-right));
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transition:
+    transform var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate),
+    opacity var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate),
+    visibility 0s linear 0s;
+}
+
+@media (min-width: 1024px) {
+  .m3-mobile-nav-bar {
+    transform: translateY(100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-accelerate),
+      opacity var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard-accelerate),
+      visibility 0s linear var(--md-sys-motion-duration-short4);
+  }
 }
 
 .m3-main-bottom-offset {
   padding-bottom: calc(var(--mp-mobile-nav-height) + 12px);
+  transition: padding-bottom var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
 }
 
 .m3-main-chat-offset {
   padding-bottom: var(--mp-mobile-nav-height);
+  transition: padding-bottom var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
 }
 
 @media (min-width: 1024px) {
