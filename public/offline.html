@@ -2,23 +2,94 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#33bdb5">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f4f9f9">
     <title>Нет подключения — Megapolus Tours</title>
+    <script src="/theme-init.js" data-standalone="true"></script>
     <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #f1f8f8; color: #101f21; font: 16px/1.5 system-ui, sans-serif; }
-      main { max-width: 440px; padding: 32px; border-radius: 28px; background: #fff; text-align: center; }
-      h1 { font-size: 24px; line-height: 1.25; }
-      button { min-height: 48px; margin-top: 12px; padding: 0 24px; border: 0; border-radius: 24px; background: #0d6965; color: #fff; font: inherit; cursor: pointer; }
-      button:focus-visible { outline: 3px solid #33bdb5; outline-offset: 3px; }
-      @media (prefers-color-scheme: dark) { body { background: #0b1517; color: #d7e5e6; } main { background: #102124; } button { background: #5cdad2; color: #003734; } }
+      :root,
+      :root.light {
+        color-scheme: light;
+        font-family: 'Nunito Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #f4f9f9;
+        color: #0f1a1d;
+        --surface: #ffffff;
+        --primary: #0e6d6a;
+        --on-primary: #ffffff;
+        --on-surface-variant: #3c4c50;
+        --shadow: 0 1px 2px rgba(22, 77, 85, 0.06), 0 1px 3px 1px rgba(22, 77, 85, 0.04);
+      }
+      :root.dark {
+        color-scheme: dark;
+        background: #0b1416;
+        color: #e2eff0;
+        --surface: #17272b;
+        --primary: #5cdad2;
+        --on-primary: #00373a;
+        --on-surface-variant: #9db4b8;
+        --shadow: none;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: inherit;
+        color: inherit;
+        font: 16px/1.5 inherit;
+        transition: background-color 250ms cubic-bezier(0.2, 0, 0, 1), color 250ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      main {
+        width: min(100%, 440px);
+        padding: 32px 28px;
+        border-radius: 28px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        text-align: center;
+        transition: background-color 250ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--on-surface-variant);
+      }
+      button {
+        min-height: 48px;
+        margin-top: 24px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--primary);
+        color: var(--on-primary);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+        }
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>Нет подключения к интернету</h1>
       <p>Проверьте соединение и попробуйте снова, чтобы открыть личный кабинет.</p>
-      <button onclick="location.reload()">Повторить</button>
+      <button type="button" onclick="location.reload()">Повторить</button>
     </main>
   </body>
 </html>

@@ -4,6 +4,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButtonModule} from '@angular/material/button';
 import {MatButtonToggleModule} from '@angular/material/button-toggle';
+import {MatRippleModule} from '@angular/material/core';
 import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
@@ -11,6 +12,7 @@ import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MegapolusLogo} from '../../shared/megapolus-logo';
 import {emailAddress, nonBlank} from '../../shared/form-validators';
 import {Bitrix24Service} from '../../core/services/bitrix24.service';
+import {ThemeStore} from '../../core/theme-store';
 import {firstValueFrom} from 'rxjs';
 import {InlineLoader} from '../../shared/inline-loader';
 
@@ -21,11 +23,12 @@ interface SavedChallenge { id: string; expiresAt: number; method: 'phone' | 'ema
 @Component({
   selector: 'app-auth',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MegapolusLogo, InlineLoader],
+  imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, MatRippleModule, MegapolusLogo, InlineLoader],
   templateUrl: './auth.html',
   styleUrl: './auth.css',
 })
 export class AuthView {
+  readonly theme = inject(ThemeStore);
   readonly demoPending = input<boolean>(false);
   readonly demoRequested = output<void>();
   readonly signedIn = output<void>();

@@ -534,7 +534,7 @@
       >
         <div class="flex items-center justify-between gap-4">
           <h2 id="account-modal-title" class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">Профиль клиента</h2>
-          <button type="button" (click)="closeAccountModal()" aria-label="Закрыть окно" class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0">
+          <button type="button" (click)="closeAccountModal()" aria-label="Закрыть окно" class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center text-[var(--md-sys-color-on-surface)] cursor-pointer shrink-0">
             <mat-icon>close</mat-icon>
           </button>
         </div>
@@ -550,7 +550,7 @@
                 </button>
                 <input #avatarInput type="file" accept="image/jpeg,image/png,image/webp" (change)="onAvatarSelected($event)" class="sr-only" tabindex="-1" aria-hidden="true" />
                 <p class="text-sm mt-1 text-[var(--md-sys-color-on-surface-variant)]">JPG, PNG или WebP до 300 КБ</p>
-                @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null); avatarChanged.set(true)" class="text-sm underline cursor-pointer">Удалить фото</button> }
+                @if (avatarPreview()) { <button type="button" (click)="avatarPreview.set(null); avatarChanged.set(true)" class="text-sm underline text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] cursor-pointer">Удалить фото</button> }
               </div>
           </div>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
@@ -610,7 +610,7 @@
             >
               <mat-icon class="!flex items-center justify-center !w-6 !h-6 !text-[24px] !leading-none">logout</mat-icon>
             </button>
-            <button type="button" (click)="closeAccountModal()" [disabled]="accountSubmitting() || codeRequesting()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] disabled:opacity-[0.38] cursor-pointer">Отмена</button>
+            <button type="button" (click)="closeAccountModal()" [disabled]="accountSubmitting() || codeRequesting()" class="h-12 px-3 sm:px-5 rounded-full text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)] dark:hover:bg-[var(--md-sys-color-surface-container-high)] disabled:opacity-[0.38] cursor-pointer">Отмена</button>
             <button type="submit" matRipple [disabled]="accountSubmitting() || codeRequesting() || accountForm.invalid" [attr.aria-busy]="accountSubmitting()" class="inline-flex items-center justify-center gap-2 h-12 px-4 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 m3-state disabled:opacity-[0.38] cursor-pointer">
               @if (accountSubmitting()) { <app-inline-loader [size]="18" label="Сохранение профиля" [decorative]="true" /> Сохраняем... } @else { Сохранить }
             </button>

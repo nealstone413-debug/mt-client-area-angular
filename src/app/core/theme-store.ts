@@ -13,6 +13,8 @@ export type ThemeMode = 'light' | 'dark';
 export type ThemePreference = ThemeMode | 'system';
 
 const THEME_STORAGE_KEY = 'megapolus_m3_theme_pref';
+const THEME_COLOR_LIGHT = '#f4f9f9';
+const THEME_COLOR_DARK = '#0b1416';
 
 @Injectable({providedIn: 'root'})
 export class ThemeStore {
@@ -43,12 +45,23 @@ export class ThemeStore {
         this.preference.set(saved);
       }
 
-      const listener = (event: MediaQueryListEvent) => {
+      const mediaListener = (event: MediaQueryListEvent) => {
         this.systemDark.set(event.matches);
       };
-      mq.addEventListener('change', listener);
+      mq.addEventListener('change', mediaListener);
+
+      const storageListener = (event: StorageEvent) => {
+        if (event.key !== THEME_STORAGE_KEY) return;
+        const next = this.readSavedPreference();
+        if (next && next !== this.preference()) {
+          this.preference.set(next);
+        }
+      };
+      window.addEventListener('storage', storageListener);
+
       this.destroyRef.onDestroy(() => {
-        mq.removeEventListener('change', listener);
+        mq.removeEventListener('change', mediaListener);
+        window.removeEventListener('storage', storageListener);
       });
     }
 
@@ -59,9 +72,19 @@ export class ThemeStore {
         const root = this.document.documentElement;
         root.classList.toggle('dark', resolved === 'dark');
         root.classList.toggle('light', resolved === 'light');
+        root.dataset['theme'] = resolved;
         root.style.colorScheme = resolved;
+        const themeColorMeta = this.document.querySelector('meta[name="theme-color"]');
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute(
+            'content',
+            resolved === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT,
+          );
+        }
         try {
-          window.localStorage.setItem(THEME_STORAGE_KEY, pref);
+          if (window.localStorage.getItem(THEME_STORAGE_KEY) !== pref) {
+            window.localStorage.setItem(THEME_STORAGE_KEY, pref);
+          }
         } catch {
           // Ignore storage quota or sandbox restrictions
         }

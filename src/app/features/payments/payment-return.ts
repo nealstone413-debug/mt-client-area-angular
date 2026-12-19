@@ -161,7 +161,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
             </div>
 
             <!-- Payment Details Grid -->
-            <dl class="rounded-3xl bg-[var(--md-sys-color-surface-container-low)] p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 m3-content-reveal">
+            <dl class="rounded-3xl bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 m3-content-reveal">
               <div>
                 <dt class="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">Заявка / путёвка</dt>
                 <dd class="mt-0.5 text-base font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
@@ -258,7 +258,7 @@ export type PaymentReturnAuthState = 'checking' | 'authenticated' | 'guest';
                 type="button"
                 matRipple
                 (click)="portalRequested.emit({section: 'chat', bookingId: data.bookingId})"
-                class="m3-state h-12 px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-base font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                class="m3-state h-12 px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] dark:hover:bg-[var(--md-sys-color-surface-container-high)] text-base font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <mat-icon class="!text-[20px] !w-5 !h-5">forum</mat-icon>
                 Написать менеджеру

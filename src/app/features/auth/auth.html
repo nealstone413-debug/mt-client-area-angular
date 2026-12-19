@@ -1,6 +1,17 @@
 <main class="auth-page">
   <header class="auth-header">
     <app-megapolus-logo [height]="36" />
+    <button
+      type="button"
+      matRipple
+      (click)="theme.toggle()"
+      [attr.aria-label]="theme.isDark() ? 'Включить светлую тему' : 'Включить тёмную тему'"
+      class="auth-theme-toggle m3-state"
+    >
+      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">
+        {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
+      </mat-icon>
+    </button>
     @if (busy()) {
       <mat-progress-bar
         mode="indeterminate"

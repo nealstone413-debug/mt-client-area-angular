@@ -1,6 +1,7 @@
 :host { display: block; min-height: 100dvh; }
 .auth-page { min-height: 100dvh; background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface); }
-.auth-header { position: relative; height: 72px; display: flex; align-items: center; justify-content: center; padding: 8px 24px; }
+.auth-header { position: relative; height: 72px; display: flex; align-items: center; justify-content: center; padding: 8px 64px; }
+.auth-theme-toggle { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 9999px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .auth-progress { position: absolute; inset-inline: 0; bottom: 0; z-index: 1; height: 3px; --mat-progress-bar-track-height: 3px; --mat-progress-bar-active-indicator-height: 3px; }
 .auth-layout { display: flex; flex-direction: column; }
 .auth-photo { min-height: 168px; background: url('/assets/images/tour_maldives_hero_1796379992090.jpg') center 53% / cover no-repeat; }
@@ -8,7 +9,7 @@
 .auth-inner { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; align-items: stretch; text-align: center; }
 .auth-inner h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; font-weight: 700; }
 .auth-subtitle { margin: 12px 0 24px; color: var(--md-sys-color-on-surface-variant); }
-.auth-method { width: 100%; margin-bottom: 24px; border-radius: 9999px; background: var(--md-sys-color-secondary-container); --mat-button-toggle-selected-state-background-color: var(--md-sys-color-primary); --mat-button-toggle-selected-state-text-color: var(--md-sys-color-on-primary); }
+.auth-method { width: 100%; margin-bottom: 24px; border-radius: 9999px; background: var(--md-sys-color-secondary-container); --mat-button-toggle-text-color: var(--md-sys-color-on-secondary-container); --mat-button-toggle-selected-state-background-color: var(--md-sys-color-primary); --mat-button-toggle-selected-state-text-color: var(--md-sys-color-on-primary); }
 .auth-method.mat-button-toggle-group-appearance-standard { border: 0; --mat-button-toggle-divider-color: transparent; }
 .auth-method.mat-button-toggle-group-appearance-standard .mat-button-toggle-appearance-standard + .mat-button-toggle-appearance-standard { border: 0; }
 .auth-method mat-button-toggle { width: 50%; }
@@ -21,7 +22,7 @@
 .auth-demo[aria-busy='true']:disabled { --mat-button-text-disabled-label-text-color: var(--md-sys-color-primary); }
 .auth-button-content { display: inline-flex; align-items: center; justify-content: center; gap: 8px; vertical-align: middle; }
 .auth-notice { margin: 0; color: var(--md-sys-color-on-surface-variant); text-align: left; }
-.auth-error { margin-top: 24px; }
+.auth-error { margin-top: 24px; color: var(--md-sys-color-error); }
 .auth-error + .auth-resume, .auth-error + .auth-demo { margin-top: 24px; }
 .auth-availability { margin: 0; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
 .auth-resume { align-self: center; margin-top: 8px; }

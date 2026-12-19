@@ -1402,7 +1402,14 @@ app.use(
   express.static(browserDistFolder, {
     maxAge: '1y',
     setHeaders: (res, path) => {
-      if (path.endsWith('/sw.js') || path.endsWith('/manifest.webmanifest') || path.endsWith('/offline.html')) {
+      if (
+        path.endsWith('/sw.js') ||
+        path.endsWith('/manifest.webmanifest') ||
+        path.endsWith('/offline.html') ||
+        path.endsWith('/theme-init.js') ||
+        path.endsWith('/contract-viewer.html') ||
+        path.endsWith('/contract-viewer.mjs')
+      ) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },
