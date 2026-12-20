@@ -1,3 +1,5 @@
+import {readVibe} from './vibe-read';
+
 export interface CustomerOverview {
   profile: {fullName: string; email: string; phone: string};
   bookings: {id: string; title: string; endDate: string | null}[];
@@ -10,7 +12,7 @@ export async function loadCustomerOverview(apiKey: string, accountId: string, co
   const list = async (path: string, params: Record<string, string>): Promise<{rows: Row[]; more: boolean}> => {
     const url = new URL(`https://vibecode.bitrix24.tech${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    const response = await request(url, {headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(15_000)});
+    const response = await readVibe(request, url, {headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(25_000)});
     if (!response.ok) throw new Error('CRM_UNAVAILABLE');
     const payload: unknown = await response.json();
     if (typeof payload !== 'object' || payload === null || !('success' in payload) || payload.success !== true ||
@@ -35,7 +37,7 @@ export async function loadCustomerOverview(apiKey: string, accountId: string, co
   let offset = 0;
   for (let page = 0; page < 100; page++) {
     const result = await list('/v1/deals', {'filter[contactId]': contactId, 'filter[categoryId]': '11',
-      select: 'id,title,contactId,categoryId,ufCrm_1625731552', limit: '100', offset: String(offset)});
+      select: 'id,title,contactId,categoryId,ufCrm_1625731552', limit: '50', withTotal: 'false', offset: String(offset)});
     for (const deal of result.rows) {
       if (String(deal['contactId']) !== contactId || String(deal['categoryId']) !== '11' || !/^[1-9]\d*$/.test(String(deal['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
       const endDate = str(deal['ufCrm_1625731552']);

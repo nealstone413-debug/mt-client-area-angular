@@ -40,6 +40,7 @@ import {InlineLoader} from '../../shared/inline-loader';
 import {BookingCover} from './booking-cover';
 import {bookingSteps, type BookingStep} from './customer-booking-steps';
 import {isPastBookingDate} from './customer-booking-date';
+import {preloadBookings} from './booking-preload';
 import {PaymentSafetyDialog} from './payment-safety-dialog';
 
 type TourFilter = 'upcoming' | 'completed';
@@ -94,7 +95,7 @@ interface AggregatedPaymentItem {
   },
   template: `
     @if (loading()) {
-      <!-- M3 Initial Loading Skeleton (matches demo shell skeleton 1-to-1) -->
+      <!-- M3 Initial Loading Skeleton -->
       <div
         class="space-y-2"
         role="status"
@@ -138,7 +139,7 @@ interface AggregatedPaymentItem {
         </div>
       </div>
     } @else if (error()) {
-      <!-- M3 Centered Error Card (matches demo error screen 1-to-1) -->
+      <!-- M3 Centered Error Card -->
       <div role="alert" class="m3-surface-card p-6 max-w-lg mx-auto text-center space-y-4">
         <mat-icon class="!text-[48px] !w-12 !h-12 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
         <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
@@ -413,7 +414,7 @@ interface AggregatedPaymentItem {
                   <div class="space-y-2">
                     <div class="inline-flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-success)]">
                       <mat-icon class="!text-[20px] !w-5 !h-5">verified</mat-icon>
-                      <span>{{ result.bookings.length > 0 ? 'Задолженности по турам нет' : 'Кабинет готов к работе' }}</span>
+                      <span>{{ result.bookings.length === 0 ? 'Кабинет готов к работе' : hasKnownFinancials() ? 'Задолженности по турам нет' : bookingDetailsLoading() ? 'Загружаем данные об оплате' : 'Данные об оплате уточняются' }}</span>
                     </div>
                     <h3 class="font-display text-xl sm:text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
                       {{ result.bookings.length > 0 ? 'Активные бронирования готовы' : 'Ваши будущие поездки' }}
@@ -1178,13 +1179,13 @@ interface AggregatedPaymentItem {
                       <mat-icon class="!text-[32px] !w-8 !h-8">{{ hasKnownFinancials() ? 'verified' : 'schedule' }}</mat-icon>
                     </div>
                     <h3 class="font-display text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
-                      {{ hasKnownFinancials() ? 'Все туры полностью оплачены' : 'Информация об оплате уточняется' }}
+                      {{ hasKnownFinancials() ? 'Все туры полностью оплачены' : bookingDetailsLoading() ? 'Загружаем данные об оплате' : 'Информация об оплате уточняется' }}
                     </h3>
                     <p class="text-base text-[var(--md-sys-color-on-surface-variant)] max-w-md mx-auto">
                       {{
                         hasKnownFinancials()
                           ? 'Все поступления по вашим турам отражены в истории справа и в деталях соответствующих бронирований.'
-                          : 'Суммы к оплате по вашим бронированиям пока недоступны в CRM. Для уточнения обратитесь к менеджеру.'
+                          : bookingDetailsLoading() ? 'Пожалуйста, подождите: данные по турам загружаются.' : 'Суммы к оплате по вашим бронированиям пока недоступны в CRM. Для уточнения обратитесь к менеджеру.'
                       }}
                     </p>
                     <button
@@ -1678,6 +1679,9 @@ export class CustomerOverviewView {
   readonly error = signal(false);
   readonly detail = signal<CustomerBookingDetail | null>(null);
   readonly bookingDetails = signal<Record<string, CustomerBookingDetail>>({});
+  readonly bookingDetailsLoading = signal(false);
+  private readonly verifiedBookingIds = signal<ReadonlySet<string>>(new Set());
+  private loadGeneration = 0;
   private swrSummaryOnlyIds = new Set<string>();
   readonly detailLoading = signal(false);
   readonly openingBookingId = signal<string | null>(null);
@@ -1764,7 +1768,7 @@ export class CustomerOverviewView {
         detail,
         endDate,
         stage,
-        stageLabel: this.stageLabel(stage),
+        stageLabel: detail || stage === 'completed' ? this.stageLabel(stage) : 'Данные уточняются',
         completed: stage === 'completed',
         nights: detail ? this.nightsCount(detail.startDate, detail.endDate) : null,
         daysUntilDeparture: detail ? this.daysUntilDeparture(detail.startDate) : null,
@@ -2090,6 +2094,7 @@ export class CustomerOverviewView {
   }
 
   readonly totalRemainingMoney = computed<CustomerMoney | null>(() => {
+    if (!this.hasKnownFinancials()) return null;
     const unpaid = this.unpaidBookingCards();
     if (!unpaid.length) {
       const hasAnyCurrency = this.bookingCards().find((c) => c.price || c.paid || c.balance);
@@ -2103,6 +2108,7 @@ export class CustomerOverviewView {
   });
 
   readonly totalPaidMoney = computed<CustomerMoney | null>(() => {
+    if (this.bookingCards().some(card => !card.detail || card.paid === null)) return null;
     const paidItems = this.bookingCards()
       .map((c) => c.paid)
       .filter((paid): paid is CustomerMoney => paid !== null);
@@ -2139,7 +2145,7 @@ export class CustomerOverviewView {
   );
 
   readonly hasKnownFinancials = computed<boolean>(() =>
-    this.bookingCards().some((c) => c.price !== null || c.paid !== null || c.balance !== null),
+    this.bookingCards().length > 0 && this.bookingCards().every((c) => c.balance !== null && this.verifiedBookingIds().has(c.id)),
   );
 
   readonly hasUnavailablePaymentHistory = computed<boolean>(() =>
@@ -2363,6 +2369,7 @@ export class CustomerOverviewView {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.loadGeneration++;
       bookingIdSub.unsubscribe();
       this.cancelIdlePaymentPrefetch();
       if (this.readyPaymentTimer !== null) clearTimeout(this.readyPaymentTimer);
@@ -2407,6 +2414,9 @@ export class CustomerOverviewView {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.loadGeneration;
+    const isCurrent = () => generation === this.loadGeneration && scope === this.api.sessionCacheScope();
+    this.verifiedBookingIds.set(new Set());
     this.error.set(false);
     this.detailError.set(false);
 
@@ -2446,6 +2456,7 @@ export class CustomerOverviewView {
 
     try {
       const data = await this.fetchData();
+      if (!isCurrent()) return;
       this.data.set(data);
       const name = data.profile.fullName;
       this.store.client.update((prev) => ({
@@ -2462,24 +2473,28 @@ export class CustomerOverviewView {
       }));
       void this.store.loadCustomerAvatar().catch(() => undefined);
 
-      // Preload up to 12 bookings in parallel so Overview, Tours cards, filters, and Payments have complete real CRM data
-      const toPreload = data.bookings.slice(0, 12);
-      const loadedMap: Record<string, CustomerBookingDetail> = {};
-      if (toPreload.length > 0) {
-        const settled = await Promise.allSettled(
-          toPreload.map((booking) => firstValueFrom(this.api.getCustomerBooking(booking.id))),
-        );
-        for (const result of settled) {
-          if (result.status === 'fulfilled') {
-            loadedMap[result.value.id] = result.value;
-          }
-        }
-      }
-      this.swrSummaryOnlyIds.clear();
-      this.bookingDetails.set(loadedMap);
-      writeCustomerSwrSnapshot(this.api.sessionCacheScope(), data, loadedMap);
-      this.scheduleIdlePaymentPrefetch(this.firstUnpaidBooking()?.id);
+      // Show the CRM summary immediately; fill cards in small, independently rendered batches.
+      const ownedIds = new Set(data.bookings.map(booking => booking.id));
+      this.bookingDetails.update(details => Object.fromEntries(Object.entries(details).filter(([id]) => ownedIds.has(id))));
+      const toPreload = [...data.bookings].sort((a, b) =>
+        Number(isPastBookingDate(a.endDate ?? null)) - Number(isPastBookingDate(b.endDate ?? null)),
+      ).slice(0, 12);
+      this.loading.set(false);
+      this.bookingDetailsLoading.set(toPreload.length > 0);
+      await preloadBookings(toPreload.map(booking => booking.id),
+        id => firstValueFrom(this.api.getCustomerBooking(id)),
+        (_id, result) => {
+          if (result.status !== 'fulfilled') return;
+          const detail = result.value;
+          this.swrSummaryOnlyIds.delete(detail.id);
+          this.bookingDetails.update(details => ({...details, [detail.id]: detail}));
+          this.verifiedBookingIds.update(ids => new Set([...ids, detail.id]));
+          if (this.firstUnpaidBooking()) this.scheduleIdlePaymentPrefetch(this.firstUnpaidBooking()?.id);
+        }, isCurrent);
+      if (!isCurrent()) return;
+      writeCustomerSwrSnapshot(scope, data, this.bookingDetails());
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       if (err instanceof HttpErrorResponse && err.status === 401) {
         clearCustomerSwrSnapshot();
         this.logoutRequested.emit();
@@ -2491,8 +2506,11 @@ export class CustomerOverviewView {
         this.error.set(true);
       }
     } finally {
-      this.loading.set(false);
-      this.revalidating.set(false);
+      if (isCurrent()) {
+        this.loading.set(false);
+        this.revalidating.set(false);
+        this.bookingDetailsLoading.set(false);
+      }
     }
   }
 
@@ -2506,6 +2524,7 @@ export class CustomerOverviewView {
     const cached = localDetail ?? this.api.getCachedBooking(id);
     if (cached) {
       this.swrSummaryOnlyIds.delete(id);
+      this.verifiedBookingIds.update(ids => new Set([...ids, id]));
       if (!localDetail) {
         this.bookingDetails.update((prev) => ({...prev, [cached.id]: cached}));
       }
@@ -2519,6 +2538,7 @@ export class CustomerOverviewView {
     try {
       const loaded = await firstValueFrom(this.api.getCustomerBooking(id));
       this.swrSummaryOnlyIds.delete(loaded.id);
+      this.verifiedBookingIds.update(ids => new Set([...ids, loaded.id]));
       this.bookingDetails.update((prev) => ({...prev, [loaded.id]: loaded}));
       this.detail.set(loaded);
       this.store.openTourDetails(id, loaded.title);

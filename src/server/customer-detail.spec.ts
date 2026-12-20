@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {downloadCustomerDocument, loadCustomerBookingDetail, loadManagerPhoto} from './customer-detail';
+import {downloadCustomerDocument, loadCustomerBookingDetail, loadManagerPhoto, loadRelatedFirstPages} from './customer-detail';
 
 const account = {id: 87, contactId: 8229, contactIds: [8229], ufCrm71Email: 'client@example.com'};
 const booking = {id: 15, title: 'Путешествие', contactId: 8229, categoryId: 11};
@@ -15,6 +15,66 @@ const requestForDetail = (record = deal) => vi.fn<typeof fetch>().mockResolvedVa
   .mockResolvedValueOnce(page([]));
 
 describe('customer booking details', () => {
+  it('validates each result of a read-only batch and leaves failed payments unavailable', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({success: true, data: {
+      results: {tourists: [], services: [{id: 6, parentId2: 15}]},
+      meta: {tourists: {hasMore: false}, services: {hasMore: false}}, errors: {payments: {code: 'RATE_LIMITED'}},
+    }})));
+    const result = await loadRelatedFirstPages('key', '15', fetcher);
+    expect(result.payments).toBeNull();
+    expect(result.services?.rows).toHaveLength(1);
+    const calls = JSON.parse(String(fetcher.mock.calls[0][1]?.body)).calls;
+    expect(calls).toHaveLength(3);
+    expect(calls.every((c: {action: string; params: {filter: {parentId2: string}}}) => c.action === 'list' && c.params.filter.parentId2 === '15')).toBe(true);
+  });
+  it('rejects incomplete required batch results', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({success: true, data: {
+      results: {tourists: []}, meta: {tourists: {hasMore: false}}, errors: {services: {code: 'RATE_LIMITED'}},
+    }})));
+    await expect(loadRelatedFirstPages('key', '15', fetcher)).rejects.toThrow('CRM_BATCH_PARTIAL');
+  });
+  it('continues a batch page and rejects records belonging to another booking', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/deals') return page([deal]);
+      if (url.pathname === '/v1/batch') return new Response(JSON.stringify({success: true, data: {
+        results: {tourists: [{id: 5, parentId2: 15}], services: [], payments: []},
+        meta: {tourists: {hasMore: true}, services: {hasMore: false}, payments: {hasMore: false}}, errors: {},
+      }}));
+      if (url.pathname === '/v1/items/157') {
+        expect(url.searchParams.get('offset')).toBe('1');
+        return page([{id: 6, parentId2: 16}]);
+      }
+      throw new Error('Unexpected request');
+    });
+    await expect(loadCustomerBookingDetail('key', '87', '8229', '15', fetcher, {
+      loadOverview: async () => ({profile: {fullName: '', email: '', phone: ''}, bookings: [{id: '15', title: 'Тур', endDate: null}]}),
+      batchRelated: true,
+    })).rejects.toThrow('CRM_OWNERSHIP_MISMATCH');
+  });
+  it('falls back to individual reads only when batch is unsupported', async () => {
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/deals') return page([deal]);
+      if (url.pathname === '/v1/batch') return new Response('', {status: 405});
+      if (['/v1/items/157', '/v1/items/137', '/v1/items/146'].includes(url.pathname)) return page([]);
+      throw new Error('Unexpected request');
+    });
+    const detail = await loadCustomerBookingDetail('key', '87', '8229', '15', fetcher, {
+      loadOverview: async () => ({profile: {fullName: '', email: '', phone: ''}, bookings: [{id: '15', title: 'Тур', endDate: null}]}), batchRelated: true,
+    });
+    expect(detail.tourists).toEqual([]);
+    expect(detail.services).toEqual([]);
+    expect(detail.payments).toEqual([]);
+    expect(fetcher.mock.calls.filter(c => String(c[0]).includes('/v1/items/'))).toHaveLength(3);
+  });
+  it('does not request related records for an unowned booking', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(loadCustomerBookingDetail('key', '87', '8229', '15', fetcher, {
+      loadOverview: async () => ({profile: {fullName: '', email: '', phone: ''}, bookings: []}), batchRelated: true,
+    })).rejects.toThrow('NOT_FOUND');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('accepts a manager photo larger than 512 KB while retaining the size bound', async () => {
     const bytes = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(930_000)]);
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(bytes));

@@ -23,12 +23,9 @@
   </div>
 } @else if (showAuth()) {
   <div class="m3-fade-in">
-    <app-auth [demoPending]="demoOpening()" (demoRequested)="openDemo()" (signedIn)="openCustomer()" />
+    <app-auth (signedIn)="openCustomer()" />
   </div>
 } @else {
-@if (isDemo()) {
-<div role="status" class="fixed z-50 bottom-[calc(var(--mp-mobile-nav-height)+12px)] lg:bottom-4 right-2 rounded-full px-3 py-1 text-xs bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">Демо-режим</div>
-}
 <div
   class="flex bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]"
   [class]="store.activeSection() === 'chat' ? 'h-dvh overflow-hidden' : 'min-h-dvh'"
@@ -375,84 +372,7 @@
           : 'px-2 py-2 m3-main-bottom-offset'
       "
     >
-      @if (!isDemo()) {
-        <app-customer-overview (logoutRequested)="logout()" />
-      } @else if (store.loading()) {
-        <div
-          class="space-y-2"
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          aria-label="Загрузка личного кабинета"
-        >
-          <div class="m3-surface-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-            <div class="lg:col-span-5 min-h-[260px] lg:min-h-[384px] m3-skeleton"></div>
-            <div class="lg:col-span-7 p-6 flex flex-col justify-between gap-6">
-              <div class="space-y-4">
-                <div class="flex items-center gap-3 text-base font-semibold text-[var(--md-sys-color-primary)]">
-                  <app-inline-loader [size]="20" label="Загружаем данные из Bitrix24" />
-                  <span>Загружаем актуальные бронирования и документы...</span>
-                </div>
-                <div class="h-8 w-2/3 rounded-xl m3-skeleton"></div>
-                <div class="h-5 w-1/2 rounded-lg m3-skeleton"></div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                  <div class="h-14 rounded-2xl m3-skeleton"></div>
-                  <div class="h-14 rounded-2xl m3-skeleton"></div>
-                  <div class="h-14 rounded-2xl m3-skeleton"></div>
-                  <div class="h-14 rounded-2xl m3-skeleton"></div>
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-3">
-                <div class="h-14 w-48 rounded-full m3-skeleton"></div>
-                <div class="h-14 w-40 rounded-full m3-skeleton"></div>
-              </div>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
-            <div class="lg:col-span-7 m3-surface-card p-6 space-y-3">
-              <div class="h-6 w-48 rounded-lg m3-skeleton"></div>
-              <div class="h-20 rounded-2xl m3-skeleton"></div>
-              <div class="h-20 rounded-2xl m3-skeleton"></div>
-            </div>
-            <div class="lg:col-span-5 space-y-2">
-              <div class="h-[200px] rounded-3xl m3-skeleton"></div>
-              <div class="h-[148px] rounded-3xl m3-skeleton"></div>
-            </div>
-          </div>
-        </div>
-      } @else if (store.error(); as errorText) {
-        <div role="alert" class="m3-surface-card p-6 max-w-lg mx-auto text-center space-y-4">
-          <mat-icon class="!text-[48px] !w-12 !h-12 text-[var(--md-sys-color-error)]">cloud_off</mat-icon>
-          <h2 class="font-display text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-            Не удалось загрузить данные
-          </h2>
-          <p class="text-base text-[var(--md-sys-color-on-surface-variant)]">{{ errorText }}</p>
-          <button
-            type="button"
-            matRipple
-            (click)="store.initialize()"
-            class="h-12 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-base font-semibold cursor-pointer"
-          >
-            Повторить попытку
-          </button>
-          <button type="button" matRipple (click)="logout()" class="h-12 px-6 rounded-full text-[var(--md-sys-color-primary)] font-semibold cursor-pointer">Выйти</button>
-        </div>
-      } @else {
-        @switch (store.activeSection()) {
-          @case ('overview') {
-            <app-overview-view />
-          }
-          @case ('tours') {
-            <app-tours-view />
-          }
-          @case ('payments') {
-            <app-payments-view />
-          }
-          @case ('chat') {
-            <app-chat-view />
-          }
-        }
-      }
+      <app-customer-overview (logoutRequested)="logout()" />
     </main>
   </div>
 
@@ -568,7 +488,7 @@
             <input matInput type="email" autocomplete="email" formControlName="email" />
             <mat-error>Укажите корректный email</mat-error>
           </mat-form-field>
-          @if (!isDemo() && emailChanged()) {
+          @if (emailChanged()) {
             <div class="space-y-4 m3-content-reveal">
               <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Для изменения email подтвердите новый адрес кодом из письма.</p>
               <button

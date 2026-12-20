@@ -1,7 +1,5 @@
-import {isPlatformBrowser} from '@angular/common';
 import {
   Injectable,
-  PLATFORM_ID,
   computed,
   inject,
   signal,
@@ -11,12 +9,8 @@ import {firstValueFrom} from 'rxjs';
 import type {
   BitrixConnectionStatus,
   ChatMessage,
-  CreatePaymentRequest,
-  CreatePaymentResponse,
-  DashboardBookingData,
   ManagerProfile,
   Payment,
-  SendMessageRequest,
   Tour,
   TravelDocument,
   User,
@@ -29,7 +23,6 @@ export type PortalSection = 'overview' | 'tours' | 'payments' | 'chat';
 export class PortalStore {
   private readonly bitrix24 = inject(Bitrix24Service);
   private readonly snackBar = inject(MatSnackBar);
-  private readonly platformId = inject(PLATFORM_ID);
 
   readonly loading = signal<boolean>(true);
   readonly syncingBitrix = signal<boolean>(false);
@@ -112,52 +105,6 @@ export class PortalStore {
     return this.detailTour()?.title ?? this.externalDetailTitle();
   });
 
-  private applyDashboardData(data: DashboardBookingData): void {
-    this.externalBusy.set(false);
-    this.externalDetailTitle.set(null);
-    this.externalRemainingBalance.set(0);
-    this.client.set(data.user);
-    this.manager.set(data.manager);
-    this.tours.set(data.tours);
-    this.documents.set(data.documents);
-    this.payments.set(data.payments);
-    this.messages.set(data.messages);
-    this.bitrix.set(data.bitrix);
-
-    if (!this.selectedTourId() && data.tours.length > 0) {
-      this.selectedTourId.set(data.upcomingTour?.id ?? data.tours[0].id);
-    }
-  }
-
-  async startDemo(): Promise<void> {
-    await firstValueFrom(this.bitrix24.authenticateSession({demo: true}));
-    await this.initialize();
-  }
-
-  async initialize(): Promise<void> {
-    if (!isPlatformBrowser(this.platformId)) {
-      return;
-    }
-    this.loading.set(true);
-    this.error.set(null);
-
-    try {
-      const dashboard = await firstValueFrom(
-        this.bitrix24.getDashboardBookingData(),
-      );
-      this.applyDashboardData(dashboard);
-    } catch (error: unknown) {
-      this.error.set(
-        typeof error === 'object' && error !== null && 'error' in error &&
-        typeof (error as {error?: {error?: unknown}}).error?.error === 'string'
-          ? (error as {error: {error: string}}).error.error
-          : 'Не удалось загрузить данные личного кабинета. Проверьте подключение и повторите попытку.',
-      );
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
   async logout(): Promise<void> {
     await firstValueFrom(this.bitrix24.logout());
     this.client.set(null);
@@ -176,12 +123,6 @@ export class PortalStore {
     this.activeSection.set('overview');
     this.error.set(null);
     this.loading.set(false);
-  }
-
-  async updateProfile(profile: {fullName: string; phone: string; email: string; avatarUrl: string | null}): Promise<void> {
-    const client = await firstValueFrom(this.bitrix24.updateProfile(profile));
-    this.client.set(client);
-    this.notify('Профиль сохранён');
   }
 
   async loadCustomerAvatar(): Promise<void> {
@@ -220,9 +161,7 @@ export class PortalStore {
         this.paymentFocusTourId.set(tourId);
       }
     }
-    if (section === 'chat' && this.unreadMessagesCount() > 0) {
-      void this.markMessagesAsRead();
-    }
+
   }
 
   openTourDetails(tourId: string, detailTitle?: string): void {
@@ -235,139 +174,6 @@ export class PortalStore {
   closeTourDetails(): void {
     this.detailTourId.set(null);
     this.externalDetailTitle.set(null);
-  }
-
-  async syncWithBitrix(): Promise<void> {
-    if (this.syncingBitrix()) return;
-    this.syncingBitrix.set(true);
-    try {
-      const refreshed = await firstValueFrom(this.bitrix24.syncBookings());
-      this.applyDashboardData(refreshed);
-      this.notify(
-        refreshed.bitrix.connected
-          ? `Синхронизировано с ${refreshed.bitrix.portalLabel}`
-          : 'Данные обновлены в демо-контуре Bitrix24',
-      );
-    } catch {
-      this.notify('Не удалось связаться с шлюзом Bitrix24');
-    } finally {
-      this.syncingBitrix.set(false);
-    }
-  }
-
-  async submitPayment(
-    payload: CreatePaymentRequest,
-  ): Promise<{ok: boolean; response?: CreatePaymentResponse; error?: string}> {
-    try {
-      const response = await firstValueFrom(
-        this.bitrix24.createPayment(payload),
-      );
-
-      this.tours.update((list) =>
-        list.map((t) =>
-          t.id === response.updatedTour.id ? response.updatedTour : t,
-        ),
-      );
-      this.payments.update((list) => [response.transaction, ...list]);
-      this.documents.update((list) => [response.receiptDocument, ...list]);
-
-      this.notify(
-        `Платёж ${new Intl.NumberFormat('ru-RU').format(response.transaction.amount)} ₽ зачислен. Чек ${response.transaction.receiptNumber} добавлен в детали тура.`,
-      );
-      return {ok: true, response};
-    } catch (err: unknown) {
-      const serverMsg =
-        typeof err === 'object' &&
-        err !== null &&
-        'error' in err &&
-        typeof (err as {error?: {error?: string}}).error?.error === 'string'
-          ? (err as {error: {error: string}}).error.error
-          : 'Не удалось провести платёж. Попробуйте снова.';
-      return {ok: false, error: serverMsg};
-    }
-  }
-
-  isDownloadingDocument(docId: string): boolean {
-    return this.downloadingDocIds().has(docId);
-  }
-
-  async downloadDocument(doc: TravelDocument): Promise<void> {
-    if (!isPlatformBrowser(this.platformId)) return;
-    if (doc.status !== 'ready') {
-      this.notify('Документ ещё формируется менеджером');
-      return;
-    }
-    if (this.downloadingDocIds().has(doc.id)) {
-      return;
-    }
-
-    this.downloadingDocIds.update((prev) => {
-      const next = new Set(prev);
-      next.add(doc.id);
-      return next;
-    });
-
-    try {
-      const blob = await firstValueFrom(
-        this.bitrix24.downloadDocumentBlob(doc.id),
-      );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${doc.contractNumber}-${doc.type}.html`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      this.notify(`Документ «${doc.title}» сохранён`);
-    } catch {
-      this.notify('Не удалось скачать документ. Повторите попытку.');
-    } finally {
-      this.downloadingDocIds.update((prev) => {
-        const next = new Set(prev);
-        next.delete(doc.id);
-        return next;
-      });
-    }
-  }
-
-  async sendMessage(
-    payload: SendMessageRequest,
-  ): Promise<{ok: boolean; error?: string}> {
-    try {
-      const response = await firstValueFrom(
-        this.bitrix24.sendChatMessage(payload),
-      );
-      this.messages.update((list) => {
-        const next = list.map((m) => ({...m, read: true}));
-        next.push(response.clientMessage);
-        if (response.managerReply) {
-          next.push(response.managerReply);
-        }
-        return next;
-      });
-      return {ok: true};
-    } catch (err: unknown) {
-      const serverMsg =
-        typeof err === 'object' &&
-        err !== null &&
-        'error' in err &&
-        typeof (err as {error?: {error?: string}}).error?.error === 'string'
-          ? (err as {error: {error: string}}).error.error
-          : 'Не удалось отправить сообщение.';
-      return {ok: false, error: serverMsg};
-    }
-  }
-
-  async markMessagesAsRead(): Promise<void> {
-    this.messages.update((list) =>
-      list.map((m) => (m.sender === 'manager' ? {...m, read: true} : m)),
-    );
-    try {
-      await firstValueFrom(this.bitrix24.markChatMessagesRead());
-    } catch {
-      // Non-blocking read receipt
-    }
   }
 
   notify(message: string): void {

@@ -1,5 +1,6 @@
 import type {CustomerBookingDetail, CustomerMoney} from '../shared/customer-detail.models';
 import {type CustomerOverview, loadCustomerOverview} from './customer-overview';
+import {readVibe} from './vibe-read';
 
 type Row = Record<string, unknown>;
 const FIELD = 'ufCrm_1670873443';
@@ -54,12 +55,12 @@ const SERVICE_FIELDS: [string, string][] = [
   ['ufCrm29_1654462053192', 'Франшиза'], ['ufCrm29_1654462066330', 'Сумма покрытия'],
 ];
 
-async function list(apiKey: string, path: string, params: Record<string, string>, request: typeof fetch): Promise<Row[]> {
-  const rows: Row[] = [];
+async function list(apiKey: string, path: string, params: Record<string, string>, request: typeof fetch, initialRows: Row[] = []): Promise<Row[]> {
+  const rows: Row[] = [...initialRows];
   for (let page = 0; page < 100; page++) {
     const url = new URL(`https://vibecode.bitrix24.tech${path}`);
-    for (const [k, v] of Object.entries({...params, limit: '100', offset: String(rows.length)})) url.searchParams.set(k, v);
-    const res = await request(url, {headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(15_000), redirect: 'error'});
+    for (const [k, v] of Object.entries({...params, limit: '50', withTotal: 'false', offset: String(rows.length)})) url.searchParams.set(k, v);
+    const res = await readVibe(request, url, {headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(25_000), redirect: 'error'});
     if (!res.ok) throw new Error('CRM_UNAVAILABLE');
     const p: unknown = await res.json();
     if (typeof p !== 'object' || p === null || !('success' in p) || p.success !== true || !('data' in p) || !Array.isArray(p.data) ||
@@ -72,9 +73,48 @@ async function list(apiKey: string, path: string, params: Record<string, string>
   throw new Error('CRM_PAGINATION_LIMIT');
 }
 
+interface BatchPage {rows: Row[]; more: boolean}
+export async function loadRelatedFirstPages(apiKey: string, bookingId: string, request: typeof fetch): Promise<Record<'tourists' | 'services' | 'payments', BatchPage | null>> {
+  const definitions = [
+    {id: 'tourists', type: 157, fields: ['id','parentId2','title','ufCrm27_1675709281765','ufCrm27_1675709297351']},
+    {id: 'services', type: 137, fields: ['id','parentId2','title','categoryId','ufCrm29_1654423422178','ufCrm29_1654424065475','ufCrm29_1654424147253', ...SERVICE_FIELDS.map(([key]) => key)]},
+    {id: 'payments', type: 146, fields: ['id','parentId2','stageId','ufCrm51_1664552552396','ufCrm51_1675418498194']},
+  ] as const;
+  const calls = definitions.map(d => ({id: d.id, entity: 'items', action: 'list', params: {
+    entityTypeId: d.type, filter: {parentId2: bookingId}, select: d.fields, limit: 50, withTotal: false,
+  }}));
+  const response = await readVibe(request, new URL('https://vibecode.bitrix24.tech/v1/batch'), {method: 'POST',
+    headers: {'X-Api-Key': apiKey, 'X-Crm-Api': 'v2', 'Content-Type': 'application/json'},
+    body: JSON.stringify({calls}), signal: AbortSignal.timeout(25_000), redirect: 'error'});
+  if ([404, 405, 422].includes(response.status)) throw new Error('CRM_BATCH_UNSUPPORTED');
+  if (!response.ok) throw new Error('CRM_BATCH_UNAVAILABLE');
+  const payload: unknown = await response.json();
+  if (!payload || typeof payload !== 'object' || !('success' in payload) || payload.success !== true ||
+      !('data' in payload) || !payload.data || typeof payload.data !== 'object') throw new Error('CRM_BATCH_INVALID');
+  const data = payload.data as Record<string, unknown>;
+  if (!data['results'] || typeof data['results'] !== 'object' || Array.isArray(data['results']) ||
+      !data['meta'] || typeof data['meta'] !== 'object' || Array.isArray(data['meta']) ||
+      !data['errors'] || typeof data['errors'] !== 'object' || Array.isArray(data['errors'])) throw new Error('CRM_BATCH_INVALID');
+  const results = data['results'] as Row, meta = data['meta'] as Row, errors = data['errors'] as Row;
+  const output = {} as Record<'tourists' | 'services' | 'payments', BatchPage | null>;
+  for (const d of definitions) {
+    if (errors[d.id]) {
+      if (d.id === 'payments') { output.payments = null; continue; }
+      throw new Error('CRM_BATCH_PARTIAL');
+    }
+    const rows = results[d.id], info = meta[d.id];
+    if (!Array.isArray(rows) || rows.some((r: unknown) => !r || typeof r !== 'object' || Array.isArray(r)) ||
+        !info || typeof info !== 'object' || Array.isArray(info) || !('hasMore' in info) || typeof info.hasMore !== 'boolean' ||
+        ('pageErrorSample' in info && info.pageErrorSample) || (info.hasMore && rows.length === 0)) throw new Error('CRM_BATCH_INVALID');
+    output[d.id] = {rows: rows as Row[], more: info.hasMore};
+  }
+  return output;
+}
+
 export interface BookingDetailCacheDeps {
   readonly loadOverview?: () => Promise<CustomerOverview>;
   readonly loadServiceCategories?: (fetcher: () => Promise<ReadonlyMap<string, string>>) => Promise<ReadonlyMap<string, string>>;
+  readonly batchRelated?: boolean;
 }
 
 export async function loadCustomerBookingDetail(
@@ -93,9 +133,22 @@ export async function loadCustomerBookingDetail(
   const deals = await list(apiKey, '/v1/deals', {'filter[id]': bookingId,
     select: `id,title,stageId,assignedById,contactId,categoryId,amount,currency,ufCrm_1625731524,ufCrm_1625731552,ufCrm_1657035345335,ufCrm_1657035369942,${FIELD}`}, request);
   if (deals.length !== 1 || String(deals[0]['id']) !== bookingId || String(deals[0]['contactId']) !== contactId || String(deals[0]['categoryId']) !== '11') throw new Error('NOT_FOUND');
+  const touristParams = {'filter[parentId2]': bookingId, select: 'id,parentId2,title,ufCrm27_1675709281765,ufCrm27_1675709297351'};
+  const serviceParams = {'filter[parentId2]': bookingId, select: ['id','parentId2','title','categoryId','ufCrm29_1654423422178','ufCrm29_1654424065475','ufCrm29_1654424147253', ...SERVICE_FIELDS.map(([key]) => key)].join(',')};
+  const paymentParams = {'filter[parentId2]': bookingId, select: 'id,parentId2,stageId,ufCrm51_1664552552396,ufCrm51_1675418498194'};
+  let batch: Awaited<ReturnType<typeof loadRelatedFirstPages>> | null = null;
+  if (cacheDeps?.batchRelated) {
+    try { batch = await loadRelatedFirstPages(apiKey, bookingId, request); }
+    catch (error) {
+      // Only a definitive unsupported response allows fallback; do not amplify overload.
+      if (!(error instanceof Error) || error.message !== 'CRM_BATCH_UNSUPPORTED') throw error;
+    }
+  }
+  const finish = (path: string, params: Record<string, string>, page: BatchPage | null | undefined) =>
+    page ? page.more ? list(apiKey, path, params, request, page.rows) : Promise.resolve(page.rows) : list(apiKey, path, params, request);
   const [tourists, services] = await Promise.all([
-    list(apiKey, '/v1/items/157', {'filter[parentId2]': bookingId, select: 'id,parentId2,title,ufCrm27_1675709281765,ufCrm27_1675709297351'}, request),
-    list(apiKey, '/v1/items/137', {'filter[parentId2]': bookingId, select: ['id','parentId2','title','categoryId','ufCrm29_1654423422178','ufCrm29_1654424065475','ufCrm29_1654424147253', ...SERVICE_FIELDS.map(([key]) => key)].join(',')}, request),
+    finish('/v1/items/157', touristParams, batch?.tourists),
+    finish('/v1/items/137', serviceParams, batch?.services),
   ]);
   for (const item of [...tourists, ...services]) if (String(item['parentId2']) !== bookingId || !/^[1-9]\d*$/.test(String(item['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
   // Category names are optional metadata: an unavailable dictionary must not block
@@ -122,8 +175,8 @@ export async function loadCustomerBookingDetail(
   // A held amount is kept separate from a completed payment.
   let payments: CustomerBookingDetail['payments'] = null;
   try {
-    const records = await list(apiKey, '/v1/items/146', {'filter[parentId2]': bookingId,
-      select: 'id,parentId2,stageId,ufCrm51_1664552552396,ufCrm51_1675418498194'}, request);
+    if (batch && !batch.payments) throw new Error('CRM_BATCH_PAYMENT_UNAVAILABLE');
+    const records = await finish('/v1/items/146', paymentParams, batch?.payments);
     for (const record of records) {
       if (String(record['parentId2']) !== bookingId || !/^[1-9]\d*$/.test(String(record['id']))) throw new Error('CRM_OWNERSHIP_MISMATCH');
     }

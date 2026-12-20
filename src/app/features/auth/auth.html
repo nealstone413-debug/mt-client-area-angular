@@ -89,23 +89,6 @@
         @if (!challengeId()) {
           <button mat-button type="button" class="auth-resume" (click)="useExistingCode()" [disabled]="busy()">У меня есть код</button>
         }
-        <button
-          mat-button
-          type="button"
-          class="auth-demo"
-          (click)="requestDemo()"
-          [disabled]="busy()"
-          [attr.aria-busy]="demoPending() ? 'true' : null"
-        >
-          <span class="auth-button-content">
-            @if (demoPending()) {
-              <app-inline-loader [size]="18" [decorative]="true" />
-              <span>Открываем демо-кабинет…</span>
-            } @else {
-              <span>Открыть демо-кабинет</span>
-            }
-          </span>
-        </button>
         <p class="auth-help">Нужна помощь? Обратитесь к вашему менеджеру.</p>
       </div>
     </section>

@@ -21,12 +21,8 @@ import {MatTooltipModule} from '@angular/material/tooltip';
 import {PortalSection, PortalStore} from './core/portal-store';
 import {ThemeStore} from './core/theme-store';
 import {AuthView} from './features/auth/auth';
-import {ChatView} from './features/chat/chat';
 import {CustomerOverviewView} from './features/customer/customer-overview';
-import {OverviewView} from './features/overview/overview';
 import {PaymentReturnView, type PaymentReturnAuthState} from './features/payments/payment-return';
-import {PaymentsView} from './features/payments/payments';
-import {ToursView} from './features/tours/tours';
 import {DesignSystemSheet} from './shared/design-system-sheet';
 import {InlineLoader} from './shared/inline-loader';
 import {MegapolusLogo} from './shared/megapolus-logo';
@@ -56,11 +52,7 @@ interface NavDestination {
     InlineLoader,
     MegapolusLogo,
     DesignSystemSheet,
-    OverviewView,
-    ToursView,
-    PaymentsView,
     PaymentReturnView,
-    ChatView,
     CustomerOverviewView,
   ],
   templateUrl: './app.html',
@@ -77,8 +69,6 @@ export class App {
   readonly paymentReturnAuthState = signal<PaymentReturnAuthState>('checking');
   readonly paymentReturnOrderId = signal<string | null>(null);
   readonly paymentReturnBookingId = signal<string | null>(null);
-  readonly isDemo = signal(false);
-  readonly demoOpening = signal(false);
   readonly showAccountModal = signal(false);
   readonly accountModalClosing = signal(false);
   readonly showDesignSystemModal = signal(false);
@@ -175,23 +165,7 @@ export class App {
       .join('');
   });
 
-  async openDemo(): Promise<void> {
-    if (this.demoOpening()) return;
-    this.demoOpening.set(true);
-    try {
-      await this.store.startDemo();
-      this.isDemo.set(true);
-      this.sessionChecking.set(false);
-      this.showAuth.set(false);
-    } catch {
-      this.store.notify('Демо-кабинет недоступен.');
-    } finally {
-      this.demoOpening.set(false);
-    }
-  }
-
   openCustomer(): void {
-    this.isDemo.set(false);
     this.store.loading.set(false);
     this.sessionChecking.set(false);
     if (this.returnAfterLogin) {
@@ -218,8 +192,7 @@ export class App {
       window.history.replaceState({}, '', '/');
     }
     if (this.paymentReturnAuthState() === 'authenticated') {
-      this.isDemo.set(false);
-      this.store.loading.set(false);
+        this.store.loading.set(false);
       this.showAuth.set(false);
       this.store.navigate(target.section);
     } else {
@@ -316,23 +289,19 @@ export class App {
     this.accountSubmitting.set(true);
     this.accountError.set(null);
     try {
-      if (this.isDemo()) {
-        await this.store.updateProfile({...values, avatarUrl: this.avatarPreview()});
-      } else {
-        const emailChanged = values.email.trim().toLowerCase() !== this.originalEmail;
-        if (emailChanged && (!this.emailChallengeId() || !/^\d{6}$/.test(this.emailCode.value))) {
-          this.accountError.set('Подтвердите новый email кодом из письма.');
-          return;
-        }
-        await this.store.saveCustomerProfile({...values,
-          ...(this.avatarChanged() ? {avatar: this.avatarPreview()} : {}),
-          ...(emailChanged ? {challengeId: this.emailChallengeId()!, code: this.emailCode.value} : {})});
+      const emailChanged = values.email.trim().toLowerCase() !== this.originalEmail;
+      if (emailChanged && (!this.emailChallengeId() || !/^\d{6}$/.test(this.emailCode.value))) {
+        this.accountError.set('Подтвердите новый email кодом из письма.');
+        return;
       }
+      await this.store.saveCustomerProfile({...values,
+        ...(this.avatarChanged() ? {avatar: this.avatarPreview()} : {}),
+        ...(emailChanged ? {challengeId: this.emailChallengeId()!, code: this.emailCode.value} : {})});
       this.closeAccountModal(true);
     } catch (error: unknown) {
       const message = (error as {error?: {error?: unknown}})?.error?.error;
       this.accountError.set(typeof message === 'string' ? message : 'Не удалось сохранить профиль. Попробуйте ещё раз.');
-      if (!this.isDemo() && this.emailChanged() && (error as {status?: number})?.status === 503) {
+      if (this.emailChanged() && (error as {status?: number})?.status === 503) {
         this.emailChallengeId.set(null);
         this.emailCode.reset('');
       }

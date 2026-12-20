@@ -1,5 +1,5 @@
 import {isPlatformBrowser} from '@angular/common';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, PLATFORM_ID, computed, inject, input, output, signal} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, PLATFORM_ID, computed, inject, output, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormControl, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButtonModule} from '@angular/material/button';
@@ -29,8 +29,6 @@ interface SavedChallenge { id: string; expiresAt: number; method: 'phone' | 'ema
 })
 export class AuthView {
   readonly theme = inject(ThemeStore);
-  readonly demoPending = input<boolean>(false);
-  readonly demoRequested = output<void>();
   readonly signedIn = output<void>();
   private readonly api = inject(Bitrix24Service);
   private readonly platformId = inject(PLATFORM_ID);
@@ -39,9 +37,8 @@ export class AuthView {
   readonly notice = signal(false);
   readonly pendingAction = signal<'request' | 'verify' | null>(null);
   readonly pending = computed(() => this.pendingAction() !== null);
-  readonly busy = computed(() => this.pending() || this.demoPending());
+  readonly busy = computed(() => this.pending());
   readonly progressLabel = computed(() => {
-    if (this.demoPending()) return 'Открытие демо-кабинета';
     if (this.pendingAction() === 'verify') return 'Проверка кода';
     return 'Отправка кода';
   });
@@ -110,12 +107,6 @@ export class AuthView {
     this.challengeId.set(null);
     this.code.reset('');
     this.error.set(null);
-  }
-
-  requestDemo(): void {
-    if (this.busy()) return;
-    this.error.set(null);
-    this.demoRequested.emit();
   }
 
   useExistingCode(): void {

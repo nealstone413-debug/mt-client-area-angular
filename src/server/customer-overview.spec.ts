@@ -12,6 +12,9 @@ describe('loadCustomerOverview', () => {
     expect(data.profile.fullName).toBe('Иванова Анна');
     expect(data.bookings.map((x) => x.id)).toEqual(['15', '16']);
     expect(new URL(String(request.mock.calls[2][0])).searchParams.get('offset')).toBe('1');
+    const params = new URL(String(request.mock.calls[1][0])).searchParams;
+    expect(params.get('limit')).toBe('50');
+    expect(params.get('withTotal')).toBe('false');
   });
 
   it('refuses a changed contact or any foreign booking', async () => {
