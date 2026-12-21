@@ -64,6 +64,7 @@ export class App {
   private readonly api = inject(Bitrix24Service);
 
   readonly sessionChecking = signal(true);
+  readonly sessionCheckError = signal(false);
   readonly showAuth = signal(true);
   readonly isPaymentReturn = signal(false);
   readonly paymentReturnAuthState = signal<PaymentReturnAuthState>('checking');
@@ -106,41 +107,33 @@ export class App {
         this.isPaymentReturn.set(true);
         this.paymentReturnAuthState.set('checking');
       }
-      void firstValueFrom(this.api.restoreAuthenticatedSession())
-        .then(restored => {
-          if (restored) {
-            if (this.isPaymentReturn()) {
-              this.paymentReturnAuthState.set('authenticated');
-            } else {
-              this.openCustomer();
-            }
-            this.sessionChecking.set(false);
-            return;
-          }
-          return firstValueFrom(this.api.startDevelopmentSession())
-            .then(() => {
-              if (this.isPaymentReturn()) {
-                this.paymentReturnAuthState.set('authenticated');
-              } else {
-                this.openCustomer();
-              }
-            })
-            .catch(() => {
-              if (this.isPaymentReturn()) {
-                this.paymentReturnAuthState.set('guest');
-              }
-            })
-            .finally(() => {
-              this.sessionChecking.set(false);
-            });
-        })
-        .catch(() => {
-          if (this.isPaymentReturn()) {
-            this.paymentReturnAuthState.set('guest');
-          }
-          this.sessionChecking.set(false);
+      void this.checkSession();
+      const sessionTimer = window.setInterval(() => {
+        if (this.showAuth() || this.sessionChecking() || this.sessionCheckError() || document.visibilityState !== 'visible') return;
+        void firstValueFrom(this.api.checkCurrentSession()).catch((error: unknown) => {
+          if ((error as {status?: number})?.status === 401) void this.logout();
         });
+      }, 15_000);
+      destroyRef.onDestroy(() => window.clearInterval(sessionTimer));
     });
+  }
+
+  async checkSession(): Promise<void> {
+    this.sessionChecking.set(true);
+    this.sessionCheckError.set(false);
+    try {
+      let restored = await firstValueFrom(this.api.restoreAuthenticatedSession());
+      if (!restored) {
+        try { await firstValueFrom(this.api.startDevelopmentSession()); restored = true; }
+        catch (error) { if ((error as {status?: number})?.status !== 404) throw error; }
+      }
+      if (this.isPaymentReturn()) this.paymentReturnAuthState.set(restored ? 'authenticated' : 'guest');
+      else if (restored) this.openCustomer();
+      this.sessionChecking.set(false);
+    } catch {
+      this.sessionCheckError.set(true);
+      this.sessionChecking.set(false);
+    }
   }
 
   readonly navItems: NavDestination[] = [
@@ -224,12 +217,12 @@ export class App {
     this.showAccountModal.set(true);
   }
 
-  async logout(): Promise<void> {
+  async logout(allDevices = false): Promise<void> {
     if (this.accountSubmitting() || this.codeRequesting()) return;
     this.accountSubmitting.set(true);
     this.accountError.set(null);
     try {
-      await this.store.logout();
+      await this.store.logout(allDevices);
       this.clearAccountCloseTimer();
       this.accountForm.reset();
       this.avatarPreview.set(null);

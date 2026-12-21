@@ -13,6 +13,8 @@ export type ContractTicketStatus =
 
 interface StoredContractEntry {
   readonly clientId: string;
+  readonly sessionKey: string | null;
+  readonly bookingId: string | null;
   state: 'pending' | 'ready' | 'error';
   pdf: Buffer | null;
   errorMessage: string | null;
@@ -45,7 +47,7 @@ export class ContractViewTickets {
    * high-entropy token only if it matches the strict format and does not collide
    * with an existing ticket.
    */
-  begin(clientId: string, requestedToken?: string, now: number = Date.now()): ContractViewTicket {
+  begin(clientId: string, requestedToken?: string, now: number = Date.now(), sessionKey?: string, bookingId?: string): ContractViewTicket {
     this.purgeExpired(now);
     this.evictIfFull();
 
@@ -56,12 +58,24 @@ export class ContractViewTickets {
     const expiresAt = now + this.pendingTtlMs;
     this.entries.set(token, {
       clientId,
+      sessionKey: sessionKey ?? null,
+      bookingId: bookingId ?? null,
       state: 'pending',
       pdf: null,
       errorMessage: null,
       expiresAt,
     });
     return {token, expiresAt};
+  }
+
+  belongsTo(token: string, clientId: string, sessionKey: string, now = Date.now()): boolean {
+    if (!TOKEN_PATTERN.test(token)) return false;
+    const entry = this.entries.get(token);
+    return !!entry && entry.expiresAt > now && entry.clientId === clientId && entry.sessionKey === sessionKey;
+  }
+
+  bookingFor(token: string, clientId: string, sessionKey: string): string | null {
+    return this.belongsTo(token, clientId, sessionKey) ? this.entries.get(token)?.bookingId ?? null : null;
   }
 
   complete(token: string, pdf: Uint8Array, now: number = Date.now()): ContractViewTicket | null {

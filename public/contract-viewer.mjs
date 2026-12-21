@@ -52,6 +52,11 @@ if (!ticketId) {
         cache: 'no-store',
         credentials: 'same-origin',
       });
+      if (response.status === 401) {
+        stopped = true;
+        showError('Сессия завершена', 'Вернитесь в личный кабинет и войдите снова, чтобы открыть договор.');
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         if (data?.status === 'ready') {

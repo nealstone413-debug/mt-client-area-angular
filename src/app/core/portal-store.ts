@@ -105,8 +105,8 @@ export class PortalStore {
     return this.detailTour()?.title ?? this.externalDetailTitle();
   });
 
-  async logout(): Promise<void> {
-    await firstValueFrom(this.bitrix24.logout());
+  async logout(allDevices = false): Promise<void> {
+    await firstValueFrom(allDevices ? this.bitrix24.logoutAll() : this.bitrix24.logout());
     this.client.set(null);
     this.manager.set(null);
     this.tours.set([]);

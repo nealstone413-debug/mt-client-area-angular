@@ -23,4 +23,20 @@ describe('client sessions', () => {
       third.close();
     } finally { rmSync(dir, {recursive: true, force: true}); }
   });
+  it('revokes old bindings without deleting a newly authenticated session', () => {
+    const store = new SessionStore(':memory:');
+    try {
+      const expiry = Date.now() + 60_000;
+      store.add('old-a', expiry, 'subject-a', 'old');
+      store.add('old-b', expiry, 'subject-a', 'old');
+      store.add('new', expiry, 'subject-a', 'new');
+      store.add('other', expiry, 'subject-b', 'old');
+      store.deleteSubjectExceptBinding('subject-a', 'new');
+      expect(store.has('old-a')).toBe(false); expect(store.has('old-b')).toBe(false);
+      expect(store.binding('new', 'subject-a')).toBe('new');
+      expect(store.has('other')).toBe(true);
+      store.deleteSubject('subject-a');
+      expect(store.has('new')).toBe(false); expect(store.has('other')).toBe(true);
+    } finally { store.close(); }
+  });
 });

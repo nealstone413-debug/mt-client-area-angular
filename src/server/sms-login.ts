@@ -19,13 +19,13 @@ export class SmsLogin {
     });
   }
 
-  async verify(id: string, code: string): Promise<CrmIdentity | null> {
+  async verify(id: string, code: string): Promise<(CrmIdentity & {method: 'phone'; destination: string}) | null> {
     const bound = this.challenges.verify(id, code);
     if (!bound) return null;
     const {phone, identity} = JSON.parse(bound) as {phone: string; identity: CrmIdentity | null};
     if (!identity) return null;
     const current = await this.find(phone);
-    return current?.accountId === identity.accountId && current.contactId === identity.contactId ? current : null;
+    return current?.accountId === identity.accountId && current.contactId === identity.contactId ? {...current, method: 'phone', destination: phone} : null;
   }
 }
 

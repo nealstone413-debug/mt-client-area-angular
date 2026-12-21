@@ -32,7 +32,7 @@ describe('SMS login', () => {
     const login = new SmsLogin(new OtpChallenges(), find, async (_id, code) => { sent = code; });
     const id = await login.request('89991234567', 'ip');
     expect(sent).toMatch(/^\d{6}$/);
-    await expect(login.verify(id, sent)).resolves.toEqual(identity);
+    await expect(login.verify(id, sent)).resolves.toEqual({...identity, method: 'phone', destination: '+79991234567'});
     await expect(login.verify(id, sent)).resolves.toBeNull();
     const another = await login.request('89991234567', 'ip');
     find.mockResolvedValue(null);

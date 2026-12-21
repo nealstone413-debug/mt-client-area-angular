@@ -21,6 +21,7 @@ import {createCustomerContractPdf} from './server/customer-contract-pdf';
 import {ContractViewTickets} from './server/contract-view-tickets';
 import {CustomerCoverService} from './server/customer-cover';
 import {SessionStore} from './server/session-store';
+import {readSessionAuthority, SessionAuthority, type AuthoritySnapshot} from './server/session-authority';
 import {isTrustedSessionOrigin} from './server/request-origin';
 import {OpenLineChatService} from './server/openline-chat-service';
 import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
@@ -170,6 +171,8 @@ async function initializeOpenLineService(): Promise<OpenLineRuntime | null> {
   } catch { return null; }
 }
 const contractViewTickets = new ContractViewTickets();
+const sessionAuthority = new SessionAuthority(getSessionSigningKey, (account, contact) =>
+  readSessionAuthority(process.env['VIBE_API_KEY'] ?? '', account, contact));
 
 interface VerifiedSession {
   clientId: string;
@@ -181,7 +184,7 @@ interface AuthenticatedRequest extends Request {
   portalSessionToken?: string;
 }
 
-function signSessionToken(clientId: string): {token: string; expiresAt: string} {
+function signSessionToken(clientId: string, snapshot: AuthoritySnapshot): {token: string; expiresAt: string} {
   const exp = Date.now() + SESSION_TTL_MS;
   const payload = Buffer.from(JSON.stringify({clientId, exp, nonce: crypto.randomBytes(16).toString('base64url')}), 'utf8').toString(
     'base64url',
@@ -191,7 +194,7 @@ function signSessionToken(clientId: string): {token: string; expiresAt: string} 
     .update(payload)
     .digest('base64url');
   const token = `${payload}.${sig}`;
-  activeSessions.add(token, exp);
+  activeSessions.add(token, exp, sessionAuthority.subject(clientId), sessionAuthority.binding(clientId, snapshot));
   return {token, expiresAt: new Date(exp).toISOString()};
 }
 
@@ -234,11 +237,36 @@ function verifySessionToken(token: string): VerifiedSession | null {
   }
 }
 
-function requireClientSession(
+async function checkSessionAuthority(token: string, force = false): Promise<'valid' | 'invalid' | 'unavailable'> {
+  const session = verifySessionToken(token);
+  if (!session) return 'invalid';
+  const match = /^crm:([1-9]\d*):([1-9]\d*)$/.exec(session.clientId)!;
+  const subject = sessionAuthority.subject(session.clientId);
+  const expected = activeSessions.binding(token, subject);
+  // Sessions issued before authority binding cannot establish which credentials were verified.
+  if (!expected) { activeSessions.delete(token); return 'invalid'; }
+  try {
+    const current = await sessionAuthority.current(match[1], match[2], force);
+    if (!verifySessionToken(token)) return 'invalid';
+    const currentBinding = current ? sessionAuthority.binding(session.clientId, current) : null;
+    if (!currentBinding || currentBinding !== expected) {
+      if (currentBinding) activeSessions.deleteSubjectExceptBinding(subject, currentBinding);
+      else activeSessions.deleteSubject(subject);
+      sessionAuthority.invalidate();
+      contractViewTickets.revokeForClient(session.clientId);
+      customerCache.invalidateProfile(match[1], match[2]);
+      customerCache.invalidateAccountFinancials(match[1], match[2]);
+      return 'invalid';
+    }
+    return 'valid';
+  } catch { return 'unavailable'; }
+}
+
+async function requireClientSession(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
-): void {
+): Promise<void> {
   const authHeader = req.headers.authorization;
   const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${SESSION_COOKIE}=`));
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : cookie?.slice(SESSION_COOKIE.length + 1) ?? '';
@@ -270,6 +298,25 @@ function requireClientSession(
       .json({error: 'Сессия недействительна или истекла. Войдите снова.'});
     return;
   }
+  const path = req.path;
+  if (path === '/api/auth/logout') {
+    req.portalSession = session;
+    req.portalSessionToken = token;
+    next();
+    return;
+  }
+  const sensitive = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || /\/(?:documents|payment-data|contract)(?:\/|$)/.test(path) || /\/contracts\/[^/]+$/.test(path);
+  const authority = await checkSessionAuthority(token, sensitive);
+  if (authority === 'invalid') {
+    res.locals['diagnosticReason'] = 'session_authority_changed';
+    res.status(401).json({error: 'Данные для входа изменились. Войдите снова.'});
+    return;
+  }
+  if (authority === 'unavailable') {
+    res.locals['diagnosticReason'] = 'session_authority_unavailable';
+    res.status(503).json({error: 'Не удалось проверить доступ. Попробуйте позже.'});
+    return;
+  }
   req.portalSession = session;
   req.portalSessionToken = token;
   next();
@@ -291,9 +338,12 @@ app.get('/api/auth/current', requireClientSession, (req: AuthenticatedRequest, r
   });
 });
 
-app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/auth/upgrade', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.headers.authorization?.startsWith('Bearer ') || !req.portalSession!.clientId.startsWith('crm:')) { res.status(403).end(); return; }
-  const nextSession = signSessionToken(req.portalSession!.clientId);
+  const match = customerIdentity(req)!;
+  const snapshot = await sessionAuthority.current(match[1], match[2]);
+  if (!snapshot) { res.status(401).end(); return; }
+  const nextSession = signSessionToken(req.portalSession!.clientId, snapshot);
   activeSessions.delete(req.portalSessionToken!);
   res.setHeader('Cache-Control', 'no-store');
   res.cookie(SESSION_COOKIE, nextSession.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
@@ -304,7 +354,7 @@ app.post('/api/auth/upgrade', requireClientSession, (req: AuthenticatedRequest, 
 });
 
 // Explicitly opt in only on a private development server; never enable in production.
-app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
+app.post('/api/auth/dev-session', async (_req: Request, res: Response) => {
   const accountId = process.env['DEV_CRM_ACCOUNT_ID'] ?? '';
   const contactId = process.env['DEV_CRM_CONTACT_ID'] ?? '';
   if (process.env['NODE_ENV'] !== 'development' || process.env['ENABLE_DEV_CRM_LOGIN'] !== 'true' ||
@@ -314,13 +364,28 @@ app.post('/api/auth/dev-session', (_req: Request, res: Response) => {
   }
   res.setHeader('Cache-Control', 'no-store');
   const devClientId = `crm:${accountId}:${contactId}`;
-  res.json({...signSessionToken(devClientId), cacheScope: sessionCacheScope(devClientId)});
+  try {
+    const snapshot = await sessionAuthority.current(accountId, contactId, true);
+    if (!snapshot) { res.status(401).end(); return; }
+    const session = signSessionToken(devClientId, snapshot);
+    res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(_req), maxAge: SESSION_TTL_MS});
+    res.json({...session, cacheScope: sessionCacheScope(devClientId)});
+  } catch { res.status(503).end(); }
 });
 
 app.post('/api/auth/logout', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   activeSessions.delete(req.portalSessionToken!);
   res.clearCookie(SESSION_COOKIE, getSessionCookieOptions(req));
   contractViewTickets.revokeForClient(req.portalSession!.clientId);
+  res.json({ok: true});
+});
+
+app.post('/api/auth/logout-all', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
+  activeSessions.deleteSubject(sessionAuthority.subject(req.portalSession!.clientId));
+  sessionAuthority.invalidate();
+  contractViewTickets.revokeForClient(req.portalSession!.clientId);
+  res.clearCookie(SESSION_COOKIE, getSessionCookieOptions(req));
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ok: true});
 });
 
@@ -347,7 +412,12 @@ app.post('/api/auth/phone/verify', async (req: Request, res: Response) => {
     const identity = await getSmsLogin().verify(challengeId, code);
     if (!identity) { res.status(401).json({error: 'Код неверен или срок его действия истёк.'}); return; }
     const clientId = `crm:${identity.accountId}:${identity.contactId}`;
-    const session = signSessionToken(clientId);
+    const snapshot = await sessionAuthority.current(identity.accountId, identity.contactId, true);
+    const phoneMethods = snapshot?.contactMethods.filter(method => method.startsWith('PHONE:')) ?? [];
+    if (!snapshot || snapshot.phone !== identity.destination || !phoneMethods.length || phoneMethods.some(method => method !== `PHONE:${identity.destination}`)) {
+      res.status(401).json({error: 'Данные для входа изменились. Запросите новый код.'}); return;
+    }
+    const session = signSessionToken(clientId, snapshot);
     res.setHeader('Cache-Control', 'no-store');
     res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
     res.json({expiresAt: session.expiresAt, cacheScope: sessionCacheScope(clientId)});
@@ -393,7 +463,9 @@ app.post('/api/auth/email/verify', async (req: Request, res: Response) => {
       return;
     }
     const clientId = `crm:${identity.accountId}:${identity.contactId}`;
-    const session = signSessionToken(clientId);
+    const snapshot = await sessionAuthority.current(identity.accountId, identity.contactId, true);
+    if (!snapshot || snapshot.email !== identity.destination) { res.status(401).json({error: 'Данные для входа изменились. Запросите новый код.'}); return; }
+    const session = signSessionToken(clientId, snapshot);
     res.setHeader('Cache-Control', 'no-store');
     res.cookie(SESSION_COOKIE, session.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
     res.json({expiresAt: session.expiresAt, cacheScope: sessionCacheScope(clientId)});
@@ -474,6 +546,10 @@ app.put('/api/customer/profile', requireClientSession, async (req: Authenticated
   try {
     const key = process.env['VIBE_API_KEY'] ?? '';
     const current = await readCustomerProfile(key, identity[1], identity[2]);
+    const canonicalPhone = (value: string) => normalizeLoginPhone(value) ?? value.trim();
+    if (canonicalPhone(phone) !== canonicalPhone(current.phone)) {
+      res.status(400).json({error: 'Для изменения телефона обратитесь к вашему менеджеру.'}); return;
+    }
     const emailChanged = email.trim().toLowerCase() !== current.email.toLowerCase();
     if (emailChanged) {
       await ensureEmailAvailable(email);
@@ -481,8 +557,17 @@ app.put('/api/customer/profile', requireClientSession, async (req: Authenticated
     }
     await updateCustomerProfile(key, identity[1], identity[2], {fullName, phone, avatar, ...(emailChanged ? {email: email.trim()} : {})});
     customerCache.invalidateProfile(identity[1], identity[2]);
+    if (emailChanged) {
+      activeSessions.deleteSubject(sessionAuthority.subject(req.portalSession!.clientId));
+      sessionAuthority.invalidate();
+      contractViewTickets.revokeForClient(req.portalSession!.clientId);
+      const snapshot = await sessionAuthority.current(identity[1], identity[2], true);
+      if (!snapshot || snapshot.email !== email.trim().toLowerCase()) { res.status(401).json({error: 'Войдите снова с новым email.'}); return; }
+      const replacement = signSessionToken(req.portalSession!.clientId, snapshot);
+      res.cookie(SESSION_COOKIE, replacement.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
+    }
     const profile = await readCustomerProfile(key, identity[1], identity[2]);
-    res.setHeader('Cache-Control', 'no-store'); res.json({fullName: profile.fullName, phone: profile.phone, email: profile.email});
+    res.setHeader('Cache-Control', 'no-store'); res.json({fullName: profile.fullName, phone: profile.phone, email: profile.email, sessionRenewed: emailChanged});
   } catch (error) {
     if (error instanceof Error && error.message === 'INVALID_AVATAR') { res.status(400).json({error: 'Проверьте формат и размер фото.'}); return; }
     if (error instanceof Error && error.message === 'EMAIL_UNAVAILABLE') { res.status(409).json({error: 'Этот email уже используется.'}); return; }
@@ -616,18 +701,31 @@ app.get('/api/customer/bookings/:id/chat/stream', requireClientSession, async (r
     if (!res.writableEnded) res.end();
   };
 
-  const pushSync = (force = false) => {
+  let pushPending = false;
+  const pushSync = async (force = false) => {
     if (closed || res.writableEnded) return;
     if (!verifySessionToken(sessionToken)) { cleanup(); return; }
+    if (pushPending) return;
+    pushPending = true;
     try {
+      const authority = await checkSessionAuthority(sessionToken);
+      if (closed || res.writableEnded) return;
+      if (authority !== 'valid') {
+        if (authority === 'invalid') res.write('event: session-expired\ndata: {}\n\n');
+        cleanup();
+        return;
+      }
+      await chat.chat.verifyAccess(who, bookingId);
+      if (closed || res.writableEnded || !verifySessionToken(sessionToken)) { cleanup(); return; }
       const serialized = JSON.stringify(chat.chat.readCachedSnapshot(who, bookingId));
       if (!force && serialized === lastPayload) return;
       lastPayload = serialized;
       res.write(`event: sync\ndata: ${serialized}\n\n`);
     } catch { cleanup(); }
+    finally { pushPending = false; }
   };
 
-  unsubscribe = chat.chat.subscribe(externalId, () => pushSync(false));
+  unsubscribe = chat.chat.subscribe(externalId, () => { void pushSync(false); });
   if (!unsubscribe) { res.status(503).json({error: 'Превышен лимит активных подключений чата.'}); return; }
 
   res.status(200);
@@ -640,14 +738,14 @@ app.get('/api/customer/bookings/:id/chat/stream', requireClientSession, async (r
   req.on('error', cleanup);
   res.on('error', cleanup);
 
-  pushSync(true);
+  void pushSync(true);
   chat.chat.triggerReconcile(externalId);
   chat.chat.triggerManagerRefresh(externalId);
 
   // Check the manager assignment independently of messages while the chat is open.
   // The service deduplicates requests and caches profiles and photos.
   syncTimer = setInterval(() => {
-    pushSync(false);
+    void pushSync(false);
     chat.chat.triggerManagerRefresh(externalId);
   }, 3_000);
   // Keepalive ping, session validity enforcement, and Bitrix history fallback recovery.
@@ -782,9 +880,15 @@ app.post('/api/customer/bookings/:id/contract-link', requireClientSession, async
   res.setHeader('Cache-Control', 'private, no-store');
   if (!identity) { res.status(403).end(); return; }
   const requestedToken = typeof req.body?.ticketId === 'string' ? req.body.ticketId : undefined;
-  const ticket = contractViewTickets.begin(req.portalSession!.clientId, requestedToken);
+  const sessionKey = crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex');
+  const ticket = contractViewTickets.begin(req.portalSession!.clientId, requestedToken, Date.now(), sessionKey, String(req.params['id']));
   try {
     const pdf = await createCustomerContractPdf(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2], String(req.params['id']));
+    const authority = await checkSessionAuthority(req.portalSessionToken!, true);
+    if (authority !== 'valid') {
+      contractViewTickets.revokeForClient(req.portalSession!.clientId);
+      res.status(authority === 'invalid' ? 401 : 503).end(); return;
+    }
     const completed = contractViewTickets.complete(ticket.token, pdf);
     if (!completed) { res.status(503).end(); return; }
     res.json({
@@ -807,24 +911,35 @@ app.post('/api/customer/bookings/:id/contract-link', requireClientSession, async
   }
 });
 
-app.get('/api/customer/contracts/:token/status', (req: Request, res: Response) => {
+app.get('/api/customer/contracts/:token/status', requireClientSession, (req: AuthenticatedRequest, res: Response) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.json(contractViewTickets.getStatus(String(req.params['token'] ?? '')));
+  const ticket = String(req.params['token'] ?? '');
+  const key = crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex');
+  if (!contractViewTickets.belongsTo(ticket, req.portalSession!.clientId, key)) { res.json({status: 'missing'}); return; }
+  res.json(contractViewTickets.getStatus(ticket));
 });
 
-app.get('/api/customer/contracts/:token', (req: Request, res: Response) => {
+app.get('/api/customer/contracts/:token', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  const pdf = contractViewTickets.read(String(req.params['token'] ?? ''));
+  const ticket = String(req.params['token'] ?? '');
+  const key = crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex');
+  const bookingId = contractViewTickets.bookingFor(ticket, req.portalSession!.clientId, key);
+  const pdf = bookingId ? contractViewTickets.read(ticket) : null;
   if (!pdf) {
     res.status(404).type('text/plain; charset=utf-8').send('Ссылка на договор истекла. Откройте договор заново из личного кабинета.');
     return;
   }
+  try {
+    const identity = customerIdentity(req)!;
+    const overview = await loadCustomerOverview(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
+    if (!overview.bookings.some(booking => booking.id === bookingId) || !verifySessionToken(req.portalSessionToken!)) { res.status(404).end(); return; }
+  } catch { res.status(503).end(); return; }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'inline; filename="contract.pdf"');
   res.send(pdf);

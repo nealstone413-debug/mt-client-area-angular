@@ -2,6 +2,16 @@ import {describe, expect, it} from 'vitest';
 import {ContractViewTickets} from './contract-view-tickets';
 
 describe('ContractViewTickets', () => {
+  it('binds a ticket to the originating session and booking', () => {
+    const store = new ContractViewTickets();
+    const ticket = store.begin('crm:1:2', undefined, Date.now(), 'session-a', '15');
+    expect(store.belongsTo(ticket.token, 'crm:1:2', 'session-a')).toBe(true);
+    expect(store.belongsTo(ticket.token, 'crm:1:2', 'session-b')).toBe(false);
+    expect(store.belongsTo(ticket.token, 'crm:1:3', 'session-a')).toBe(false);
+    expect(store.bookingFor(ticket.token, 'crm:1:2', 'session-a')).toBe('15');
+    store.revokeForClient('crm:1:2');
+    expect(store.belongsTo(ticket.token, 'crm:1:2', 'session-a')).toBe(false);
+  });
   it('tracks pending -> ready lifecycle with client-provided high-entropy token', () => {
     const store = new ContractViewTickets(60_000, 10, 90_000, 30_000);
     const requested = 'a'.repeat(43);

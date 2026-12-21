@@ -2219,10 +2219,14 @@ export class CustomerOverviewView {
             retryDelayMs = 1_000;
             this.applyChatSnapshot(bookingId, generation, data);
           },
+          onSessionExpired: () => {
+            if (!disposed && generation === this.chatGeneration) this.logoutRequested.emit();
+          },
           onError: (status) => {
             if (disposed || generation !== this.chatGeneration) return;
             streamConnected = false;
             if (status === 404 || status === 401 || status === 403) {
+              if (status === 401) { this.logoutRequested.emit(); return; }
               if (!this.chatHasLoaded) this.chatState.set('unavailable');
               return;
             }

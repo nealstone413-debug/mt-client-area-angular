@@ -62,18 +62,25 @@ export class Bitrix24Service {
     const legacy = this.restoreSession();
     const request = legacy
       ? this.http.post<{expiresAt: string; cacheScope?: string}>('/api/auth/upgrade', {}, {headers: new HttpHeaders({Authorization: `Bearer ${legacy}`})}).pipe(
-          catchError(() => this.http.get<{expiresAt: string; cacheScope?: string}>('/api/auth/current')),
+          catchError((error: unknown) => (error as {status?: number})?.status === 401
+            ? this.http.get<{expiresAt: string; cacheScope?: string}>('/api/auth/current') : throwError(() => error)),
         )
       : this.http.get<{expiresAt: string; cacheScope?: string}>('/api/auth/current');
     return request.pipe(
       tap((session) => this.saveCookieSession(session?.cacheScope)),
       switchMap(() => of(true)),
-      catchError(() => {
+      catchError((error: unknown) => {
+        if ((error as {status?: number})?.status !== 401) return throwError(() => error);
         this.sessionCacheScope.set(null);
         clearCustomerSwrSnapshot();
         return of(false);
       }),
     );
+  }
+
+  checkCurrentSession(): Observable<{expiresAt: string}> {
+    const token = this.sessionToken();
+    return this.http.get<{expiresAt: string}>('/api/auth/current', {headers: token ? this.buildAuthHeaders(token) : new HttpHeaders()});
   }
 
   private buildAuthHeaders(token: string): HttpHeaders {
@@ -184,6 +191,7 @@ export class Bitrix24Service {
     handlers: {
       onOpen?: () => void;
       onSync: (data: {messages: CustomerChatMessage[]; manager: {fullName: string; position: string; photoUrl: string | null} | null}) => void;
+      onSessionExpired?: () => void;
       onError?: (status: number | null) => void;
     },
   ): () => void {
@@ -227,6 +235,7 @@ export class Bitrix24Service {
             if (line.startsWith('event:')) eventType = line.slice(6).trim();
             else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
           }
+          if (eventType === 'session-expired') { handlers.onSessionExpired?.(); controller.abort(); return; }
           if (eventType !== 'sync' || !dataLines.length) return;
           try {
             const parsed = JSON.parse(dataLines.join('\n')) as {
@@ -300,10 +309,10 @@ export class Bitrix24Service {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<{challengeId: string}>('/api/customer/profile/email-code', {email}, {headers: this.buildAuthHeaders(token)})));
   }
 
-  updateCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Observable<{fullName: string; phone: string; email: string}> {
+  updateCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Observable<{fullName: string; phone: string; email: string; sessionRenewed?: boolean}> {
     return this.ensureAuthenticated().pipe(
-      switchMap((token) => this.http.put<{fullName: string; phone: string; email: string}>('/api/customer/profile', profile, {headers: this.buildAuthHeaders(token)})),
-      tap(() => this.invalidateCustomerCaches()),
+      switchMap((token) => this.http.put<{fullName: string; phone: string; email: string; sessionRenewed?: boolean}>('/api/customer/profile', profile, {headers: this.buildAuthHeaders(token)})),
+      tap(result => { if (result.sessionRenewed) this.saveCookieSession(this.sessionCacheScope() ?? undefined); this.invalidateCustomerCaches(); }),
     );
   }
 
@@ -466,6 +475,14 @@ export class Bitrix24Service {
         this.clearSession();
         this.connectionStatus.set(null);
       }),
+    );
+  }
+
+  logoutAll(): Observable<{ok: boolean}> {
+    const token = this.sessionToken();
+    if (!token) return of({ok: true});
+    return this.http.post<{ok: boolean}>('/api/auth/logout-all', {}, {headers: this.buildAuthHeaders(token)}).pipe(
+      tap(() => this.clearSession()),
     );
   }
 

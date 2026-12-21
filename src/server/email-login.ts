@@ -19,13 +19,13 @@ export class EmailLogin {
     });
   }
 
-  async verify(challengeId: string, code: string): Promise<CrmIdentity | null> {
+  async verify(challengeId: string, code: string): Promise<(CrmIdentity & {method: 'email'; destination: string}) | null> {
     const bound = this.challenges.verify(challengeId, code);
     if (!bound) return null;
     const parsed = JSON.parse(bound) as {email: string; identity: CrmIdentity | null};
     if (!parsed.identity) return null;
     const current = await this.find(parsed.email);
     if (!current || current.accountId !== parsed.identity.accountId || current.contactId !== parsed.identity.contactId) return null;
-    return current;
+    return {...current, method: 'email', destination: parsed.email};
   }
 }

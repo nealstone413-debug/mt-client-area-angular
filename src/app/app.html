@@ -1,4 +1,10 @@
-@if (isPaymentReturn()) {
+@if (sessionCheckError()) {
+  <div role="alert" class="min-h-dvh flex flex-col items-center justify-center gap-6 px-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+    <app-megapolus-logo [height]="44" />
+    <p>Не удалось проверить доступ к кабинету. Попробуйте позже.</p>
+    <button type="button" mat-flat-button (click)="checkSession()">Повторить</button>
+  </div>
+} @else if (isPaymentReturn()) {
   @defer {
     <app-payment-return
       [authState]="paymentReturnAuthState()"
@@ -480,9 +486,10 @@
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Телефон</mat-label>
-            <input matInput type="tel" autocomplete="tel" formControlName="phone" />
+            <input matInput type="tel" autocomplete="tel" formControlName="phone" readonly />
             <mat-error>Укажите телефон (до 32 символов)</mat-error>
           </mat-form-field>
+          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Чтобы изменить номер телефона, обратитесь к вашему менеджеру.</p>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Email</mat-label>
             <input matInput type="email" autocomplete="email" formControlName="email" />
@@ -517,6 +524,7 @@
             </div>
           }
           @if (accountError()) { <p role="alert" class="text-base font-medium text-[var(--md-sys-color-error)] m3-content-reveal">{{ accountError() }}</p> }
+          <button type="button" mat-button (click)="logout(true)" [disabled]="accountSubmitting() || codeRequesting()">Выйти на всех устройствах</button>
           <div class="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"

@@ -9,7 +9,7 @@ describe('EmailLogin', () => {
     const login = new EmailLogin(new OtpChallenges(), find, async (_email, code) => { delivered = code; });
     const challenge = await login.request(' Client@Example.com ', 'ip');
     expect(find).toHaveBeenCalledWith('client@example.com');
-    await expect(login.verify(challenge, delivered)).resolves.toEqual({accountId: '12', contactId: '34'});
+    await expect(login.verify(challenge, delivered)).resolves.toEqual({accountId: '12', contactId: '34', method: 'email', destination: 'client@example.com'});
     await expect(login.verify(challenge, delivered)).resolves.toBeNull();
   });
 
