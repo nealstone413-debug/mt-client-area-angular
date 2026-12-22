@@ -143,6 +143,12 @@ export class PortalStore {
     this.client.update((client) => client ? {...client, ...updated, shortName: updated.fullName, ...(profile.avatar !== undefined ? {avatarUrl: profile.avatar ?? undefined} : {})} : null);
     this.notify('Профиль сохранён');
   }
+  async confirmCustomerPhone(operationId: string, challengeId: string, code: string): Promise<string> {
+    const updated = await firstValueFrom(this.bitrix24.confirmProfilePhoneCode(operationId, challengeId, code));
+    this.client.update(client => client ? {...client, phone: updated.phone} : null);
+    this.notify('Номер телефона подтверждён');
+    return updated.phone;
+  }
 
   navigate(section: PortalSection, tourId?: string): void {
     this.activeSection.set(section);

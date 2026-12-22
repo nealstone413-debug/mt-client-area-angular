@@ -486,10 +486,29 @@
           </mat-form-field>
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Телефон</mat-label>
-            <input matInput type="tel" autocomplete="tel" formControlName="phone" readonly />
+            <input matInput type="tel" autocomplete="tel" formControlName="phone" [readonly]="!!phoneChallenge() || codeRequesting() || accountSubmitting()" />
             <mat-error>Укажите телефон (до 32 символов)</mat-error>
           </mat-form-field>
-          <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Чтобы изменить номер телефона, обратитесь к вашему менеджеру.</p>
+          @if (phoneChanged()) {
+            <div class="space-y-4 m3-content-reveal">
+              <p class="text-sm text-[var(--md-sys-color-on-surface-variant)]">Для изменения номера подтвердите его кодом из SMS.</p>
+              @if (!phoneChallenge()) {
+                <button mat-button type="button" (click)="requestPhoneCode()" [disabled]="codeRequesting() || accountSubmitting() || accountForm.controls.phone.invalid">
+                  @if (codeRequesting()) { <app-inline-loader [size]="16" label="Отправка кода" [decorative]="true" /> <span>Отправляем код…</span> } @else { Получить код }
+                </button>
+              } @else {
+                <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+                  <mat-label>Код из SMS</mat-label>
+                  <input matInput type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [formControl]="phoneCode" />
+                  <mat-error>Введите шестизначный код</mat-error>
+                </mat-form-field>
+                <div class="flex flex-wrap gap-2">
+                  <button mat-button type="button" (click)="confirmPhoneCode()" [disabled]="codeRequesting() || accountSubmitting() || !phoneCode.value || phoneCode.invalid">Подтвердить номер</button>
+                  <button mat-button type="button" (click)="cancelPhoneCode()" [disabled]="codeRequesting() || accountSubmitting()">Отменить запрос</button>
+                </div>
+              }
+            </div>
+          }
           <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
             <mat-label>Email</mat-label>
             <input matInput type="email" autocomplete="email" formControlName="email" />

@@ -79,8 +79,11 @@ export class App {
   readonly accountError = signal<string | null>(null);
   readonly emailChallengeId = signal<string | null>(null);
   readonly emailCode = new FormControl('', {nonNullable: true, validators: [Validators.pattern(/^\d{6}$/)]});
+  readonly phoneChallenge = signal<{operationId: string; challengeId: string} | null>(null);
+  readonly phoneCode = new FormControl('', {nonNullable: true, validators: [Validators.pattern(/^\d{6}$/)]});
   readonly avatarChanged = signal(false);
   private originalEmail = '';
+  private originalPhone = '';
   private returnAfterLogin = false;
   private accountCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -96,7 +99,9 @@ export class App {
     const destroyRef = inject(DestroyRef);
     this.accountForm.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     this.emailCode.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
+    this.phoneCode.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     this.accountForm.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => { this.emailChallengeId.set(null); this.emailCode.reset(''); });
+    this.accountForm.controls.phone.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => { this.phoneChallenge.set(null); this.phoneCode.reset(''); });
     destroyRef.onDestroy(() => this.clearAccountCloseTimer());
     afterNextRender(() => {
       const normalizedPath = window.location.pathname.replace(/\/+$/, '');
@@ -208,8 +213,11 @@ export class App {
     this.accountModalClosing.set(false);
     this.accountForm.reset({fullName: client.fullName, phone: client.phone, email: client.email});
     this.originalEmail = client.email.trim().toLowerCase();
+    this.originalPhone = client.phone.trim();
     this.emailChallengeId.set(null);
     this.emailCode.reset('');
+    this.phoneChallenge.set(null);
+    this.phoneCode.reset('');
     this.avatarChanged.set(false);
     this.avatarPreview.set(client.avatarUrl ?? null);
     this.codeRequesting.set(false);
@@ -239,6 +247,11 @@ export class App {
 
   closeAccountModal(force = false): void {
     if ((!force && (this.accountSubmitting() || this.codeRequesting())) || !this.showAccountModal() || this.accountModalClosing()) return;
+    const pendingPhone = this.phoneChallenge();
+    if (pendingPhone) {
+      this.phoneChallenge.set(null);
+      void firstValueFrom(this.api.cancelProfilePhoneCode(pendingPhone.operationId)).catch(() => undefined);
+    }
     this.accountModalClosing.set(true);
     this.clearAccountCloseTimer();
     this.accountCloseTimer = setTimeout(() => {
@@ -283,6 +296,7 @@ export class App {
     this.accountError.set(null);
     try {
       const emailChanged = values.email.trim().toLowerCase() !== this.originalEmail;
+      if (this.phoneChanged()) { this.accountError.set('Подтвердите новый номер кодом из SMS.'); return; }
       if (emailChanged && (!this.emailChallengeId() || !/^\d{6}$/.test(this.emailCode.value))) {
         this.accountError.set('Подтвердите новый email кодом из письма.');
         return;
@@ -305,6 +319,35 @@ export class App {
 
   emailChanged(): boolean {
     return this.accountForm.controls.email.value.trim().toLowerCase() !== this.originalEmail;
+  }
+  phoneChanged(): boolean { return this.accountForm.controls.phone.value.trim() !== this.originalPhone; }
+
+  async requestPhoneCode(): Promise<void> {
+    if (this.accountSubmitting() || this.codeRequesting() || this.accountForm.controls.phone.invalid) return;
+    this.codeRequesting.set(true); this.accountError.set(null);
+    try { this.phoneChallenge.set(await firstValueFrom(this.api.requestProfilePhoneCode(this.accountForm.controls.phone.value.trim()))); this.phoneCode.reset(''); }
+    catch (error: unknown) { const message = (error as {error?: {error?: unknown}})?.error?.error; this.accountError.set(typeof message === 'string' ? message : 'Не удалось отправить код. Попробуйте позже.'); }
+    finally { this.codeRequesting.set(false); }
+  }
+  async confirmPhoneCode(): Promise<void> {
+    const challenge = this.phoneChallenge();
+    if (!challenge || !/^\d{6}$/.test(this.phoneCode.value) || this.accountSubmitting() || this.codeRequesting()) return;
+    this.codeRequesting.set(true); this.accountError.set(null);
+    try {
+      const phone = await this.store.confirmCustomerPhone(challenge.operationId, challenge.challengeId, this.phoneCode.value);
+      this.originalPhone = phone; this.accountForm.controls.phone.setValue(phone); this.phoneChallenge.set(null); this.phoneCode.reset('');
+      // Email verification was bound to the session that has just been replaced.
+      this.emailChallengeId.set(null); this.emailCode.reset('');
+    } catch (error: unknown) { const message = (error as {error?: {error?: unknown}})?.error?.error; this.accountError.set(typeof message === 'string' ? message : 'Не удалось подтвердить номер. Попробуйте позже.'); }
+    finally { this.codeRequesting.set(false); }
+  }
+  async cancelPhoneCode(): Promise<void> {
+    const challenge = this.phoneChallenge();
+    if (!challenge || this.accountSubmitting() || this.codeRequesting()) return;
+    this.codeRequesting.set(true); this.accountError.set(null);
+    try { await firstValueFrom(this.api.cancelProfilePhoneCode(challenge.operationId)); this.phoneChallenge.set(null); this.phoneCode.reset(''); }
+    catch (error: unknown) { const message = (error as {error?: {error?: unknown}})?.error?.error; this.accountError.set(typeof message === 'string' ? message : 'Не удалось отменить запрос. Попробуйте позже.'); }
+    finally { this.codeRequesting.set(false); }
   }
 
   async requestProfileCode(): Promise<void> {

@@ -308,6 +308,15 @@ export class Bitrix24Service {
   requestProfileEmailCode(email: string): Observable<{challengeId: string}> {
     return this.ensureAuthenticated().pipe(switchMap((token) => this.http.post<{challengeId: string}>('/api/customer/profile/email-code', {email}, {headers: this.buildAuthHeaders(token)})));
   }
+  requestProfilePhoneCode(phone: string): Observable<{operationId: string; challengeId: string}> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<{operationId: string; challengeId: string}>('/api/customer/profile/phone-code', {phone}, {headers: this.buildAuthHeaders(token)})));
+  }
+  confirmProfilePhoneCode(operationId: string, challengeId: string, code: string): Observable<{phone: string; sessionRenewed: boolean}> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<{phone: string; sessionRenewed: boolean}>('/api/customer/profile/phone-confirm', {operationId, challengeId, code}, {headers: this.buildAuthHeaders(token)})), tap(result => { if (result.sessionRenewed) this.saveCookieSession(this.sessionCacheScope() ?? undefined); this.invalidateCustomerCaches(); }));
+  }
+  cancelProfilePhoneCode(operationId: string): Observable<void> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<void>('/api/customer/profile/phone-cancel', {operationId}, {headers: this.buildAuthHeaders(token)})));
+  }
 
   updateCustomerProfile(profile: {fullName: string; phone: string; email: string; avatar?: string | null; challengeId?: string; code?: string}): Observable<{fullName: string; phone: string; email: string; sessionRenewed?: boolean}> {
     return this.ensureAuthenticated().pipe(

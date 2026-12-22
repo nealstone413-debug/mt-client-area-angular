@@ -13,7 +13,7 @@ describe('SMS login', () => {
     expect(normalizeLoginPhone('abc')).toBeNull();
   });
 
-  it('requires one linked account and exactly the requested destination phone', async () => {
+  it('requires one linked account and its login phone among the contact numbers', async () => {
     let extraPhone = false;
     const fetcher: typeof fetch = async (input) => {
       const url = new URL(String(input));
@@ -23,15 +23,18 @@ describe('SMS login', () => {
     };
     await expect(findAccountByPhone('key', '+7 999 123 45 67', fetcher)).resolves.toEqual(identity);
     extraPhone = true;
-    await expect(findAccountByPhone('key', '+79991234567', fetcher)).resolves.toBeNull();
+    await expect(findAccountByPhone('key', '+79991234567', fetcher)).resolves.toEqual(identity);
+    await expect(findAccountByPhone('key', '+79990000000', fetcher)).resolves.toBeNull();
   });
 
   it('uses a one-time code and rechecks identity at verification', async () => {
     let sent = '';
     const find = vi.fn(async () => identity as typeof identity | null);
-    const login = new SmsLogin(new OtpChallenges(), find, async (_id, code) => { sent = code; });
+    let destination = '';
+    const login = new SmsLogin(new OtpChallenges(), find, async (_id, code, phone) => { sent = code; destination = phone; });
     const id = await login.request('89991234567', 'ip');
     expect(sent).toMatch(/^\d{6}$/);
+    expect(destination).toBe('+79991234567');
     await expect(login.verify(id, sent)).resolves.toEqual({...identity, method: 'phone', destination: '+79991234567'});
     await expect(login.verify(id, sent)).resolves.toBeNull();
     const another = await login.request('89991234567', 'ip');

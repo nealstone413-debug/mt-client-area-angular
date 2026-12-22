@@ -8,14 +8,14 @@ interface SmsChallenges {
 export class SmsLogin {
   constructor(private readonly challenges: SmsChallenges,
     private readonly find: (phone: string) => Promise<CrmIdentity | null>,
-    private readonly deliver: (identity: CrmIdentity, code: string) => Promise<void>) {}
+    private readonly deliver: (identity: CrmIdentity, code: string, phone: string) => Promise<void>) {}
 
   async request(phone: string, ip: string): Promise<string> {
     const normalized = normalizeLoginPhone(phone);
     if (!normalized) throw new Error('INVALID_PHONE');
     const identity = await this.find(normalized);
     return this.challenges.issue(JSON.stringify({phone: normalized, identity}), ip, async code => {
-      if (identity) await this.deliver(identity, code);
+      if (identity) await this.deliver(identity, code, normalized);
     });
   }
 

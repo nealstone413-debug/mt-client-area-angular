@@ -13,7 +13,7 @@ export function normalizeLoginPhone(value: string): string | null {
   return /^[1-9]\d{9,14}$/.test(digits) ? `+${digits}` : null;
 }
 
-/** Reject ambiguous contacts, multiple destination phones and ambiguous account links. */
+/** Match one contact and account; multiple phone numbers require explicitly addressed delivery. */
 export async function findAccountByPhone(apiKey: string, phone: string, request: typeof fetch = fetch): Promise<CrmIdentity | null> {
   if (!apiKey) throw new Error('CRM_NOT_CONFIGURED');
   const normalized = normalizeLoginPhone(phone);
@@ -35,7 +35,7 @@ export async function findAccountByPhone(apiKey: string, phone: string, request:
   if (!contact || typeof contact !== 'object' || !('id' in contact) || String(contact.id) !== contactId || !('fm' in contact) || !Array.isArray(contact.fm)) return null;
   const numbers = contact.fm.filter((item: unknown) => item && typeof item === 'object' && 'typeId' in item && item.typeId === 'PHONE')
     .map((item: {value?: unknown}) => typeof item.value === 'string' ? normalizeLoginPhone(item.value) : null);
-  if (!numbers.length || numbers.some((number: string | null) => number !== normalized)) return null;
+  if (!numbers.includes(normalized)) return null;
   const accounts = await get('/v1/items/1048', {'filter[contactId]': contactId, select: 'id,contactId,contactIds,ufCrm71Phone', limit: '3'});
   if (!Array.isArray(accounts.data) || accounts.data.length !== 1 || accounts.meta?.hasMore !== false) return null;
   const account = accounts.data[0];

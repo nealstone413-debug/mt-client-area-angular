@@ -11,7 +11,13 @@ import {isAbsolute, resolve, sep} from 'node:path';
 import {join} from 'node:path';
 import {EmailLogin} from './server/email-login';
 import {findAccountByEmail, findAccountByPhone, normalizeLoginPhone} from './server/crm-account';
-import {SmsLogin, startSmsWorkflow} from './server/sms-login';
+import {SmsLogin} from './server/sms-login';
+import {PhoneChangeCrm} from './server/phone-change-crm';
+import {PhoneChangeStore} from './server/phone-change-store';
+import {PhoneChangeStart} from './server/phone-change-start';
+import {PhoneChangeRecovery} from './server/phone-change-recovery';
+import {authorityWithPendingPhone} from './server/phone-change-authority';
+import {finishPhoneChange} from './server/phone-change-account';
 import {SmsChallenges} from './server/sms-challenges';
 import {OtpChallenges} from './server/otp-challenges';
 import {getVibeMailConfig, sendOtpEmail} from './server/vibe-mail';
@@ -74,6 +80,9 @@ function getSessionCookieOptions(req: Request) {
 // In production keep revocation and active sessions on the persistent volume.
 const sessionDbPath = process.env['OPENLINE_DB_PATH'];
 const activeSessions = new SessionStore(sessionDbPath && isAbsolute(sessionDbPath) ? `${sessionDbPath}.sessions` : ':memory:');
+const phoneChangePath = resolvePaymentDbPath({PAYMENT_DB_PATH: sessionDbPath ? `${sessionDbPath}.phone-change` : ''});
+const phoneChangeSecret = process.env['SMS_OTP_SECRET'] || process.env['VIBE_API_KEY'] || '';
+const phoneChangeStore = phoneChangeSecret && (process.env['NODE_ENV'] !== 'production' || phoneChangePath !== ':memory:') ? new PhoneChangeStore(phoneChangePath, phoneChangeSecret) : null;
 const emailLogin = new EmailLogin(
   new OtpChallenges(),
   (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
@@ -88,7 +97,11 @@ function getSmsLogin(): SmsLogin {
   if (process.env['NODE_ENV'] === 'production' && path === ':memory:') throw new Error('SMS_STORAGE_NOT_CONFIGURED');
   smsLogin = new SmsLogin(new SmsChallenges(path, secret),
     phone => findAccountByPhone(process.env['VIBE_API_KEY'] ?? '', phone),
-    (identity, code) => startSmsWorkflow(process.env['VIBE_API_KEY'] ?? '', identity, code));
+    async (identity, code, phone) => {
+      const runtime = await getOpenLineService();
+      if (!runtime?.oauth) throw new Error('SMS_NOT_CONFIGURED');
+      await new PhoneChangeCrm(() => runtime.oauth!.getAccessToken()).sendCode(identity.accountId, identity.contactId, phone, code, 'login');
+    });
   return smsLogin;
 }
 const profileEmailChallenges = new OtpChallenges();
@@ -170,6 +183,46 @@ async function initializeOpenLineService(): Promise<OpenLineRuntime | null> {
     return {chat, oauth, applicationToken: appToken, memberId};
   } catch { return null; }
 }
+interface PhoneChangeRuntime {crm: PhoneChangeCrm; start: PhoneChangeStart; recovery: PhoneChangeRecovery}
+let phoneChangeRuntime: PhoneChangeRuntime | null = null;
+let phoneChangeInitializing: Promise<PhoneChangeRuntime> | null = null;
+async function getPhoneChangeRuntime(): Promise<PhoneChangeRuntime> {
+  if (phoneChangeRuntime) return phoneChangeRuntime;
+  if (phoneChangeInitializing) return phoneChangeInitializing;
+  phoneChangeInitializing = initializePhoneChangeRuntime();
+  try { phoneChangeRuntime = await phoneChangeInitializing; return phoneChangeRuntime; }
+  finally { phoneChangeInitializing = null; }
+}
+async function initializePhoneChangeRuntime() {
+  if (!phoneChangeStore) throw new Error('PHONE_CHANGE_STORAGE_NOT_CONFIGURED');
+  const runtime = await getOpenLineService();
+  if (!runtime?.oauth) throw new Error('SMS_NOT_CONFIGURED');
+  const crm = new PhoneChangeCrm(() => runtime.oauth!.getAccessToken());
+  const recovery = new PhoneChangeRecovery(phoneChangeStore, crm);
+  const otp = new SmsChallenges(phoneChangePath === ':memory:' ? ':memory:' : `${phoneChangePath}.otp`, phoneChangeSecret);
+  return {crm, recovery, start: new PhoneChangeStart(phoneChangeStore, crm, otp, recovery)};
+}
+if (phoneChangeStore) {
+  const cleanup = async () => {
+    try {
+      if (phoneChangeStore.due(Date.now()).length) {
+        const {recovery} = await getPhoneChangeRuntime();
+        const result = await recovery.run(Date.now());
+        if (result.needsReview) {
+          const review = phoneChangeStore.due(Date.now()).map(item => ({operationId: item.id, accountId: item.accountId, contactId: item.contactId, state: item.state}));
+          console.warn('Phone change cleanup requires review:', review);
+        }
+        if (result.cleaned) sessionAuthority.invalidate();
+      }
+      for (const pending of phoneChangeStore.verified()) {
+        try { await completeVerifiedPhoneChange(pending.id); }
+        catch { console.warn('Verified phone change requires retry'); }
+      }
+    } catch { console.warn('Phone change cleanup unavailable'); }
+  };
+  const timer = setInterval(() => { void cleanup(); }, 60000); timer.unref();
+  setImmediate(() => { void cleanup(); });
+}
 const contractViewTickets = new ContractViewTickets();
 const sessionAuthority = new SessionAuthority(getSessionSigningKey, (account, contact) =>
   readSessionAuthority(process.env['VIBE_API_KEY'] ?? '', account, contact));
@@ -246,10 +299,17 @@ async function checkSessionAuthority(token: string, force = false): Promise<'val
   // Sessions issued before authority binding cannot establish which credentials were verified.
   if (!expected) { activeSessions.delete(token); return 'invalid'; }
   try {
-    const current = await sessionAuthority.current(match[1], match[2], force);
+    const pending = phoneChangeStore?.getForContact(match[2]) ?? null;
+    const current = await sessionAuthority.current(match[1], match[2], force || !!pending);
     if (!verifySessionToken(token)) return 'invalid';
     const currentBinding = current ? sessionAuthority.binding(session.clientId, current) : null;
     if (!currentBinding || currentBinding !== expected) {
+      if (current && pending && pending.accountId === match[1]) {
+        if (pending.state === 'reserved' || pending.state === 'cleanup' || (pending.state === 'added' && pending.expiresAt <= Date.now())) return 'unavailable';
+        const sessionHash = crypto.createHash('sha256').update(token).digest('hex');
+        const candidate = authorityWithPendingPhone(current, pending, match[1], match[2], pending.sessionHash ?? '', expected, snapshot => sessionAuthority.binding(session.clientId, snapshot), Date.now());
+        if (candidate) return pending.sessionHash === sessionHash ? 'valid' : 'unavailable';
+      }
       if (currentBinding) activeSessions.deleteSubjectExceptBinding(subject, currentBinding);
       else activeSessions.deleteSubject(subject);
       sessionAuthority.invalidate();
@@ -414,7 +474,7 @@ app.post('/api/auth/phone/verify', async (req: Request, res: Response) => {
     const clientId = `crm:${identity.accountId}:${identity.contactId}`;
     const snapshot = await sessionAuthority.current(identity.accountId, identity.contactId, true);
     const phoneMethods = snapshot?.contactMethods.filter(method => method.startsWith('PHONE:')) ?? [];
-    if (!snapshot || snapshot.phone !== identity.destination || !phoneMethods.length || phoneMethods.some(method => method !== `PHONE:${identity.destination}`)) {
+    if (!snapshot || snapshot.phone !== identity.destination || !phoneMethods.includes(`PHONE:${identity.destination}`)) {
       res.status(401).json({error: 'Данные для входа изменились. Запросите новый код.'}); return;
     }
     const session = signSessionToken(clientId, snapshot);
@@ -492,6 +552,43 @@ async function ensureEmailAvailable(email: string): Promise<void> {
   if (typeof result !== 'object' || !result || !('success' in result) || result.success !== true || !('data' in result) || !Array.isArray(result.data) || !('meta' in result) || typeof result.meta !== 'object' || !result.meta || !('hasMore' in result.meta) || result.meta.hasMore !== false) throw new Error('CRM_UNAVAILABLE');
   if (result.data.length) throw new Error('EMAIL_UNAVAILABLE');
 }
+async function ensurePhoneAvailable(phone: string, allowedContact?: string): Promise<void> {
+  const url = new URL('https://vibecode.bitrix24.tech/v1/contacts');
+  url.searchParams.set('filter[phone]', phone); url.searchParams.set('select', 'id'); url.searchParams.set('limit', '3');
+  const response = await fetch(url, {headers: {'X-Api-Key': process.env['VIBE_API_KEY'] ?? '', 'X-Crm-Api': 'v2'}, signal: AbortSignal.timeout(15000), redirect: 'error'});
+  if (!response.ok) throw new Error('CRM_UNAVAILABLE');
+  const result: unknown = await response.json();
+  if (!result || typeof result !== 'object' || !('success' in result) || result.success !== true || !('data' in result) || !Array.isArray(result.data) || !('meta' in result) || !result.meta || typeof result.meta !== 'object' || !('hasMore' in result.meta) || result.meta.hasMore !== false) throw new Error('CRM_UNAVAILABLE');
+  if (allowedContact ? result.data.length !== 1 || String(result.data[0]?.id) !== allowedContact : result.data.length !== 0) throw new Error('PHONE_UNAVAILABLE');
+}
+const phoneCompletionJobs = new Map<string, Promise<AuthoritySnapshot>>();
+function completeVerifiedPhoneChange(operationId: string): Promise<AuthoritySnapshot> {
+  const existing = phoneCompletionJobs.get(operationId);
+  if (existing) return existing;
+  const job = (async () => {
+    const pending = phoneChangeStore?.get(operationId);
+    if (!pending || pending.state !== 'verified' || !pending.crmValueId || !pending.previousPhone || !pending.expectedBinding || !pending.sessionHash) throw new Error('PHONE_CHANGE_CRM_CONFLICT');
+    const clientId = `crm:${pending.accountId}:${pending.contactId}`;
+    sessionAuthority.invalidate();
+    const current = await sessionAuthority.current(pending.accountId, pending.contactId, true);
+    if (!current || !authorityWithPendingPhone(current, pending, pending.accountId, pending.contactId, pending.sessionHash, pending.expectedBinding, snapshot => sessionAuthority.binding(clientId, snapshot), Date.now())) throw new Error('PHONE_CHANGE_CRM_CONFLICT');
+    const runtime = await getPhoneChangeRuntime();
+    const phones = await runtime.crm.phones(pending.contactId);
+    if (!phones.some(item => item.id === pending.crmValueId && item.value === pending.phone && item.valueTypeId === pending.valueTypeId)) throw new Error('PHONE_CHANGE_CRM_CONFLICT');
+    await ensurePhoneAvailable(pending.phone, pending.contactId);
+    await finishPhoneChange(process.env['VIBE_API_KEY'] ?? '', pending.accountId, pending.contactId, pending.previousPhone, pending.phone);
+    sessionAuthority.invalidate();
+    const result = await sessionAuthority.current(pending.accountId, pending.contactId, true);
+    if (!result || result.phone !== pending.phone || !result.contactMethods.includes(`PHONE:${pending.phone}`) || !authorityWithPendingPhone(result, pending, pending.accountId, pending.contactId, pending.sessionHash, pending.expectedBinding, snapshot => sessionAuthority.binding(clientId, snapshot), Date.now())) throw new Error('PHONE_CHANGE_CRM_OUTCOME_UNKNOWN');
+    contractViewTickets.revokeForClient(clientId);
+    customerCache.invalidateProfile(pending.accountId, pending.contactId);
+    phoneChangeStore!.remove(operationId);
+    return result;
+  })();
+  phoneCompletionJobs.set(operationId, job);
+  void job.finally(() => { if (phoneCompletionJobs.get(operationId) === job) phoneCompletionJobs.delete(operationId); }).catch(() => undefined);
+  return job;
+}
 
 app.get('/api/customer/profile/avatar', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
   const identity = customerIdentity(req);
@@ -537,6 +634,69 @@ app.post('/api/customer/profile/email-code', requireClientSession, async (req: A
     if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
     res.status(503).json({error: 'Не удалось отправить код. Попробуйте позже.'});
   }
+});
+
+app.post('/api/customer/profile/phone-code', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req), raw: unknown = req.body?.phone;
+  const phone = typeof raw === 'string' ? normalizeLoginPhone(raw) : null;
+  if (!identity) { res.status(403).end(); return; }
+  if (!phone) { res.status(400).json({error: 'Укажите корректный телефон.'}); return; }
+  try {
+    const profile = await readCustomerProfile(process.env['VIBE_API_KEY'] ?? '', identity[1], identity[2]);
+    const previousPhone = normalizeLoginPhone(profile.phone);
+    if (!previousPhone || previousPhone === phone) { res.status(400).json({error: 'Укажите новый номер телефона.'}); return; }
+    await ensurePhoneAvailable(phone);
+    const runtime = await getPhoneChangeRuntime();
+    const expectedBinding = activeSessions.binding(req.portalSessionToken!, sessionAuthority.subject(req.portalSession!.clientId));
+    if (!expectedBinding) throw new Error('PHONE_CHANGE_SESSION_INVALID');
+    const result = await runtime.start.request({accountId: identity[1], contactId: identity[2], phone, previousPhone, expectedBinding, sessionHash: crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex'), ip: req.socket.remoteAddress ?? 'unknown'});
+    sessionAuthority.invalidate();
+    res.setHeader('Cache-Control', 'no-store'); res.json(result);
+  } catch (error) {
+    sessionAuthority.invalidate();
+    if (error instanceof Error && ['PHONE_UNAVAILABLE', 'PHONE_CHANGE_ALREADY_PENDING', 'PHONE_CHANGE_ALREADY_EXISTS'].includes(error.message)) { res.status(409).json({error: 'Номер уже используется или ожидает подтверждения.'}); return; }
+    if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
+    res.status(503).json({error: 'Не удалось отправить код. Попробуйте позже.'});
+  }
+});
+
+app.post('/api/customer/profile/phone-confirm', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req); const {operationId, challengeId, code} = req.body ?? {};
+  if (!identity) { res.status(403).end(); return; }
+  if (typeof operationId !== 'string' || typeof challengeId !== 'string' || typeof code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(operationId) || !/^[A-Za-z0-9_-]{43}$/.test(challengeId) || !/^\d{6}$/.test(code)) { res.status(400).json({error: 'Проверьте код и повторите попытку.'}); return; }
+  try {
+    if (!phoneChangeStore) throw new Error('PHONE_CHANGE_STORAGE_NOT_CONFIGURED');
+    const sessionHash = crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex');
+    const runtime = await getPhoneChangeRuntime();
+    let pending = phoneChangeStore.get(operationId);
+    if (!pending || pending.accountId !== identity[1] || pending.contactId !== identity[2] || pending.sessionHash !== sessionHash) { res.status(400).json({error: 'Запрос подтверждения не найден.'}); return; }
+    if (pending.state === 'added' && !runtime.start.verify(operationId, challengeId, code, sessionHash)) { res.status(400).json({error: 'Код неверен или срок его действия истёк.'}); return; }
+    pending = phoneChangeStore.get(operationId);
+    if (!pending || pending.state !== 'verified' || !pending.crmValueId || !pending.previousPhone) throw new Error('PHONE_CHANGE_CRM_CONFLICT');
+    const snapshot = await completeVerifiedPhoneChange(operationId);
+    const replacement = signSessionToken(req.portalSession!.clientId, snapshot);
+    activeSessions.deleteSubjectExceptBinding(sessionAuthority.subject(req.portalSession!.clientId), sessionAuthority.binding(req.portalSession!.clientId, snapshot));
+    res.cookie(SESSION_COOKIE, replacement.token, {...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS});
+    res.setHeader('Cache-Control', 'no-store'); res.json({phone: pending.phone, sessionRenewed: true});
+  } catch {
+    sessionAuthority.invalidate();
+    res.status(503).json({error: 'Не удалось подтвердить сохранение. Попробуйте ещё раз.'});
+  }
+});
+
+app.post('/api/customer/profile/phone-cancel', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req), operationId: unknown = req.body?.operationId;
+  if (!identity) { res.status(403).end(); return; }
+  if (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(operationId)) { res.status(400).end(); return; }
+  try {
+    const pending = phoneChangeStore?.get(operationId);
+    if (!pending || pending.accountId !== identity[1] || pending.contactId !== identity[2]) { res.status(404).end(); return; }
+    const runtime = await getPhoneChangeRuntime();
+    const cancelled = await runtime.start.cancel(operationId, crypto.createHash('sha256').update(req.portalSessionToken!).digest('hex'));
+    sessionAuthority.invalidate();
+    if (!cancelled) { res.status(404).end(); return; }
+    res.setHeader('Cache-Control', 'no-store'); res.status(204).end();
+  } catch { sessionAuthority.invalidate(); res.status(503).json({error: 'Не удалось отменить запрос. Попробуйте позже.'}); }
 });
 
 app.put('/api/customer/profile', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
