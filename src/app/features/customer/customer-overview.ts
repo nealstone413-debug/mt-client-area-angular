@@ -306,7 +306,7 @@ interface AggregatedPaymentItem {
                         <span class="truncate">Загрузка...</span>
                       } @else {
                         <mat-icon class="!text-[22px] !w-[22px] !h-[22px] shrink-0">luggage</mat-icon>
-                        <span class="truncate">Детали</span>
+                        <span class="truncate">Подробнее</span>
                       }
                     </button>
                     <button
@@ -403,7 +403,7 @@ interface AggregatedPaymentItem {
                         <app-inline-loader [size]="20" label="Загрузка деталей тура" [decorative]="true" />
                         <span class="truncate">Загрузка...</span>
                       } @else {
-                        <span class="truncate">Детали</span>
+                        <span class="truncate">Подробнее</span>
                         <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0">arrow_forward</mat-icon>
                       }
                     </button>
