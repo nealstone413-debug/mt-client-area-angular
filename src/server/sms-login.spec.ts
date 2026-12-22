@@ -54,4 +54,13 @@ describe('SMS login', () => {
     const body = JSON.parse(String(request.mock.calls[0][1]?.body));
     expect(body).toEqual({templateId: 1443, documentId: ['crm', 'Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic', 'DYNAMIC_1048_87'], parameters: {sms_code: '123456'}});
   });
+
+  it('passes a normalized destination for a future verified phone change', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(response({workflowId: 'wf'}));
+    await startSmsWorkflow('key', identity, '123456', request, '8 (999) 123-45-67');
+    const body = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(body.parameters).toEqual({sms_code: '123456', sms_phone: '+79991234567'});
+    await expect(startSmsWorkflow('key', identity, '123456', request, 'invalid')).rejects.toThrow('INVALID_PHONE');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
 });

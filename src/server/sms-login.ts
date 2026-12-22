@@ -29,11 +29,13 @@ export class SmsLogin {
   }
 }
 
-export async function startSmsWorkflow(apiKey: string, identity: CrmIdentity, code: string, request: typeof fetch = fetch): Promise<void> {
+export async function startSmsWorkflow(apiKey: string, identity: CrmIdentity, code: string, request: typeof fetch = fetch, destination?: string): Promise<void> {
   if (!apiKey || !/^[1-9]\d*$/.test(identity.accountId) || !/^\d{6}$/.test(code)) throw new Error('SMS_NOT_CONFIGURED');
+  const phone = destination === undefined ? undefined : normalizeLoginPhone(destination);
+  if (destination !== undefined && !phone) throw new Error('INVALID_PHONE');
   const response = await request('https://vibecode.bitrix24.tech/v1/workflows/start', {
     method: 'POST', headers: {'X-Api-Key': apiKey, 'Content-Type': 'application/json'},
-    body: JSON.stringify({templateId: 1443, documentId: ['crm', 'Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic', `DYNAMIC_1048_${identity.accountId}`], parameters: {sms_code: code}}),
+    body: JSON.stringify({templateId: 1443, documentId: ['crm', 'Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic', `DYNAMIC_1048_${identity.accountId}`], parameters: {sms_code: code, ...(phone ? {sms_phone: phone} : {})}}),
     signal: AbortSignal.timeout(15_000), redirect: 'error',
   });
   if (!response.ok) throw new Error('SMS_DELIVERY_FAILED');
