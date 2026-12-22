@@ -1,7 +1,7 @@
 :host { display: block; min-height: 100dvh; }
 .auth-page { min-height: 100dvh; background: var(--md-sys-color-background); color: var(--md-sys-color-on-surface); }
 .auth-header { position: relative; height: 72px; display: flex; align-items: center; justify-content: center; padding: 8px 64px; }
-.auth-theme-toggle { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 9999px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.auth-theme-toggle { position: absolute; right: 16px; top: 0; bottom: 0; margin-block: auto; width: 44px; height: 44px; border: 0; border-radius: 9999px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .auth-progress { position: absolute; inset-inline: 0; bottom: 0; z-index: 1; height: 3px; --mat-progress-bar-track-height: 3px; --mat-progress-bar-active-indicator-height: 3px; }
 .auth-layout { display: flex; flex-direction: column; }
 .auth-photo { min-height: 168px; background: url('/assets/images/tour_maldives_hero_1796379992090.jpg') center 53% / cover no-repeat; }
