@@ -32,11 +32,6 @@
                 "glob": "**/*",
                 "input": "src/assets",
                 "output": "assets"
-              },
-              {
-                "glob": "*.mjs",
-                "input": "node_modules/pdfjs-dist/build",
-                "output": "assets/pdfjs"
               }
             ],
             "styles": [
