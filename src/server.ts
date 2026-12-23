@@ -11,7 +11,7 @@ import {isAbsolute, resolve, sep} from 'node:path';
 import {join} from 'node:path';
 import {EmailLogin} from './server/email-login';
 import {findAccountByEmail, findAccountByPhone, normalizeLoginPhone} from './server/crm-account';
-import {SmsLogin, startSmsWorkflow} from './server/sms-login';
+import {SmsLogin} from './server/sms-login';
 import {PhoneChangeCrm} from './server/phone-change-crm';
 import {PhoneChangeStore} from './server/phone-change-store';
 import {PhoneChangeStart} from './server/phone-change-start';
@@ -99,13 +99,10 @@ function getSmsLogin(): SmsLogin {
     phone => findAccountByPhone(process.env['VIBE_API_KEY'] ?? '', phone),
     async (identity, code, phone) => {
       const runtime = await getOpenLineService();
-      if (runtime?.oauth) {
-        await new PhoneChangeCrm(() => runtime.oauth!.getAccessToken()).sendCode(identity.accountId, identity.contactId, phone, code, 'login');
-        return;
-      }
-      const apiKey = process.env['VIBE_API_KEY'] ?? '';
-      if (!apiKey) throw new Error('SMS_NOT_CONFIGURED');
-      await startSmsWorkflow(apiKey, identity, code, fetch, phone);
+      // Workflow 1443 selects a contact number automatically and cannot guarantee
+      // that it matches the login number when the contact has multiple phones.
+      if (!runtime?.oauth) throw new Error('SMS_NOT_CONFIGURED');
+      await new PhoneChangeCrm(() => runtime.oauth!.getAccessToken()).sendCode(identity.accountId, identity.contactId, phone, code, 'login');
     });
   return smsLogin;
 }
