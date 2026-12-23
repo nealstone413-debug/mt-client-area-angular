@@ -1597,18 +1597,6 @@ interface AggregatedPaymentItem {
                   </mat-form-field>
                 }
                 @if (chatSendError(); as message) { <p role="alert" class="text-sm text-[var(--md-sys-color-error)]">{{ message }}</p> }
-                <div class="flex items-center gap-2 overflow-x-auto pb-1">
-                  @for (prompt of quickPrompts; track prompt) {
-                    <button
-                      type="button"
-                      matRipple
-                      (click)="chatForm.controls.text.setValue(prompt)"
-                      class="h-10 px-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] text-base font-medium text-[var(--md-sys-color-on-surface)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {{ prompt }}
-                    </button>
-                  }
-                </div>
 
                 <form [formGroup]="chatForm" (ngSubmit)="sendChatMessage()" class="flex items-end gap-3">
                   <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
@@ -1705,12 +1693,6 @@ export class CustomerOverviewView {
   private paymentDataGen = 0;
   private lastPaymentBookingId = '';
   readonly data = signal<Awaited<ReturnType<typeof this.fetchData>> | null>(null);
-
-  readonly quickPrompts = [
-    'Уточнить время трансфера',
-    'Вопрос по документам',
-    'Вопрос по оплате',
-  ];
 
   readonly paymentForm = new FormGroup({
     bookingId: new FormControl('', {nonNullable: true, validators: [Validators.required]}),

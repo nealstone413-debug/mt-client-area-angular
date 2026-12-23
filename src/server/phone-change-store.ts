@@ -63,7 +63,7 @@ export class PhoneChangeStore {
     if (!Number.isSafeInteger(crmValueId) || crmValueId < 1) throw new Error('INVALID_PHONE_CHANGE');
     const change = this.get(id);
     if (!change || change.state !== 'reserved') return false;
-    const {id: _id, state: _state, expiresAt: _expiresAt, ...payload} = change;
+    const payload = {accountId: change.accountId, contactId: change.contactId, phone: change.phone, valueTypeId: change.valueTypeId, previousPhone: change.previousPhone, sessionHash: change.sessionHash, expectedBinding: change.expectedBinding};
     return Number(this.db.prepare("UPDATE phone_changes SET state='added',payload=? WHERE id=? AND state='reserved'").run(this.seal(id, {...payload, crmValueId}), id).changes) === 1;
   }
   markVerified(id: string): boolean {

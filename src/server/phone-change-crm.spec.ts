@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {PhoneChangeCrm} from './phone-change-crm';
 
-type Item = {id: number; value: string; valueTypeId: string};
+interface Item {id: number; value: string; valueTypeId: string}
 function fixture() {
   let phones: Item[] = [{id: 1, value: '+79990000001', valueTypeId: 'WORK'}];
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {

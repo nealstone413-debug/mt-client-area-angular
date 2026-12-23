@@ -12,7 +12,7 @@ vi.mock('@angular/ssr/node', () => ({
 }));
 vi.mock('./openline-connector', () => ({validateVibeOAuthKey: async () => true, validateVibeAppClient: async () => true}));
 vi.mock('./openline-oauth', () => ({OpenLineOAuthProvider: class { async getAccessToken() { return 'test-oauth'; } }, readBootstrapIdentity: () => null}));
-vi.mock('./openline-store', () => ({OpenLineStore: class { close() {} }}));
+vi.mock('./openline-store', () => ({OpenLineStore: class { close() { return undefined; } }}));
 vi.mock('./openline-chat-service', () => ({OpenLineChatService: class {}}));
 
 describe('CRM-backed client sessions over HTTP', () => {

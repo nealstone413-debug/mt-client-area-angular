@@ -5,7 +5,7 @@ import {PhoneChangeStart} from './phone-change-start';
 const input = {accountId: '87', contactId: '42', phone: '+79991234567', previousPhone: '+79990000001', sessionHash: 'a'.repeat(64), expectedBinding: 'b'.repeat(64), ip: 'test'};
 function fixture() {
   const store = new PhoneChangeStore(':memory:', 'secret');
-  const crm = {addTemporary: vi.fn(async () => ({id: 4, value: input.phone, valueTypeId: 'MOBILE'})), sendCode: vi.fn(async () => {}), removeTemporary: vi.fn(async () => {})};
+  const crm = {addTemporary: vi.fn(async () => ({id: 4, value: input.phone, valueTypeId: 'MOBILE'})), sendCode: vi.fn(async () => undefined), removeTemporary: vi.fn(async () => undefined)};
   let identity = '';
   const otp = {issue: vi.fn(async (value: string, _ip: string, send: (code: string) => Promise<void>) => {identity = value; await send('123456'); return 'challenge';}), verify: vi.fn((_id: string, code: string) => code === '123456' ? identity : null)};
   const recovery = new PhoneChangeRecovery(store, crm);

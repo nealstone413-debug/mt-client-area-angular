@@ -6,7 +6,7 @@ const initial = {id: 'abcdefghijklmnopqrstuv', accountId: '87', contactId: '8229
 describe('phone change recovery', () => {
   it('cleans the exact recorded CRM value only after expiry', async () => {
     const journal = new PhoneChangeStore(':memory:', 'secret'); journal.reserve(initial); journal.markAdded(initial.id, 123);
-    const removeTemporary = vi.fn(async () => {}); const worker = new PhoneChangeRecovery(journal, {removeTemporary});
+    const removeTemporary = vi.fn(async () => undefined); const worker = new PhoneChangeRecovery(journal, {removeTemporary});
     expect(await worker.run(499)).toEqual({cleaned: 0, retry: 0, needsReview: 0});
     expect(await worker.run(500)).toEqual({cleaned: 1, retry: 0, needsReview: 0});
     expect(removeTemporary).toHaveBeenCalledWith('8229', {id: 123, value: initial.phone, valueTypeId: 'MOBILE'});

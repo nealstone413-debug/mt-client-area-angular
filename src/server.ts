@@ -11,7 +11,7 @@ import {isAbsolute, resolve, sep} from 'node:path';
 import {join} from 'node:path';
 import {EmailLogin} from './server/email-login';
 import {findAccountByEmail, findAccountByPhone, normalizeLoginPhone} from './server/crm-account';
-import {SmsLogin} from './server/sms-login';
+import {SmsLogin, startSmsWorkflow} from './server/sms-login';
 import {PhoneChangeCrm} from './server/phone-change-crm';
 import {PhoneChangeStore} from './server/phone-change-store';
 import {PhoneChangeStart} from './server/phone-change-start';
@@ -99,8 +99,13 @@ function getSmsLogin(): SmsLogin {
     phone => findAccountByPhone(process.env['VIBE_API_KEY'] ?? '', phone),
     async (identity, code, phone) => {
       const runtime = await getOpenLineService();
-      if (!runtime?.oauth) throw new Error('SMS_NOT_CONFIGURED');
-      await new PhoneChangeCrm(() => runtime.oauth!.getAccessToken()).sendCode(identity.accountId, identity.contactId, phone, code, 'login');
+      if (runtime?.oauth) {
+        await new PhoneChangeCrm(() => runtime.oauth!.getAccessToken()).sendCode(identity.accountId, identity.contactId, phone, code, 'login');
+        return;
+      }
+      const apiKey = process.env['VIBE_API_KEY'] ?? '';
+      if (!apiKey) throw new Error('SMS_NOT_CONFIGURED');
+      await startSmsWorkflow(apiKey, identity, code, fetch, phone);
     });
   return smsLogin;
 }
@@ -457,8 +462,20 @@ app.post('/api/auth/phone/request', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store'); res.json({challengeId});
   } catch (error) {
     if (error instanceof Error && error.message === 'RATE_LIMITED') { res.status(429).json({error: 'Слишком много запросов. Попробуйте позже.'}); return; }
-    res.locals['diagnosticReason'] = 'sms_request_failed';
-    console.warn('SMS login request failed');
+    const code = error instanceof Error && [
+      'CRM_NOT_CONFIGURED',
+      'CRM_UNAVAILABLE',
+      'SMS_NOT_CONFIGURED',
+      'SMS_STORAGE_NOT_CONFIGURED',
+      'SMS_DELIVERY_FAILED',
+      'PHONE_CHANGE_CRM_UNAVAILABLE',
+      'PHONE_CHANGE_CRM_REJECTED',
+      'PHONE_CHANGE_CRM_OUTCOME_UNKNOWN',
+      'PHONE_CHANGE_DESTINATION_UNAVAILABLE',
+      'PHONE_CHANGE_SMS_UNAVAILABLE',
+    ].includes(error.message) ? error.message : 'UNAVAILABLE';
+    res.locals['diagnosticReason'] = code;
+    console.warn('SMS login request failed:', code);
     res.setHeader('Cache-Control', 'no-store'); res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
   }
 });
