@@ -127,20 +127,20 @@ export function openLineExternalId(secret: string, contactId: string, bookingId:
   return `mpt_${createHmac('sha256', secret).update(`${contactId}:${bookingId}`).digest('hex')}`;
 }
 
-export interface ClientMessage {contactId: string; accountId: string; bookingId: string; requestId: string; text: string}
+export interface ClientMessage {contactId: string; accountId: string; bookingId: string; requestId: string; text: string; hasAttachment?: boolean}
 export interface PreparedConnectorMessage {
   connector: string;
   line: number;
   externalChatId: string;
   messageId: string;
-  payload: {user: {id: string; name?: string; last_name?: string; email?: string; phone?: string; picture?: {url: string}}; chat: {id: string; name?: string}; message: {id: string; text: string}};
+  payload: {user: {id: string; name?: string; last_name?: string; email?: string; phone?: string; picture?: {url: string}}; chat: {id: string; name?: string}; message: {id: string; text: string; files?: {url: string; name: string}[]}};
 }
 
 /** Must be preceded by authentication; re-check ownership on every request. */
 export async function prepareClientMessage(apiKey: string, secret: string, input: ClientMessage, request: typeof fetch = fetch): Promise<PreparedConnectorMessage> {
   if (!identifier(input.bookingId) || !identifier(input.contactId) || !identifier(input.accountId) || !uuid(input.requestId) || typeof input.text !== 'string') throw new Error('INVALID_MESSAGE');
   const message = input.text.trim();
-  if (!message || message.length > 2000) throw new Error('INVALID_MESSAGE');
+  if ((!message && !input.hasAttachment) || message.length > 2000) throw new Error('INVALID_MESSAGE');
   const overview = await loadCustomerOverview(apiKey, input.accountId, input.contactId, request);
   const booking = overview.bookings.find(item => item.id === input.bookingId);
   if (!booking) throw new Error('NOT_FOUND');
@@ -161,7 +161,7 @@ export async function prepareClientMessage(apiKey: string, secret: string, input
 
 /** No automatic retry: an interrupted call may have been delivered by Bitrix24. */
 export async function sendPreparedClientMessage(accessToken: string, prepared: PreparedConnectorMessage, request: typeof fetch = fetch): Promise<string | null> {
-  if (!accessToken || prepared.connector !== CONNECTOR || prepared.line !== LINE || !/^mpt_[a-f0-9]{64}$/.test(prepared.externalChatId) || prepared.payload.user.id !== prepared.externalChatId || prepared.payload.chat.id !== prepared.externalChatId || prepared.payload.message.id !== prepared.messageId || !/^mpt_[a-f0-9]{64}$/.test(prepared.messageId) || !prepared.payload.message.text.trim() || prepared.payload.message.text.length > 2000) throw new Error('INVALID_MESSAGE');
+  if (!accessToken || prepared.connector !== CONNECTOR || prepared.line !== LINE || !/^mpt_[a-f0-9]{64}$/.test(prepared.externalChatId) || prepared.payload.user.id !== prepared.externalChatId || prepared.payload.chat.id !== prepared.externalChatId || prepared.payload.message.id !== prepared.messageId || !/^mpt_[a-f0-9]{64}$/.test(prepared.messageId) || (!prepared.payload.message.text.trim() && !prepared.payload.message.files?.length) || prepared.payload.message.text.length > 2000) throw new Error('INVALID_MESSAGE');
   let response: Response;
   try {
     response = await request(`https://${PORTAL}/rest/imconnector.send.messages`, {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -181,7 +181,7 @@ export async function sendPreparedClientMessage(accessToken: string, prepared: P
   return identifier(chatId) ? chatId : null;
 }
 
-export interface ManagerMessage {externalChatId: string; bitrixChatId: string; bitrixMessageId: string; text: string}
+export interface ManagerMessage {externalChatId: string; bitrixChatId: string; bitrixMessageId: string; text: string; hasFiles?: boolean; files?: {id: string; name: string}[]}
 export async function acknowledgeVisibleMessages(accessToken: string, externalChatId: string, messages: {id: string; chatId: string; messageId: string}[], request: typeof fetch = fetch): Promise<void> {
   if (!validConnectorToken(accessToken) || !/^mpt_[a-f0-9]{64}$/.test(externalChatId) || !messages.length || messages.length > 100 || messages.some(m => !uuid(m.id) || !identifier(m.chatId) || !identifier(m.messageId))) throw new Error('INVALID_MESSAGE');
   const response = await request(`https://${PORTAL}/rest/imconnector.send.status.delivery`, {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -200,10 +200,10 @@ export function parseManagerMessages(body: unknown, applicationToken: string, me
     const externalChatId = entry['chat']['id'];
     const bitrixChatId = String(entry['im']['chat_id'] ?? '');
     const bitrixMessageId = String(entry['im']['message_id'] ?? '');
-    const message = entry['message']['text'];
+    const message = entry['message']['text'] ?? '';
     const files = entry['message']['files'];
     const hasFiles = files != null && (Array.isArray(files) ? files.length > 0 : row(files) ? Object.keys(files).length > 0 : files !== '');
-    if (typeof externalChatId !== 'string' || !/^mpt_[a-f0-9]{64}$/.test(externalChatId) || !identifier(bitrixChatId) || !identifier(bitrixMessageId) || typeof message !== 'string' || !message.trim() || message.length > 10000 || hasFiles) throw new Error('INVALID_EVENT');
-    return {externalChatId, bitrixChatId, bitrixMessageId, text: message};
+    if (typeof externalChatId !== 'string' || !/^mpt_[a-f0-9]{64}$/.test(externalChatId) || !identifier(bitrixChatId) || !identifier(bitrixMessageId) || typeof message !== 'string' || (!message.trim() && !hasFiles) || message.length > 10000) throw new Error('INVALID_EVENT');
+    return {externalChatId, bitrixChatId, bitrixMessageId, text: message, ...(hasFiles ? {hasFiles: true} : {})};
   });
 }

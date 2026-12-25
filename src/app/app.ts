@@ -23,7 +23,6 @@ import {ThemeStore} from './core/theme-store';
 import {AuthView} from './features/auth/auth';
 import {CustomerOverviewView} from './features/customer/customer-overview';
 import {PaymentReturnView, type PaymentReturnAuthState} from './features/payments/payment-return';
-import {DesignSystemSheet} from './shared/design-system-sheet';
 import {InlineLoader} from './shared/inline-loader';
 import {MegapolusLogo} from './shared/megapolus-logo';
 import {Bitrix24Service} from './core/services/bitrix24.service';
@@ -51,7 +50,6 @@ interface NavDestination {
     MatTooltipModule,
     InlineLoader,
     MegapolusLogo,
-    DesignSystemSheet,
     PaymentReturnView,
     CustomerOverviewView,
   ],
@@ -72,7 +70,6 @@ export class App {
   readonly paymentReturnBookingId = signal<string | null>(null);
   readonly showAccountModal = signal(false);
   readonly accountModalClosing = signal(false);
-  readonly showDesignSystemModal = signal(false);
   readonly isNavExpanded = signal(false);
   readonly accountSubmitting = signal(false);
   readonly codeRequesting = signal(false);
@@ -236,7 +233,6 @@ export class App {
       this.avatarPreview.set(null);
       this.accountModalClosing.set(false);
       this.showAccountModal.set(false);
-      this.showDesignSystemModal.set(false);
       this.showAuth.set(true);
     } catch {
       this.accountError.set('Не удалось завершить сессию. Проверьте подключение и повторите попытку.');

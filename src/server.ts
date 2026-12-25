@@ -29,6 +29,7 @@ import {CustomerCoverService} from './server/customer-cover';
 import {SessionStore} from './server/session-store';
 import {readSessionAuthority, SessionAuthority, type AuthoritySnapshot} from './server/session-authority';
 import {isTrustedSessionOrigin} from './server/request-origin';
+import {parseChatAttachment} from './server/chat-attachment';
 import {OpenLineChatService} from './server/openline-chat-service';
 import {validateVibeAppClient, validateVibeOAuthKey} from './server/openline-connector';
 import {OpenLineOAuthProvider, parseOAuthInstallation, readBootstrapIdentity, verifyBootstrapInstallation, verifyInstallationAccess} from './server/openline-oauth';
@@ -44,6 +45,7 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
+app.use(/^\/api\/customer\/bookings\/[^/]+\/chat\/messages$/, express.json({limit: '7mb'}));
 app.use('/api/customer/profile', express.json({limit: '512kb'}));
 app.use('/api/payments/callbacks', express.urlencoded({extended: false, limit: '32kb'}));
 app.use(express.json({limit: '64kb'}));
@@ -367,7 +369,7 @@ async function requireClientSession(
     next();
     return;
   }
-  const sensitive = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || /\/(?:documents|payment-data|contract)(?:\/|$)/.test(path) || /\/contracts\/[^/]+$/.test(path);
+  const sensitive = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || /\/(?:documents|payment-data|contract)(?:\/|$)/.test(path) || /\/chat\/files\//.test(path) || /\/contracts\/[^/]+$/.test(path);
   const authority = await checkSessionAuthority(token, sensitive);
   if (authority === 'invalid') {
     res.locals['diagnosticReason'] = 'session_authority_changed';
@@ -942,11 +944,12 @@ app.post('/api/customer/bookings/:id/chat/messages', requireClientSession, async
   if (!chat) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
   if (!req.body || typeof req.body.text !== 'string' || typeof req.body.requestId !== 'string') { res.status(400).end(); return; }
   try {
-    const result = await chat.chat.send({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), req.body.requestId, req.body.text);
+    const attachment = req.body.attachment == null ? undefined : parseChatAttachment(req.body.attachment);
+    const result = await chat.chat.send({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), req.body.requestId, req.body.text, attachment);
     res.status(result.status === 'uncertain' || result.status === 'sending' ? 202 : 200).json(result);
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
-    if (error instanceof Error && error.message === 'INVALID_MESSAGE') { res.status(400).end(); return; }
+    if (error instanceof Error && (error.message === 'INVALID_MESSAGE' || error.message === 'INVALID_ATTACHMENT')) { res.status(400).end(); return; }
     if (error instanceof Error && error.message === 'IDEMPOTENCY_CONFLICT') { res.status(409).end(); return; }
     console.warn('Chat send failed before delivery', error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'UNKNOWN');
     res.status(503).json({error: 'Не удалось отправить сообщение.'});
@@ -962,6 +965,30 @@ app.post('/api/customer/bookings/:id/chat/read', requireClientSession, async (re
   if (!runtime) { res.status(503).end(); return; }
   try { await runtime.chat.markVisible({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), ids); res.status(204).end(); }
   catch (error) { res.status(error instanceof Error && error.message === 'NOT_FOUND' ? 404 : error instanceof Error && error.message === 'INVALID_MESSAGE' ? 400 : 503).end(); }
+});
+
+function sendChatFile(res: Response, file: {name: string; type: string; bytes: Buffer} | null): void {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  if (!file) { res.status(404).end(); return; }
+  res.setHeader('Content-Disposition', `attachment; filename="file"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
+  res.type(file.type).send(file.bytes);
+}
+app.get('/api/customer/bookings/:id/chat/files/:fileId', requireClientSession, async (req: AuthenticatedRequest, res: Response) => {
+  const identity = customerIdentity(req), runtime = await getOpenLineService();
+  if (!identity || !runtime) { res.status(404).end(); return; }
+  try { sendChatFile(res, await runtime.chat.attachment({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), String(req.params['fileId']))); }
+  catch (error) {
+    if (error instanceof Error && error.message === 'CHAT_FILE_TOO_LARGE') { res.status(413).json({error: 'Файл слишком большой для скачивания.'}); return; }
+    if (error instanceof Error && error.message === 'CHAT_FILE_UNAVAILABLE') { res.status(503).json({error: 'Файл временно недоступен.'}); return; }
+    res.status(404).end();
+  }
+});
+app.get('/api/openline/file/:id/:expires/:signature', async (req: Request, res: Response) => {
+  const runtime = await getOpenLineService();
+  if (!runtime) { res.status(404).end(); return; }
+  sendChatFile(res, runtime.chat.deliveryAttachment(String(req.params['id']), String(req.params['expires']), String(req.params['signature'])));
 });
 
 app.get('/api/openline/avatar/:id/:expires/:signature', async (req: Request, res: Response) => {

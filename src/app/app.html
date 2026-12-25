@@ -118,15 +118,6 @@
             <span>{{ theme.isDark() ? 'Светлая' : 'Тёмная' }}</span>
           </button>
 
-          <button
-            type="button"
-            matRipple
-            (click)="showDesignSystemModal.set(true)"
-            aria-label="Дизайн-система и палитра Material Design 3"
-            class="h-12 w-12 rounded-full bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-high)] dark:hover:bg-[var(--md-sys-color-surface-container-highest)] flex items-center justify-center text-[var(--md-sys-color-primary)] transition-colors cursor-pointer shrink-0"
-          >
-            <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">palette</mat-icon>
-          </button>
         </div>
 
         @if (store.client(); as client) {
@@ -255,15 +246,6 @@
           <mat-icon class="!text-[24px] !w-6 !h-6">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
         </button>
 
-        <button
-          type="button"
-          matRipple
-          (click)="showDesignSystemModal.set(true)"
-          aria-label="Дизайн-система и палитра Material Design 3"
-          class="m3-state h-12 w-12 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] cursor-pointer"
-        >
-          <mat-icon class="!text-[24px] !w-6 !h-6">palette</mat-icon>
-        </button>
 
         @if (store.client(); as client) {
           <button
@@ -569,10 +551,6 @@
     </div>
   }
 
-  <!-- Material Design 3 Design System & Theme Sheet -->
-  @if (showDesignSystemModal()) {
-    <app-design-system-sheet (closed)="showDesignSystemModal.set(false)" />
-  }
 </div>
 
 }

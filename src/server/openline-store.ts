@@ -3,6 +3,7 @@ import type {DatabaseSync as DatabaseSyncType} from 'node:sqlite';
 import {closeSync, openSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import type {ChatAttachment} from './chat-attachment';
 import type {ManagerMessage} from './openline-connector';
 
 // Angular's server bundler strips the node: prefix from static imports on some versions.
@@ -11,7 +12,7 @@ const sqliteModule = 'node:' + 'sqlite';
 const {DatabaseSync} = createRequire(import.meta.url)(sqliteModule) as typeof import('node:sqlite');
 
 type Status = 'sending' | 'sent' | 'rejected' | 'uncertain' | 'received';
-export interface StoredChatMessage {id: string; text: string; sender: 'client' | 'manager'; status: Status; createdAt: string}
+export interface StoredChatMessage {id: string; text: string; sender: 'client' | 'manager'; status: Status; createdAt: string; attachment?: {name: string}; attachments?: {id: string; name: string}[]; attachmentsPending?: boolean}
 const validId = (value: string) => /^[1-9]\d*$/.test(value);
 const validExternalId = (value: string) => /^mpt_[a-f0-9]{64}$/.test(value);
 const validUuid = (value: string) => /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
@@ -35,14 +36,17 @@ export class OpenLineStore {
         status TEXT NOT NULL CHECK(status IN ('sending','sent','rejected','uncertain','received')),
         created_at TEXT NOT NULL, UNIQUE(conversation_id, request_id)
       );
-      CREATE INDEX IF NOT EXISTS chat_messages_order ON messages(conversation_id, created_at, id);`);
+      CREATE INDEX IF NOT EXISTS chat_messages_order ON messages(conversation_id, created_at, id);
+      CREATE TABLE IF NOT EXISTS chat_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id), name TEXT NOT NULL, mime_type TEXT NOT NULL, hash TEXT NOT NULL, bytes BLOB NOT NULL);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS oauth_credentials (
       id INTEGER PRIMARY KEY CHECK(id = 1), ciphertext TEXT NOT NULL,
       revision INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('ready','refreshing','uncertain','invalid'))
     ); CREATE TABLE IF NOT EXISTS oauth_identity (id INTEGER PRIMARY KEY CHECK(id = 1), ciphertext TEXT NOT NULL);`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS read_receipts (message_id TEXT PRIMARY KEY REFERENCES messages(id));
       CREATE TABLE IF NOT EXISTS recovered_messages (message_id TEXT PRIMARY KEY REFERENCES messages(id));
-      CREATE TABLE IF NOT EXISTS bitrix_chat_links (conversation_id TEXT PRIMARY KEY REFERENCES conversations(external_id), chat_id TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS bitrix_chat_links (conversation_id TEXT PRIMARY KEY REFERENCES conversations(external_id), chat_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS manager_chat_files (id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES messages(id), bitrix_file_id TEXT NOT NULL, name TEXT NOT NULL, UNIQUE(message_id, bitrix_file_id));
+      CREATE TABLE IF NOT EXISTS pending_manager_files (message_id TEXT PRIMARY KEY REFERENCES messages(id));`);
   }
   close(): void { this.db.close(); }
   oauthRecord(): {ciphertext: string; revision: number; state: string} | null {
@@ -97,9 +101,9 @@ export class OpenLineStore {
     try { const value = fn(); this.db.exec('COMMIT'); return value; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
-  reserve(input: {externalId: string; accountId: string; contactId: string; bookingId: string; requestId: string; text: string}): {id: string; status: Status; created: boolean} {
+  reserve(input: {externalId: string; accountId: string; contactId: string; bookingId: string; requestId: string; text: string; attachment?: ChatAttachment}): {id: string; status: Status; created: boolean} {
     const message = input.text.trim();
-    if (!validExternalId(input.externalId) || !validId(input.accountId) || !validId(input.contactId) || !validId(input.bookingId) || !validUuid(input.requestId) || !message || message.length > 2000) throw new Error('INVALID_MESSAGE');
+    if (!validExternalId(input.externalId) || !validId(input.accountId) || !validId(input.contactId) || !validId(input.bookingId) || !validUuid(input.requestId) || (!message && !input.attachment) || message.length > 2000) throw new Error('INVALID_MESSAGE');
     return this.transaction(() => {
       this.db.prepare('INSERT INTO conversations(external_id, account_id, contact_id, booking_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').run(input.externalId, input.accountId, input.contactId, input.bookingId);
       const conversation = this.db.prepare('SELECT account_id, contact_id, booking_id FROM conversations WHERE external_id = ?').get(input.externalId);
@@ -107,11 +111,13 @@ export class OpenLineStore {
       const requestId = input.requestId.toLowerCase();
       const existing = this.db.prepare('SELECT id, text, status FROM messages WHERE conversation_id = ? AND request_id = ?').get(input.externalId, requestId);
       if (existing) {
-        if (existing['text'] !== message) throw new Error('IDEMPOTENCY_CONFLICT');
+        const previousFile = this.db.prepare('SELECT hash, name FROM chat_attachments WHERE message_id=?').get(existing['id'] as string);
+        if (existing['text'] !== message || Boolean(previousFile) !== Boolean(input.attachment) || (previousFile && (previousFile['hash'] !== input.attachment?.hash || previousFile['name'] !== input.attachment?.name))) throw new Error('IDEMPOTENCY_CONFLICT');
         return {id: String(existing['id']), status: existing['status'] as Status, created: false};
       }
       const id = randomUUID();
       this.db.prepare("INSERT INTO messages(id, conversation_id, sender, request_id, text, status, created_at) VALUES (?, ?, 'client', ?, ?, 'sending', ?)").run(id, input.externalId, requestId, message, new Date().toISOString());
+      if (input.attachment) this.db.prepare('INSERT INTO chat_attachments(message_id,name,mime_type,hash,bytes) VALUES (?,?,?,?,?)').run(id, input.attachment.name, input.attachment.type, input.attachment.hash, input.attachment.bytes.toString('base64'));
       return {id, status: 'sending', created: true};
     });
   }
@@ -124,7 +130,7 @@ export class OpenLineStore {
     return this.transaction(() => {
       let created = 0;
       for (const message of messages) {
-        if (!validExternalId(message.externalChatId) || !validId(message.bitrixMessageId) || !validId(message.bitrixChatId) || !message.text.trim() || message.text.length > 10000) throw new Error('INVALID_EVENT');
+        if (!validExternalId(message.externalChatId) || !validId(message.bitrixMessageId) || !validId(message.bitrixChatId) || (!message.text.trim() && !message.hasFiles && !message.files?.length) || message.text.length > 10000) throw new Error('INVALID_EVENT');
         if (!this.db.prepare('SELECT external_id FROM conversations WHERE external_id = ?').get(message.externalChatId)) throw new Error('UNKNOWN_CHAT');
         const prior = this.db.prepare('SELECT id, conversation_id, bitrix_chat_id, text FROM messages WHERE bitrix_message_id = ?').get(message.bitrixMessageId);
         if (prior) {
@@ -137,7 +143,9 @@ export class OpenLineStore {
           if (recovered) this.db.prepare('DELETE FROM recovered_messages WHERE message_id=?').run(prior['id'] as string);
           continue;
         }
-        this.db.prepare("INSERT INTO messages(id, conversation_id, sender, bitrix_message_id, bitrix_chat_id, text, status, created_at) VALUES (?, ?, 'manager', ?, ?, ?, 'received', ?)").run(randomUUID(), message.externalChatId, message.bitrixMessageId, message.bitrixChatId, message.text, new Date().toISOString());
+        const id = randomUUID();
+        this.db.prepare("INSERT INTO messages(id, conversation_id, sender, bitrix_message_id, bitrix_chat_id, text, status, created_at) VALUES (?, ?, 'manager', ?, ?, ?, 'received', ?)").run(id, message.externalChatId, message.bitrixMessageId, message.bitrixChatId, message.text, new Date().toISOString());
+        if (message.hasFiles) this.db.prepare('INSERT INTO pending_manager_files(message_id) VALUES (?)').run(id);
         created++;
       }
       return created;
@@ -148,18 +156,43 @@ export class OpenLineStore {
     return this.transaction(() => {
       let created = 0;
       for (const message of messages) {
-        if (!validExternalId(message.externalChatId) || !validId(message.bitrixMessageId) || !validId(message.bitrixChatId) || !message.text.trim() || message.text.length > 10000 || !Number.isFinite(Date.parse(message.createdAt))) throw new Error('INVALID_EVENT');
+        if (!validExternalId(message.externalChatId) || !validId(message.bitrixMessageId) || !validId(message.bitrixChatId) || (!message.text.trim() && !message.files?.length) || message.text.length > 10000 || !Number.isFinite(Date.parse(message.createdAt))) throw new Error('INVALID_EVENT');
         if (!this.db.prepare('SELECT external_id FROM conversations WHERE external_id = ?').get(message.externalChatId)) throw new Error('UNKNOWN_CHAT');
-        const prior = this.db.prepare('SELECT conversation_id FROM messages WHERE bitrix_message_id = ?').get(message.bitrixMessageId);
-        if (prior) { if (prior['conversation_id'] !== message.externalChatId) throw new Error('EVENT_ID_CONFLICT'); continue; }
+        const prior = this.db.prepare('SELECT id,conversation_id,bitrix_chat_id FROM messages WHERE bitrix_message_id = ?').get(message.bitrixMessageId);
+        if (prior) {
+          if (prior['conversation_id'] !== message.externalChatId || prior['bitrix_chat_id'] !== message.bitrixChatId) throw new Error('EVENT_ID_CONFLICT');
+          created += this.recordManagerFiles(String(prior['id']), message.files ?? []);
+          continue;
+        }
         const id = randomUUID();
         this.db.prepare("INSERT INTO messages(id, conversation_id, sender, bitrix_message_id, bitrix_chat_id, text, status, created_at) VALUES (?, ?, 'manager', ?, ?, ?, 'received', ?)")
           .run(id, message.externalChatId, message.bitrixMessageId, message.bitrixChatId, message.text, new Date(message.createdAt).toISOString());
         this.db.prepare('INSERT INTO recovered_messages(message_id) VALUES (?)').run(id);
+        this.recordManagerFiles(id, message.files ?? []);
         created++;
       }
       return created;
     });
+  }
+  private recordManagerFiles(messageId: string, files: {id: string; name: string}[]): number {
+    let count = 0;
+    for (const file of files) {
+      if (!validId(file.id) || !file.name || file.name.length > 120) throw new Error('INVALID_EVENT');
+      const result = this.db.prepare('INSERT INTO manager_chat_files(id,message_id,bitrix_file_id,name) VALUES (?,?,?,?) ON CONFLICT(message_id,bitrix_file_id) DO NOTHING').run(randomUUID(), messageId, file.id, file.name);
+      count += Number(result.changes);
+    }
+    if (files.length) this.db.prepare('DELETE FROM pending_manager_files WHERE message_id=?').run(messageId);
+    return count;
+  }
+  managerAttachment(id: string, externalId: string): {id: string; name: string} | null {
+    if (!validUuid(id) || !validExternalId(externalId)) return null;
+    const file = this.db.prepare("SELECT f.bitrix_file_id,f.name FROM manager_chat_files f JOIN messages m ON m.id=f.message_id WHERE f.id=? AND m.conversation_id=? AND m.sender='manager'").get(id, externalId);
+    return file ? {id: String(file['bitrix_file_id']), name: String(file['name'])} : null;
+  }
+  attachment(id: string, externalId?: string): {name: string; type: string; bytes: Buffer} | null {
+    if (!validUuid(id) || (externalId !== undefined && !validExternalId(externalId))) return null;
+    const value = this.db.prepare('SELECT a.name,a.mime_type,a.bytes FROM chat_attachments a JOIN messages m ON m.id=a.message_id WHERE a.message_id=? AND (? IS NULL OR m.conversation_id=?)').get(id, externalId ?? null, externalId ?? null);
+    return value ? {name: String(value['name']), type: String(value['mime_type']), bytes: Buffer.from(String(value['bytes']), 'base64')} : null;
   }
   list(externalId: string, accountId: string, contactId: string, bookingId: string): StoredChatMessage[] {
     if (!validExternalId(externalId) || !validId(accountId) || !validId(contactId) || !validId(bookingId)) throw new Error('INVALID_CHAT_IDENTITY');
@@ -169,12 +202,17 @@ export class OpenLineStore {
     this.db.prepare(`UPDATE messages SET status = 'uncertain' WHERE conversation_id = ? AND status = 'sending' AND created_at < ?
       AND EXISTS (SELECT 1 FROM conversations c WHERE c.external_id = messages.conversation_id AND c.account_id = ? AND c.contact_id = ? AND c.booking_id = ?)`)
       .run(externalId, cutoff, accountId, contactId, bookingId);
-    return this.db.prepare(`SELECT id, text, sender, status, created_at FROM (
-      SELECT m.rowid AS sequence, m.id, m.text, m.sender, m.status, m.created_at FROM messages m
+    return this.db.prepare(`SELECT id, text, sender, status, created_at, attachment_name FROM (
+      SELECT m.rowid AS sequence, m.id, m.text, m.sender, m.status, m.created_at, (SELECT a.name FROM chat_attachments a WHERE a.message_id=m.id) AS attachment_name FROM messages m
       JOIN conversations c ON c.external_id = m.conversation_id
       WHERE c.external_id = ? AND c.account_id = ? AND c.contact_id = ? AND c.booking_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 500
     ) ORDER BY created_at, sequence`).all(externalId, accountId, contactId, bookingId)
-      .map(r => ({id: String(r['id']), text: String(r['text']), sender: r['sender'] as 'client' | 'manager', status: r['status'] as Status, createdAt: String(r['created_at'])}));
+      .map(r => {
+        const id = String(r['id']);
+        const attachments = this.db.prepare('SELECT id,name FROM manager_chat_files WHERE message_id=? ORDER BY rowid').all(id).map(file => ({id: String(file['id']), name: String(file['name'])}));
+        const attachmentsPending = Boolean(this.db.prepare('SELECT 1 FROM pending_manager_files WHERE message_id=?').get(id));
+        return {id, text: String(r['text']), sender: r['sender'] as 'client' | 'manager', status: r['status'] as Status, createdAt: String(r['created_at']), ...(r['attachment_name'] ? {attachment: {name: String(r['attachment_name'])}} : {}), ...(attachments.length ? {attachments} : {}), ...(attachmentsPending ? {attachmentsPending: true} : {})};
+      });
   }
   pendingReceipts(externalId: string, accountId: string, contactId: string, bookingId: string, ids: string[]): {id: string; chatId: string; messageId: string}[] {
     if (!validExternalId(externalId) || !validId(accountId) || !validId(contactId) || !validId(bookingId) || ids.length > 100 || ids.some(id => !validUuid(id))) throw new Error('INVALID_MESSAGE');

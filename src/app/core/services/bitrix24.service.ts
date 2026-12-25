@@ -275,9 +275,9 @@ export class Bitrix24Service {
     )));
   }
 
-  sendCustomerChatMessage(bookingId: string, requestId: string, text: string): Observable<{id: string; status: string}> {
+  sendCustomerChatMessage(bookingId: string, requestId: string, text: string, attachment?: {name: string; data: string}): Observable<{id: string; status: string}> {
     return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<{id: string; status: string}>(
-      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/messages`, {requestId, text}, {headers: this.buildAuthHeaders(token)},
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/messages`, {requestId, text, attachment}, {headers: this.buildAuthHeaders(token)},
     )));
   }
 

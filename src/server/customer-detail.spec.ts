@@ -108,6 +108,25 @@ describe('customer booking details', () => {
     expect(request.mock.calls[8][1]?.headers).toBeUndefined();
   });
 
+  it('loads each booking manager from its own deal even for the same contact', async () => {
+    const request = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/deals') {
+        const id = Number(url.searchParams.get('filter[id]'));
+        return page([{...deal, id, assignedById: id === 15 ? 25 : 26}]);
+      }
+      if (url.pathname.startsWith('/v1/items/')) return page([]);
+      if (url.pathname === '/v1/users/25') return Response.json({success: true, data: {id: 25, name: 'Елена', lastName: 'Иванова'}});
+      if (url.pathname === '/v1/users/26') return Response.json({success: true, data: {id: 26, name: 'Анна', lastName: 'Петрова'}});
+      throw new Error('Unexpected CRM request');
+    });
+    const loadOverview = async () => ({profile: {fullName: '', email: '', phone: ''}, bookings: [{id: '15', title: 'Первый тур', endDate: null}, {id: '16', title: 'Второй тур', endDate: null}]});
+    const first = await loadCustomerBookingDetail('key', '87', '8229', '15', request, {loadOverview});
+    const second = await loadCustomerBookingDetail('key', '87', '8229', '16', request, {loadOverview});
+    expect(first.manager?.fullName).toBe('Елена Иванова');
+    expect(second.manager?.fullName).toBe('Анна Петрова');
+  });
+
   it('keeps the booking available if the responsible employee cannot be verified', async () => {
     const request = requestForDetail({...deal, assignedById: 25} as typeof deal)
       .mockResolvedValueOnce(new Response(JSON.stringify({success: true, data: {id: 26, name: 'Не тот сотрудник'}})));

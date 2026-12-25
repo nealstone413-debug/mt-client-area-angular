@@ -1,3 +1,4 @@
+import type {ChatAttachment} from './chat-attachment';
 import {loadCustomerOverview} from './customer-overview';
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {loadManagerPhoto} from './customer-detail';
@@ -172,13 +173,24 @@ export class OpenLineChatService {
         const user = value as Record<string, unknown>, id = String(user['id'] ?? '');
         return user['connector'] === false && user['type'] === 'user' && /^[1-9]\d*$/.test(id) ? [id] : [];
       }));
+      // IDs from message params are accepted only when the same authenticated history also
+      // identifies the file as belonging to this chat and its employee sender.
+      const historyFiles = Array.isArray(data['files']) && data['files'].length <= 5000 ? data['files'] : [];
       const recovered = data['messages'].flatMap((value: unknown) => {
         if (!value || typeof value !== 'object') return [];
         const message = value as Record<string, unknown>, id = String(message['id'] ?? ''), senderId = String(message['senderId'] ?? '');
         const text = message['text'], date = message['date'], params = message['params'];
-        const hasAttachments = params && typeof params === 'object' && Object.keys(params).some(key => /file|attach/i.test(key));
-        if (!/^[1-9]\d*$/.test(id) || String(message['chatId']) !== chatId || !employees.has(senderId) || typeof text !== 'string' || !text.trim() || text.length > 10000 || typeof date !== 'string' || !Number.isFinite(Date.parse(date)) || hasAttachments) return [];
-        return [{externalChatId: externalId, bitrixChatId: chatId, bitrixMessageId: id, text, createdAt: date}];
+        if (!/^[1-9]\d*$/.test(id) || String(message['chatId']) !== chatId || !employees.has(senderId) || typeof text !== 'string' || text.length > 10000 || typeof date !== 'string' || !Number.isFinite(Date.parse(date))) return [];
+        const ids = params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>)['FILE_ID'] : null;
+        const fileIds = Array.isArray(ids) && ids.length <= 20 ? ids.map(String).filter(value => /^[1-9]\d*$/.test(value)) : [];
+        const files = fileIds.flatMap(fileId => {
+          const candidate = historyFiles.find((f: unknown) => f && typeof f === 'object' && String((f as Record<string, unknown>)['id']) === fileId) as Record<string, unknown> | undefined;
+          if (!candidate || String(candidate['chatId']) !== chatId || String(candidate['authorId']) !== senderId || candidate['status'] !== 'done' || typeof candidate['name'] !== 'string') return [];
+          const name = candidate['name'].replace(/[\x00-\x1f\x7f/\\]/g, '_').trim().slice(0, 120);
+          return name ? [{id: fileId, name}] : [];
+        });
+        if (!text.trim() && !files.length) return [];
+        return [{externalChatId: externalId, bitrixChatId: chatId, bitrixMessageId: id, text, createdAt: date, files}];
       });
       const recoveredCount = this.store.recordRecoveredManagerMessages(recovered);
       if (recoveredCount > 0) {
@@ -192,12 +204,13 @@ export class OpenLineChatService {
     finally { this.historiesInFlight.delete(externalId); }
   }
 
-  async send(identity: OpenLineIdentity, bookingId: string, requestId: string, text: string): Promise<{id: string; status: string}> {
-    const prepared = await prepareClientMessage(this.config.apiKey, this.config.identitySecret, {...identity, bookingId, requestId, text}, this.request);
+  async send(identity: OpenLineIdentity, bookingId: string, requestId: string, text: string, attachment?: ChatAttachment): Promise<{id: string; status: string}> {
+    if (attachment && !this.config.publicBaseUrl) throw new Error('CHAT_UNAVAILABLE');
+    const prepared = await prepareClientMessage(this.config.apiKey, this.config.identitySecret, {...identity, bookingId, requestId, text, hasAttachment: Boolean(attachment)}, this.request);
     // Check credentials before reserving a message so an unavailable provider cannot create a false pending item.
     const token = await this.getAccessToken();
     if (!token) throw new Error('CHAT_UNAVAILABLE');
-    const entry = this.store.reserve({externalId: prepared.externalChatId, ...identity, bookingId, requestId, text});
+    const entry = this.store.reserve({externalId: prepared.externalChatId, ...identity, bookingId, requestId, text, attachment});
     if (!entry.created) return {id: entry.id, status: entry.status};
     this.notify(prepared.externalChatId);
     try {
@@ -207,6 +220,13 @@ export class OpenLineChatService {
         const expires = Math.floor(Date.now() / 1000) + 300;
         const signature = createHmac('sha256', this.config.identitySecret).update(`chat-avatar:${prepared.externalChatId}:${expires}`).digest('hex');
         prepared.payload.user.picture = {url: `${base.origin}/api/openline/avatar/${prepared.externalChatId}/${expires}/${signature}`};
+      }
+      if (attachment) {
+        const base = new URL(this.config.publicBaseUrl!);
+        if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('INVALID_PUBLIC_URL');
+        const expires = Math.floor(Date.now() / 1000) + 300;
+        const signature = createHmac('sha256', this.config.identitySecret).update(`chat-file:${entry.id}:${expires}`).digest('hex');
+        prepared.payload.message.files = [{name: attachment.name, url: `${base.origin}/api/openline/file/${entry.id}/${expires}/${signature}`}];
       }
       const chatId = await sendPreparedClientMessage(token, prepared, this.request);
       if (chatId) {
@@ -226,6 +246,41 @@ export class OpenLineChatService {
       return {id: entry.id, status};
     }
   }
+  async attachment(identity: OpenLineIdentity, bookingId: string, id: string) {
+    // Downloads must reflect current CRM ownership even if the chat snapshot cache is warm.
+    const overview = await loadCustomerOverview(this.config.apiKey, identity.accountId, identity.contactId, this.request);
+    if (!overview.bookings.some(booking => booking.id === bookingId)) throw new Error('NOT_FOUND');
+    const externalId = openLineExternalId(this.config.identitySecret, identity.contactId, bookingId);
+    const local = this.store.attachment(id, externalId);
+    if (local) return local;
+    const file = this.store.managerAttachment(id, externalId);
+    if (!file) return null;
+    const response = await this.request(`https://vibecode.bitrix24.tech/v1/files/${file.id}/download`, {
+      headers: {'X-Api-Key': this.config.apiKey}, signal: AbortSignal.timeout(30000), redirect: 'error',
+    });
+    const limit = 20 * 1024 * 1024;
+    if (!response.ok || !response.body) throw new Error('CHAT_FILE_UNAVAILABLE');
+    if (Number(response.headers.get('content-length')) > limit) throw new Error('CHAT_FILE_TOO_LARGE');
+    const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const result = await reader.read();
+        if (result.done) break;
+        size += result.value.length;
+        if (size > limit) { await reader.cancel(); throw new Error('CHAT_FILE_TOO_LARGE'); }
+        chunks.push(result.value);
+      }
+    } finally { reader.releaseLock(); }
+    return {name: file.name, type: 'application/octet-stream', bytes: Buffer.concat(chunks, size)};
+  }
+  deliveryAttachment(id: string, expiresText: string, signature: string) {
+    const expires = Number(expiresText), now = Math.floor(Date.now() / 1000);
+    if (!/^\d{1,12}$/.test(expiresText) || !Number.isSafeInteger(expires) || expires < now || expires > now + 300 || !/^[a-f0-9]{64}$/.test(signature)) return null;
+    const expected = createHmac('sha256', this.config.identitySecret).update(`chat-file:${id}:${expires}`).digest();
+    if (!timingSafeEqual(expected, Buffer.from(signature, 'hex'))) return null;
+    return this.store.attachment(id);
+  }
   async avatar(externalId: string, expiresText: string, signature: string): Promise<{bytes: Buffer; type: string} | null> {
     const expires = Number(expiresText), now = Math.floor(Date.now() / 1000);
     if (!/^mpt_[a-f0-9]{64}$/.test(externalId) || !/^\d{1,12}$/.test(expiresText) || !Number.isSafeInteger(expires) || expires < now || expires > now + 300 || !/^[a-f0-9]{64}$/.test(signature)) return null;
@@ -239,6 +294,7 @@ export class OpenLineChatService {
   receive(body: unknown): number {
     const messages = parseManagerMessages(body, this.config.applicationToken, this.config.memberId);
     const created = this.store.recordManagerMessages(messages);
+    for (const message of messages) if (message.hasFiles) this.historyChecks.delete(message.externalChatId);
     const touched = new Set(messages.map(message => message.externalChatId));
     for (const externalId of touched) {
       if (this.managers.get(externalId)?.value === null) {
@@ -246,6 +302,7 @@ export class OpenLineChatService {
         void this.refreshManager(externalId);
       }
       this.notify(externalId);
+      void this.reconcileHistory(externalId);
     }
     return created;
   }

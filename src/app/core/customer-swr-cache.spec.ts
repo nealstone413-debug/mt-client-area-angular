@@ -84,6 +84,7 @@ describe('customer-swr-cache', () => {
     expect(raw).not.toContain('1990-01-01');
     expect(raw).not.toContain('Ваучер.pdf');
     expect(raw).not.toContain('data:image/jpeg');
+    expect(raw).not.toContain('Елена Смирнова');
 
     const restored = readCustomerSwrSnapshot('scope-user-a', {now: 20_000, storage});
     expect(restored).not.toBeNull();
@@ -92,8 +93,16 @@ describe('customer-swr-cache', () => {
     expect(restored?.bookingDetails['101']?.tourists).toEqual([]);
     expect(restored?.bookingDetails['101']?.documents).toEqual([]);
     expect(restored?.bookingDetails['101']?.financials.balance?.amount).toBe(150000);
-    expect(restored?.bookingDetails['101']?.manager?.fullName).toBe('Елена Смирнова');
-    expect(restored?.bookingDetails['101']?.manager?.phone).toBe('');
+    expect(restored?.bookingDetails['101']?.manager).toBeNull();
+  });
+
+  it('does not expose a manager saved in an older snapshot before CRM refresh', () => {
+    const storage = createMemoryStorage();
+    writeCustomerSwrSnapshot('scope-user-a', {profile: {fullName: 'Клиент', email: '', phone: ''}, bookings: [{id: '101', title: 'Тур'}]}, {'101': sampleDetail}, {now: 10_000, ttlMs: 60_000, storage});
+    const legacy = JSON.parse(storage.getItem('megapolus.customer.swr.v1')!);
+    legacy.bookingDetails['101'].manager = sampleDetail.manager;
+    storage.setItem('megapolus.customer.swr.v1', JSON.stringify(legacy));
+    expect(readCustomerSwrSnapshot('scope-user-a', {now: 20_000, storage})?.bookingDetails['101']?.manager).toBeNull();
   });
 
   it('rejects and purges snapshots belonging to a different session scope or past TTL', () => {

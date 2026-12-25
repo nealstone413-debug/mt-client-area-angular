@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {OpenLineStore} from './openline-store';
 import {OpenLineChatService} from './openline-chat-service';
+import {parseChatAttachment} from './chat-attachment';
 import {openLineExternalId} from './openline-connector';
 const config = {apiKey: 'key', identitySecret: 's'.repeat(32), applicationToken: 'app-token', memberId: 'member'};
 const identity = {accountId: '87', contactId: '8229'};
@@ -20,6 +21,81 @@ function mockCrm(fail = false) {
 }
 
 describe('open line chat service', () => {
+  it('delivers a customer attachment through a temporary signed URL and restricts downloads to its chat', async () => {
+    const store = new OpenLineStore(':memory:'), fetcher = mockCrm();
+    try {
+      const service = new OpenLineChatService({...config, publicBaseUrl: 'https://example.com'}, store, async () => 'token', fetcher);
+      const file = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-test').toString('base64')});
+      const sent = await service.send(identity, '15', requestId, '', file);
+      expect(sent.status).toBe('sent');
+      expect(await service.send(identity, '15', requestId, '', file)).toEqual(sent);
+      const call = fetcher.mock.calls.find(c => String(c[0]).includes('imconnector.send.messages'))!;
+      const payload = JSON.parse(String(call[1]?.body)).MESSAGES[0].message;
+      expect(payload.files[0].name).toBe('ticket.pdf');
+      const parts = new URL(payload.files[0].url).pathname.split('/');
+      expect(service.deliveryAttachment(parts[4], parts[5], parts[6])?.bytes.toString()).toBe('%PDF-test');
+      expect(service.deliveryAttachment(parts[4], parts[5], '0'.repeat(64))).toBeNull();
+      expect(service.deliveryAttachment(parts[4], '1', parts[6])).toBeNull();
+      expect((await service.attachment(identity, '15', sent.id))?.name).toBe('ticket.pdf');
+      await expect(service.attachment(identity, '16', sent.id)).rejects.toThrow('NOT_FOUND');
+      expect((await service.list(identity, '15'))[0].attachment?.name).toBe('ticket.pdf');
+      expect(fetcher.mock.calls.filter(c => String(c[0]).includes('imconnector.send.messages'))).toHaveLength(1);
+      const other = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-other').toString('base64')});
+      await expect(service.send(identity, '15', requestId, '', other)).rejects.toThrow('IDEMPOTENCY_CONFLICT');
+    } finally { store.close(); }
+  });
+  it('rechecks CRM booking ownership on every attachment download', async () => {
+    const store = new OpenLineStore(':memory:'); let owned = true;
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/items/1048') return page([{id: 87, contactId: 8229, contactIds: [8229]}]);
+      if (url.pathname === '/v1/deals') return page(owned ? [{id: 15, contactId: 8229, categoryId: 11}] : []);
+      if (url.pathname === '/rest/imconnector.send.messages') return new Response(JSON.stringify({result: {SUCCESS: true, DATA: {RESULT: [{SUCCESS: true}]}}}));
+      throw new Error('Unexpected request');
+    });
+    try {
+      const service = new OpenLineChatService({...config, publicBaseUrl: 'https://example.com'}, store, async () => 'token', fetcher);
+      const file = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-test').toString('base64')});
+      const sent = await service.send(identity, '15', requestId, '', file);
+      expect((await service.attachment(identity, '15', sent.id))?.name).toBe('ticket.pdf');
+      owned = false;
+      await expect(service.attachment(identity, '15', sent.id)).rejects.toThrow('NOT_FOUND');
+    } finally { store.close(); }
+  });
+  it('rejects invalid and oversized attachments', () => {
+    expect(() => parseChatAttachment({name: 'x.pdf', data: Buffer.from('<script>').toString('base64')})).toThrow('INVALID_ATTACHMENT');
+    expect(() => parseChatAttachment({name: 'x.pdf', data: Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64')})).toThrow('INVALID_ATTACHMENT');
+    expect(() => parseChatAttachment({name: 'x.pdf', data: '!!'})).toThrow('INVALID_ATTACHMENT');
+  });
+  it('recovers manager files from the authenticated chat history and authorizes their download', async () => {
+    const store = new OpenLineStore(':memory:');
+    const external = openLineExternalId(config.identitySecret, '8229', '15');
+    store.reserve({externalId: external, ...identity, bookingId: '15', requestId, text: 'Вопрос'});
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/items/1048') return page([{id: 87, contactId: 8229, contactIds: [8229]}]);
+      if (url.pathname === '/v1/deals') return page([{id: 15, contactId: 8229, categoryId: 11}]);
+      if (url.pathname === '/v1/openlines/sessions/history') return new Response(JSON.stringify({success: true, data: {chatId: 4,
+        users: [{id: 1, connector: false, type: 'user'}],
+        messages: [{id: 8, chatId: 4, senderId: 1, text: '', date: '2026-12-13T12:00:00Z', params: {FILE_ID: ['92', '93']}}],
+        files: [{id: 92, chatId: 4, authorId: 1, status: 'done', name: 'ticket.pdf'}, {id: 93, chatId: 5, authorId: 1, status: 'done', name: 'private.pdf'}]}}));
+      if (url.pathname === '/v1/files/92/download') return new Response('%PDF-ticket');
+      throw new Error('Unexpected request');
+    });
+    try {
+      const service = new OpenLineChatService(config, store, async () => 'token', fetcher);
+      const event = {event: 'ONIMCONNECTORMESSAGEADD', auth: {application_token: 'app-token', member_id: 'member'}, data: {CONNECTOR: 'megapolus_cabinet', LINE: '17', MESSAGES: [{im: {chat_id: '4', message_id: '8'}, chat: {id: external}, message: {text: '', files: [{id: '92'}]}}]}};
+      expect(service.receive(event)).toBe(1);
+      await vi.waitFor(() => expect(store.list(external, '87', '8229', '15').find(m => m.sender === 'manager')?.attachments).toHaveLength(1));
+      const message = store.list(external, '87', '8229', '15').find(m => m.sender === 'manager')!;
+      expect(message.attachmentsPending).toBeUndefined();
+      expect(message.attachments?.[0].name).toBe('ticket.pdf');
+      const fileId = message.attachments![0].id;
+      expect((await service.attachment(identity, '15', fileId))?.bytes.toString()).toBe('%PDF-ticket');
+      expect(store.managerAttachment(fileId, openLineExternalId(config.identitySecret, '8229', '16'))).toBeNull();
+      await expect(service.attachment(identity, '16', fileId)).rejects.toThrow('NOT_FOUND');
+    } finally { store.close(); }
+  });
   it('recovers missed manager replies without importing client or system messages', async () => {
     const store = new OpenLineStore(':memory:');
     const external = openLineExternalId(config.identitySecret, '8229', '15');

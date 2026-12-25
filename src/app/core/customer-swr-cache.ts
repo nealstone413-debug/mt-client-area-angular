@@ -35,7 +35,7 @@ function getStorage(override?: Storage | null): Storage | null {
 
 /**
  * Strips personal contact details, tourist lists, document references, and base64
- * manager photos before saving a lightweight overview/tours summary to sessionStorage.
+ * manager details before saving a lightweight overview/tours summary to sessionStorage.
  */
 function sanitizeBookingSummary(detail: CustomerBookingDetail): CustomerBookingDetail {
   return {
@@ -46,14 +46,7 @@ function sanitizeBookingSummary(detail: CustomerBookingDetail): CustomerBookingD
     endDate: detail.endDate,
     financials: detail.financials,
     payments: detail.payments,
-    manager: detail.manager
-      ? {
-          fullName: detail.manager.fullName,
-          position: detail.manager.position,
-          phone: '',
-          photoUrl: null,
-        }
-      : null,
+    manager: null,
     tourists: [],
     services: detail.services,
     documents: [],
@@ -134,7 +127,12 @@ export function readCustomerSwrSnapshot(
         },
         bookings,
       },
-      bookingDetails: bookingDetails as Record<string, CustomerBookingDetail>,
+      // Older snapshots may contain a manager from an earlier CRM assignment.
+      // Do not present it until the currently displayed booking is refreshed.
+      bookingDetails: Object.fromEntries(
+        Object.entries(bookingDetails).filter(([, detail]) => isRecord(detail))
+          .map(([id, detail]) => [id, {...detail as Record<string, unknown>, manager: null}]),
+      ) as unknown as Record<string, CustomerBookingDetail>,
       savedAt,
     };
   } catch {
