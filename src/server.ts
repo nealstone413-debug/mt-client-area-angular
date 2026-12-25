@@ -1279,9 +1279,14 @@ app.use(
         path.endsWith('/offline.html') ||
         path.endsWith('/theme-init.js') ||
         path.endsWith('/contract-viewer.html') ||
-        path.endsWith('/contract-viewer.mjs')
+        path.endsWith('/contract-viewer.mjs') ||
+        path.endsWith('/presentation.html') ||
+        path.endsWith('/megapolus-presentation-static.zip')
       ) {
         res.setHeader('Cache-Control', 'no-cache');
+      }
+      if (path.endsWith('/megapolus-presentation-static.zip')) {
+        res.setHeader('Content-Disposition', 'attachment; filename="megapolus-presentation-static.zip"');
       }
     },
     index: false,

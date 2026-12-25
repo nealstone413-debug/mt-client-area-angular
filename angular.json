@@ -63,17 +63,16 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": {
-                "scripts": true,
-                "styles": false,
-                "vendor": false
-              }
+              "sourceMap": false
             }
           },
           "defaultConfiguration": "production"
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "hmr": false
+          },
           "configurations": {
             "production": {
               "buildTarget": "app:build:production"

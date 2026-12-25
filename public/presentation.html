@@ -1,0 +1,2169 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4f9f9" />
+    <title>Megapolus Tours — Презентация личного кабинета клиента для руководства</title>
+    <meta
+      name="description"
+      content="Презентация для руководства Megapolus Tours: личный кабинет клиента на базе Bitrix24 — скриншоты интерфейса, туры, документы, онлайн-оплата и чат с персональным менеджером."
+    />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/theme-init.js" data-standalone="true"></script>
+    <style>
+      :root,
+      :root.light {
+        color-scheme: light;
+        --bg-canvas: #f4f9f9;
+        --bg-surface: #ffffff;
+        --bg-tonal: #eef6f7;
+        --bg-tonal-strong: #e3f0f2;
+        --ink-primary: #0f1a1d;
+        --ink-secondary: #3c4c50;
+        --ink-muted: #5a6d72;
+        --border-hairline: #d4e3e6;
+        --brand-marine: #164d55;
+        --brand-primary: #0e6d6a;
+        --brand-primary-soft: #e2faf8;
+        --brand-turquoise: #33bdb5;
+        --brand-gold: #8a5e00;
+        --brand-gold-accent: #fbc226;
+        --shadow-frame: 0 12px 32px rgba(15, 26, 29, 0.1), 0 2px 6px rgba(15, 26, 29, 0.05);
+        --shadow-stage: 0 20px 60px rgba(15, 26, 29, 0.08);
+        --font-display: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-body: 'Nunito Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      :root.dark {
+        color-scheme: dark;
+        --bg-canvas: #0b1416;
+        --bg-surface: #132124;
+        --bg-tonal: #17272b;
+        --bg-tonal-strong: #1e3136;
+        --ink-primary: #e8f2f3;
+        --ink-secondary: #b6cbd2;
+        --ink-muted: #8fa6ad;
+        --border-hairline: #253a40;
+        --brand-marine: #5cdad2;
+        --brand-primary: #5cdad2;
+        --brand-primary-soft: #103b3d;
+        --brand-turquoise: #33bdb5;
+        --brand-gold: #fbc226;
+        --brand-gold-accent: #fbc226;
+        --shadow-frame: 0 18px 40px rgba(0, 0, 0, 0.42);
+        --shadow-stage: 0 24px 64px rgba(0, 0, 0, 0.45);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-body);
+        font-size: 16px;
+        line-height: 1.52;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .dark body {
+        letter-spacing: 0.008em;
+      }
+
+      button {
+        font-family: inherit;
+        color: inherit;
+      }
+
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--brand-primary);
+        outline-offset: 2px;
+      }
+
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================== SHELL ===================== */
+      .deck-shell {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-canvas);
+      }
+
+      .deck-header {
+        height: 60px;
+        padding: 0 24px;
+        border-bottom: 1px solid var(--border-hairline);
+        background: var(--bg-surface);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        flex-shrink: 0;
+        z-index: 20;
+      }
+
+      .deck-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--ink-primary);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .deck-brand img {
+        height: 30px;
+        width: auto;
+        display: block;
+      }
+
+      .deck-brand-fallback {
+        display: none;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 18px;
+        color: var(--brand-marine);
+      }
+
+      .deck-brand.logo-missing .deck-brand-fallback {
+        display: inline;
+      }
+
+      .deck-nav-links {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        min-width: 0;
+      }
+
+      .deck-nav-btn {
+        background: transparent;
+        border: 0;
+        padding: 8px 4px;
+        min-height: 40px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        position: relative;
+        transition: color 180ms var(--ease);
+      }
+
+      .deck-nav-btn:hover {
+        color: var(--ink-primary);
+      }
+
+      .deck-nav-btn[aria-current='true'] {
+        color: var(--brand-primary);
+      }
+
+      .deck-nav-btn[aria-current='true']::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 2px;
+        height: 2px;
+        background: var(--brand-primary);
+      }
+
+      .deck-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .btn-ghost {
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border-hairline);
+        background: transparent;
+        color: var(--ink-primary);
+        font-size: 14px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 160ms var(--ease);
+      }
+
+      .btn-ghost:hover {
+        background: var(--bg-tonal);
+      }
+
+      .btn-primary {
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 10px;
+        border: 0;
+        background: var(--brand-primary);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: opacity 160ms var(--ease);
+      }
+
+      .dark .btn-primary {
+        color: #00373a;
+      }
+
+      .btn-primary:hover {
+        opacity: 0.9;
+      }
+
+      .btn-icon {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      /* ===================== STAGE & SLIDES ===================== */
+      .stage-wrap {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 28px 14px;
+        min-height: 0;
+      }
+
+      .slide-viewport {
+        width: min(100%, 1320px);
+        min-height: min(742px, calc(100dvh - 148px));
+        aspect-ratio: 16 / 9;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 20px;
+        box-shadow: var(--shadow-stage);
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .slide {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        padding: 40px 48px 34px;
+        min-height: 0;
+        overflow-y: auto;
+        animation: slideIn 220ms var(--ease) both;
+      }
+
+      .slide.active {
+        display: flex;
+      }
+
+      .slide--cover {
+        padding: 0;
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .slide-kicker {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--brand-primary);
+        letter-spacing: 0.02em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .slide-kicker-sep {
+        color: var(--ink-muted);
+        font-weight: 400;
+      }
+
+      .slide-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(24px, 2.4vw, 34px);
+        font-weight: 800;
+        line-height: 1.18;
+        letter-spacing: -0.02em;
+        color: var(--ink-primary);
+        text-wrap: balance;
+        max-width: 38ch;
+      }
+
+      .slide-rule {
+        height: 1px;
+        background: var(--border-hairline);
+        border: 0;
+        margin: 16px 0 22px;
+        flex-shrink: 0;
+      }
+
+      .slide-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 0;
+      }
+
+      /* ===================== SCREENSHOT & PHOTO FRAMES ===================== */
+      .screen-figure {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .screen-frame {
+        position: relative;
+        width: 100%;
+        padding: 0;
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        background: var(--bg-tonal);
+        box-shadow: var(--shadow-frame);
+        overflow: hidden;
+        cursor: zoom-in;
+        display: block;
+        text-align: left;
+        transition: transform 180ms var(--ease), border-color 180ms var(--ease);
+      }
+
+      .screen-frame:hover {
+        transform: translateY(-2px);
+        border-color: var(--brand-primary);
+      }
+
+      .screen-frame img {
+        display: block;
+        width: 100%;
+        height: auto;
+        object-fit: cover;
+      }
+
+      .screen-caption {
+        font-size: 12.5px;
+        color: var(--ink-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .screen-caption-hint {
+        color: var(--brand-primary);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .photo-frame {
+        position: relative;
+        width: 100%;
+        border-radius: 16px;
+        overflow: hidden;
+        background: linear-gradient(145deg, #164d55 0%, #0e6d6a 60%, #0b2a2f 100%);
+      }
+
+      .photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .photo-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(11, 20, 22, 0.05) 35%, rgba(11, 20, 22, 0.82) 100%);
+      }
+
+      .photo-caption-overlay {
+        position: absolute;
+        left: 22px;
+        right: 22px;
+        bottom: 20px;
+        color: #ffffff;
+      }
+
+      .photo-caption-overlay small {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fbc226;
+        margin-bottom: 4px;
+      }
+
+      .photo-caption-overlay p {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.3;
+      }
+
+      /* ===================== SLIDE 01: COVER ===================== */
+      .cover-grid {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1.04fr 0.96fr;
+        min-height: 100%;
+      }
+
+      .cover-left {
+        padding: 48px 50px 44px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .cover-logo {
+        height: 44px;
+        width: auto;
+        align-self: flex-start;
+      }
+
+      .cover-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(32px, 3.4vw, 48px);
+        font-weight: 800;
+        line-height: 1.1;
+        letter-spacing: -0.025em;
+        color: var(--ink-primary);
+        text-wrap: balance;
+      }
+
+      .cover-subtitle {
+        margin: 16px 0 0;
+        font-size: 17px;
+        line-height: 1.55;
+        color: var(--ink-secondary);
+        max-width: 46ch;
+      }
+
+      .cover-meta {
+        padding-top: 20px;
+        border-top: 1px solid var(--border-hairline);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        font-size: 13.5px;
+        color: var(--ink-muted);
+      }
+
+      .cover-meta strong {
+        color: var(--ink-primary);
+        font-weight: 700;
+      }
+
+      .cover-right {
+        position: relative;
+        background: linear-gradient(145deg, #164d55 0%, #0e6d6a 52%, #0b2a2f 100%);
+        overflow: hidden;
+        min-height: 320px;
+      }
+
+      .cover-right img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .cover-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(11, 26, 30, 0.1) 0%, rgba(11, 26, 30, 0.3) 56%, rgba(11, 26, 30, 0.88) 100%);
+      }
+
+      .cover-caption {
+        position: absolute;
+        left: 34px;
+        right: 34px;
+        bottom: 34px;
+        color: #ffffff;
+      }
+
+      .cover-caption-kicker {
+        font-size: 13px;
+        font-weight: 700;
+        color: #fbc226;
+        margin: 0 0 6px;
+      }
+
+      .cover-caption-text {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.3;
+        text-wrap: balance;
+      }
+
+      /* ===================== SHARED EDITORIAL LAYOUTS ===================== */
+      .split-media-left {
+        display: grid;
+        grid-template-columns: 1.24fr 0.76fr;
+        gap: 36px;
+        align-items: center;
+      }
+
+      .split-media-right {
+        display: grid;
+        grid-template-columns: 0.78fr 1.22fr;
+        gap: 36px;
+        align-items: center;
+      }
+
+      .split-balanced {
+        display: grid;
+        grid-template-columns: 0.96fr 1.04fr;
+        gap: 40px;
+        align-items: stretch;
+      }
+
+      .numbered-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .numbered-item {
+        display: grid;
+        grid-template-columns: 38px 1fr;
+        gap: 14px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--border-hairline);
+        align-items: start;
+      }
+
+      .numbered-item:first-child {
+        padding-top: 0;
+      }
+
+      .numbered-item:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      .item-index {
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--brand-primary);
+        line-height: 1.25;
+      }
+
+      .item-title {
+        margin: 0 0 3px;
+        font-family: var(--font-display);
+        font-size: 16.5px;
+        font-weight: 700;
+        color: var(--ink-primary);
+        line-height: 1.25;
+      }
+
+      .item-desc {
+        margin: 0;
+        font-size: 14.2px;
+        color: var(--ink-secondary);
+        line-height: 1.46;
+      }
+
+      .clean-dl {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .clean-dl-row {
+        padding: 13px 0;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .clean-dl-row:first-child {
+        padding-top: 0;
+      }
+
+      .clean-dl-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      .clean-dl dt {
+        font-family: var(--font-display);
+        font-size: 15.5px;
+        font-weight: 700;
+        color: var(--ink-primary);
+        margin-bottom: 3px;
+      }
+
+      .clean-dl dd {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-secondary);
+        line-height: 1.45;
+      }
+
+      .note-strip {
+        margin-top: 16px;
+        padding: 14px 18px;
+        border-radius: 12px;
+        background: var(--bg-tonal);
+        font-size: 13.8px;
+        color: var(--ink-secondary);
+        line-height: 1.45;
+      }
+
+      .note-strip strong {
+        color: var(--ink-primary);
+      }
+
+      /* ===================== SLIDE 02: EDITORIAL PHOTO + OUTCOMES ===================== */
+      .editorial-photo-col {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        height: 100%;
+      }
+
+      .editorial-photo-box {
+        flex: 1;
+        min-height: 310px;
+      }
+
+      /* ===================== SLIDE 08: PWA + DARK THEME + TRAVELER ===================== */
+      .showcase-triple {
+        display: grid;
+        grid-template-columns: 0.56fr 1.16fr 0.78fr;
+        gap: 24px;
+        align-items: stretch;
+      }
+
+      .phone-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .phone-bezel {
+        width: 100%;
+        max-width: 224px;
+        padding: 7px;
+        border-radius: 28px;
+        background: #101b1e;
+        box-shadow: var(--shadow-frame);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        cursor: zoom-in;
+        transition: transform 180ms var(--ease);
+      }
+
+      .phone-bezel:hover {
+        transform: translateY(-2px);
+      }
+
+      .phone-bezel img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 21px;
+      }
+
+      .stack-col {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        justify-content: space-between;
+      }
+
+      .pwa-facts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+
+      .pwa-fact {
+        background: var(--bg-tonal);
+        border-radius: 12px;
+        padding: 14px 16px;
+      }
+
+      .pwa-fact strong {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 14.5px;
+        font-weight: 800;
+        color: var(--ink-primary);
+        margin-bottom: 3px;
+      }
+
+      .pwa-fact span {
+        font-size: 13px;
+        color: var(--ink-secondary);
+        line-height: 1.4;
+      }
+
+      /* ===================== SLIDE 09: ARCHITECTURE ===================== */
+      .arch-layers {
+        display: grid;
+        grid-template-columns: 1fr 22px 1.12fr 22px 1fr;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .arch-box {
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        padding: 20px;
+        background: var(--bg-surface);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .arch-box--core {
+        background: var(--bg-tonal);
+        border-color: var(--brand-primary);
+      }
+
+      .arch-box-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--brand-primary);
+      }
+
+      .arch-box h3 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 17px;
+        font-weight: 800;
+      }
+
+      .arch-box ul {
+        margin: 4px 0 0;
+        padding-left: 18px;
+        font-size: 13.5px;
+        color: var(--ink-secondary);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .arch-arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--brand-primary);
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      .security-grid {
+        margin-top: 22px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border-hairline);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 20px;
+      }
+
+      .sec-item strong {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 800;
+        color: var(--ink-primary);
+        margin-bottom: 4px;
+      }
+
+      .sec-item span {
+        font-size: 13.5px;
+        color: var(--ink-secondary);
+        line-height: 1.45;
+      }
+
+      /* ===================== SLIDE 10: ROADMAP + PANORAMA ===================== */
+      .roadmap-banner {
+        height: 148px;
+        margin-bottom: 20px;
+        flex-shrink: 0;
+      }
+
+      .roadmap-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+      }
+
+      .phase-card {
+        border: 1px solid var(--border-hairline);
+        border-radius: 14px;
+        padding: 20px 22px;
+        background: var(--bg-surface);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .phase-card--first {
+        background: var(--bg-tonal);
+      }
+
+      .phase-meta {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--brand-primary);
+      }
+
+      .phase-card h3 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1.25;
+      }
+
+      .phase-card ul {
+        margin: 2px 0 0;
+        padding-left: 18px;
+        font-size: 13.8px;
+        color: var(--ink-secondary);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      /* ===================== BOTTOM BAR ===================== */
+      .deck-footer {
+        height: 58px;
+        padding: 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-shrink: 0;
+        position: relative;
+      }
+
+      .progress-track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 2px;
+        background: var(--border-hairline);
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 10%;
+        background: var(--brand-primary);
+        transition: width 220ms var(--ease);
+      }
+
+      .footer-meta {
+        font-size: 13.5px;
+        color: var(--ink-muted);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .footer-slide-name {
+        color: var(--ink-secondary);
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .deck-pager {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .slide-counter {
+        font-family: var(--font-display);
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--ink-primary);
+        min-width: 56px;
+        text-align: center;
+      }
+
+      /* ===================== MODALS (OVERVIEW & LIGHTBOX) ===================== */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(9, 17, 19, 0.68);
+        backdrop-filter: blur(5px);
+        z-index: 60;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .overview-dialog {
+        width: min(100%, 920px);
+        max-height: calc(100dvh - 48px);
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 20px;
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        overflow: hidden;
+      }
+
+      .overview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .overview-head h2 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 22px;
+        font-weight: 800;
+      }
+
+      .overview-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .overview-item {
+        text-align: left;
+        padding: 15px 18px;
+        border-radius: 12px;
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-canvas);
+        cursor: pointer;
+        display: grid;
+        grid-template-columns: 34px 1fr;
+        gap: 12px;
+        align-items: start;
+        transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
+      }
+
+      .overview-item:hover,
+      .overview-item[aria-current='true'] {
+        border-color: var(--brand-primary);
+        background: var(--bg-tonal);
+      }
+
+      .overview-item-num {
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--brand-primary);
+      }
+
+      .overview-item-title {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+
+      .overview-item-sub {
+        display: block;
+        font-size: 13px;
+        color: var(--ink-muted);
+        margin-top: 2px;
+      }
+
+      .lightbox-inner {
+        max-width: min(94vw, 1360px);
+        max-height: 92dvh;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .lightbox-bar {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        color: #ffffff;
+      }
+
+      .lightbox-title {
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .lightbox-img {
+        max-width: 100%;
+        max-height: calc(92dvh - 56px);
+        width: auto;
+        height: auto;
+        border-radius: 14px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+        background: #ffffff;
+      }
+
+      .lightbox-close {
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(15, 26, 29, 0.65);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      /* ===================== RESPONSIVE ===================== */
+      @media (max-width: 1120px) {
+        .deck-nav-links {
+          display: none;
+        }
+        .stage-wrap {
+          padding: 12px;
+        }
+        .slide-viewport {
+          aspect-ratio: auto;
+          min-height: calc(100dvh - 142px);
+        }
+        .slide {
+          padding: 26px 22px;
+        }
+        .cover-grid,
+        .split-media-left,
+        .split-media-right,
+        .split-balanced,
+        .showcase-triple,
+        .roadmap-grid {
+          grid-template-columns: 1fr;
+          gap: 22px;
+        }
+        .arch-layers {
+          grid-template-columns: 1fr;
+        }
+        .arch-arrow {
+          transform: rotate(90deg);
+          height: 20px;
+        }
+        .security-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .cover-left {
+          padding: 32px 24px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .deck-header,
+        .deck-footer {
+          padding: 0 14px;
+        }
+        .btn-label-hide-sm,
+        .footer-slide-name,
+        .screen-caption-hint {
+          display: none;
+        }
+        .overview-grid,
+        .security-grid,
+        .pwa-facts {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      /* ===================== PRINT / PDF EXPORT ===================== */
+      @page {
+        size: 16in 9in landscape;
+        margin: 0;
+      }
+
+      @media print {
+        :root,
+        :root.dark {
+          color-scheme: light !important;
+          --bg-canvas: #ffffff !important;
+          --bg-surface: #ffffff !important;
+          --bg-tonal: #eef6f7 !important;
+          --bg-tonal-strong: #e3f0f2 !important;
+          --ink-primary: #0f1a1d !important;
+          --ink-secondary: #3c4c50 !important;
+          --ink-muted: #5a6d72 !important;
+          --border-hairline: #d4e3e6 !important;
+          --brand-marine: #164d55 !important;
+          --brand-primary: #0e6d6a !important;
+          --brand-gold: #8a5e00 !important;
+        }
+
+        html,
+        body {
+          background: #ffffff !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+
+        .deck-header,
+        .deck-footer,
+        .modal-backdrop,
+        .screen-caption-hint {
+          display: none !important;
+        }
+
+        .stage-wrap {
+          display: block;
+          padding: 0;
+        }
+
+        .slide-viewport {
+          width: 100%;
+          min-height: 0;
+          aspect-ratio: auto;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+          overflow: visible;
+          display: block;
+        }
+
+        .slide {
+          display: flex !important;
+          width: 16in;
+          height: 9in;
+          padding: 46px 60px 40px;
+          page-break-after: always;
+          break-after: page;
+          overflow: hidden;
+          animation: none !important;
+        }
+
+        .slide--cover {
+          padding: 0 !important;
+        }
+
+        .slide:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="deck-shell">
+      <header class="deck-header">
+        <a href="#slide-1" class="deck-brand" id="brandHome" aria-label="Megapolus Tours — к первому слайду">
+          <img
+            src="/assets/aistudio/MT%20Logo.svg"
+            alt="Megapolus Tours"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none'; this.parentElement.classList.add('logo-missing');"
+          />
+          <span class="deck-brand-fallback">Megapolus Tours</span>
+        </a>
+
+        <nav class="deck-nav-links" aria-label="Разделы презентации">
+          <button type="button" class="deck-nav-btn" data-jump="1">Ценность</button>
+          <button type="button" class="deck-nav-btn" data-jump="2">Интерфейс</button>
+          <button type="button" class="deck-nav-btn" data-jump="5">Оплаты и чат</button>
+          <button type="button" class="deck-nav-btn" data-jump="7">PWA</button>
+          <button type="button" class="deck-nav-btn" data-jump="9">План запуска</button>
+        </nav>
+
+        <div class="deck-actions">
+          <button type="button" class="btn-ghost" id="btnOverview" aria-haspopup="dialog">
+            <span>Оглавление</span>
+          </button>
+          <button type="button" class="btn-ghost btn-icon" id="btnTheme" aria-label="Переключить тему" title="Светлая / тёмная тема">
+            <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+          <button type="button" class="btn-ghost btn-icon" id="btnFullscreen" aria-label="На весь экран" title="На весь экран (F)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+          </button>
+          <button type="button" class="btn-primary" id="btnPrint">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9V2h12v7" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect x="6" y="14" width="12" height="8" />
+            </svg>
+            <span class="btn-label-hide-sm">Сохранить в PDF</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="stage-wrap">
+        <div class="slide-viewport" id="slideViewport" role="region" aria-roledescription="presentation" aria-label="Слайды презентации">
+
+          <!-- ==================== SLIDE 01: COVER ==================== -->
+          <section class="slide slide--cover active" data-title="Титульный слайд" data-subtitle="Личный кабинет клиента Megapolus Tours">
+            <div class="cover-grid">
+              <div class="cover-left">
+                <img
+                  src="/assets/aistudio/MT%20Logo.svg"
+                  alt="Megapolus Tours"
+                  class="cover-logo"
+                  referrerpolicy="no-referrer"
+                  onerror="this.style.display='none'"
+                />
+
+                <div>
+                  <div class="slide-kicker">
+                    <span>Презентация для руководства</span>
+                    <span class="slide-kicker-sep" aria-hidden="true">·</span>
+                    <span class="tabular-nums">2026</span>
+                  </div>
+                  <h1 class="cover-title">Личный кабинет клиента Megapolus Tours</h1>
+                  <p class="cover-subtitle">
+                    Единый цифровой сервис сопровождения туристов поверх Bitrix24 CRM: бронирования, документы и договоры, онлайн-оплата и прямой чат с персональным менеджером.
+                  </p>
+                </div>
+
+                <div class="cover-meta">
+                  <span><strong>Формат:</strong> Веб-приложение и PWA</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong>CRM:</strong> Bitrix24 + Открытые линии</span>
+                  <span aria-hidden="true">·</span>
+                  <span><strong>Эквайринг:</strong> СБП и Альфа-Банк / PayKeeper</span>
+                </div>
+              </div>
+
+              <div class="cover-right">
+                <img
+                  src="/assets/images/pres_cover_resort_1798051248903.jpg"
+                  alt="Водные виллы над бирюзовой лагуной на рассвете"
+                  referrerpolicy="no-referrer"
+                  onerror="this.style.display='none'"
+                />
+                <div class="cover-scrim" aria-hidden="true"></div>
+                <div class="cover-caption">
+                  <p class="cover-caption-kicker">Цифровой клиентский сервис 24/7</p>
+                  <p class="cover-caption-text">Вся информация о поездке, оплатах и документах — в одном окне на телефоне и компьютере</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 02: BUSINESS VALUE ==================== -->
+          <section class="slide" data-title="Бизнес-задача и ценность" data-subtitle="Зачем компании личный кабинет">
+            <div class="slide-kicker">
+              <span class="tabular-nums">02</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Бизнес-ценность</span>
+            </div>
+            <h2 class="slide-title">Снижаем рутину менеджеров и ускоряем расчёты с клиентами</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-balanced">
+                <div class="editorial-photo-col">
+                  <div class="photo-frame editorial-photo-box">
+                    <img
+                      src="/assets/images/pres_concierge_value_1798051179591.jpg"
+                      alt="Персональное сопровождение клиента в туристическом агентстве"
+                      referrerpolicy="no-referrer"
+                      onerror="this.style.display='none'"
+                    />
+                    <div class="photo-scrim" aria-hidden="true"></div>
+                    <div class="photo-caption-overlay">
+                      <small>Ключевой принцип внедрения</small>
+                      <p>Клиент получает самообслуживание 24/7, а менеджер продолжает работать в привычном Bitrix24 без двойного ввода данных.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <ol class="numbered-list">
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">01</span>
+                    <div>
+                      <h3 class="item-title">Разгрузка отдела продаж и сопровождения</h3>
+                      <p class="item-desc">Клиенты самостоятельно проверяют статус бронирования, время вылета, состав услуг и скачивают документы без лишних звонков.</p>
+                    </div>
+                  </li>
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">02</span>
+                    <div>
+                      <h3 class="item-title">Ускорение онлайн-доплат по турам</h3>
+                      <p class="item-desc">Прозрачный остаток по договору и оплата в пару кликов через СБП или банковскую карту сокращают задержки расчётов.</p>
+                    </div>
+                  </li>
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">03</span>
+                    <div>
+                      <h3 class="item-title">Премиальный клиентский опыт</h3>
+                      <p class="item-desc">Брендированный кабинет со статусами, PDF-договором и прямым чатом с персональным менеджером повышает доверие к бренду.</p>
+                    </div>
+                  </li>
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">04</span>
+                    <div>
+                      <h3 class="item-title">Единый источник правды — Bitrix24 CRM</h3>
+                      <p class="item-desc">Данные и документы синхронизируются с CRM автоматически; сотрудникам не требуется отдельная административная панель.</p>
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 03: AUTH SCREENSHOT & PROFILE ==================== -->
+          <section class="slide" data-title="Вход без паролей и профиль" data-subtitle="Скриншот экрана входа по SMS и Email">
+            <div class="slide-kicker">
+              <span class="tabular-nums">03</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Доступ и безопасность аккаунта</span>
+            </div>
+            <h2 class="slide-title">Беспарольный вход по одноразовому коду и контроль сессий</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-media-left">
+                <figure class="screen-figure">
+                  <button
+                    type="button"
+                    class="screen-frame"
+                    data-lightbox="/presentation-assets/ui-auth.webp"
+                    data-caption="Экран входа в личный кабинет — выбор SMS или Email"
+                  >
+                    <img
+                      src="/presentation-assets/ui-auth.webp"
+                      alt="Скриншот экрана входа в личный кабинет Megapolus Tours"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <figcaption class="screen-caption">
+                    <span>Реальный интерфейс · Вход по телефону (SMS) или Email</span>
+                    <span class="screen-caption-hint">Нажмите для увеличения</span>
+                  </figcaption>
+                </figure>
+
+                <div>
+                  <dl class="clean-dl">
+                    <div class="clean-dl-row">
+                      <dt>Без регистрации и паролей</dt>
+                      <dd>Вход по 6-значному одноразовому коду на телефон (SMS) или Email с автоматической привязкой к контакту в Bitrix24.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Защита клиентской базы</dt>
+                      <dd>Ограничение частоты запросов и нейтральные ответы при входе не позволяют перебирать номера и адреса клиентов.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Подтверждённая смена контактов</dt>
+                      <dd>Изменение телефона или email в профиле подтверждается кодом на новый контакт с защитой целостности в CRM.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Выход на всех устройствах</dt>
+                      <dd>Мгновенно завершает все активные сессии клиента и отзывает ранее выданные ссылки на договоры.</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 04: OVERVIEW SCREENSHOT ==================== -->
+          <section class="slide" data-title="Главный экран «Обзор»" data-subtitle="Скриншот ближайшей поездки, доплаты и менеджера">
+            <div class="slide-kicker">
+              <span class="tabular-nums">04</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Главный экран клиента</span>
+            </div>
+            <h2 class="slide-title">Раздел «Обзор»: вся картина ближайшей поездки за 3 секунды</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-media-left">
+                <figure class="screen-figure">
+                  <button
+                    type="button"
+                    class="screen-frame"
+                    data-lightbox="/presentation-assets/ui-overview.webp"
+                    data-caption="Главный экран «Обзор» — ближайший тур, трекер этапов, доплата и менеджер"
+                  >
+                    <img
+                      src="/presentation-assets/ui-overview.webp"
+                      alt="Скриншот главного экрана Обзор личного кабинета Megapolus Tours"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <figcaption class="screen-caption">
+                    <span>Реальный интерфейс · Главный экран «Обзор» (десктоп)</span>
+                    <span class="screen-caption-hint">Нажмите для увеличения</span>
+                  </figcaption>
+                </figure>
+
+                <ol class="numbered-list">
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">01</span>
+                    <div>
+                      <h3 class="item-title">Карточка ближайшего тура</h3>
+                      <p class="item-desc">Обложка направления, отель, даты, состав туристов и обратный отсчёт дней до вылета.</p>
+                    </div>
+                  </li>
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">02</span>
+                    <div>
+                      <h3 class="item-title">4-этапный трекер готовности</h3>
+                      <p class="item-desc">Бронирование, подтверждение, оплата и выдача документов синхронизируются со стадиями сделки в Bitrix24.</p>
+                    </div>
+                  </li>
+                  <li class="numbered-item">
+                    <span class="item-index tabular-nums">03</span>
+                    <div>
+                      <h3 class="item-title">Доплата и персональный менеджер</h3>
+                      <p class="item-desc">Прогресс оплаты с быстрой кнопкой «Оплатить» и прямая карточка менеджера с чатом и звонком в 1 клик.</p>
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 05: TOUR DETAIL & DOCUMENTS SCREENSHOT ==================== -->
+          <section class="slide" data-title="Мои туры и центр документов" data-subtitle="Скриншот карточки бронирования и PDF-договора">
+            <div class="slide-kicker">
+              <span class="tabular-nums">05</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Бронирования и документооборот</span>
+            </div>
+            <h2 class="slide-title">Раздел «Мои туры»: документы из CRM и онлайн-договор в PDF</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-media-right">
+                <div>
+                  <dl class="clean-dl">
+                    <div class="clean-dl-row">
+                      <dt>Предстоящие и завершённые поездки</dt>
+                      <dd>Полная детализация по каждому туру: перелёты, отель, питание, трансферы, страховки и список туристов.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Документы напрямую из Bitrix24</dt>
+                      <dd>Ваучеры, маршрутные квитанции и страховые полисы доступны для скачивания сразу после загрузки менеджером.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Автоматический PDF-договор</dt>
+                      <dd>Договор бронирования формируется на сервере и открывается во встроенном просмотрщике по защищённому временному тикету.</dd>
+                    </div>
+                  </dl>
+                  <div class="note-strip">
+                    <strong>Эффект для агентства:</strong> исключает ручную пересылку файлов в мессенджерах и потерю актуальной версии ваучера перед вылетом.
+                  </div>
+                </div>
+
+                <figure class="screen-figure">
+                  <button
+                    type="button"
+                    class="screen-frame"
+                    data-lightbox="/presentation-assets/ui-tour-detail.webp"
+                    data-caption="Карточка тура «Мои туры» — документы бронирования и онлайн-договор"
+                  >
+                    <img
+                      src="/presentation-assets/ui-tour-detail.webp"
+                      alt="Скриншот карточки бронирования и раздела Документы по туру"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <figcaption class="screen-caption">
+                    <span>Реальный интерфейс · Детали тура, договор и файлы из Bitrix24</span>
+                    <span class="screen-caption-hint">Нажмите для увеличения</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 06: ONLINE PAYMENTS SCREENSHOT ==================== -->
+          <section class="slide" data-title="Онлайн-оплата и эквайринг" data-subtitle="Скриншот оплаты через СБП и банковские карты">
+            <div class="slide-kicker">
+              <span class="tabular-nums">06</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Онлайн-оплата туров</span>
+            </div>
+            <h2 class="slide-title">Прозрачные расчёты: СБП, карты и история платежей</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-media-left">
+                <figure class="screen-figure">
+                  <button
+                    type="button"
+                    class="screen-frame"
+                    data-lightbox="/presentation-assets/ui-payments.webp"
+                    data-caption="Раздел «Оплата» — выбор СБП или банковской карты и история платежей"
+                  >
+                    <img
+                      src="/presentation-assets/ui-payments.webp"
+                      alt="Скриншот раздела Онлайн-оплата с выбором СБП и карты"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <figcaption class="screen-caption">
+                    <span>Реальный интерфейс · Онлайн-оплата и история зачислений</span>
+                    <span class="screen-caption-hint">Нажмите для увеличения</span>
+                  </figcaption>
+                </figure>
+
+                <div>
+                  <dl class="clean-dl">
+                    <div class="clean-dl-row">
+                      <dt>Система быстрых платежей (СБП)</dt>
+                      <dd>Мгновенная оплата по QR-коду со списанием сразу после подтверждения в банке клиента.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Карты МИР, Visa, MasterCard</dt>
+                      <dd>Двухступенчатое холдирование: списание после подтверждения тура, автоматическая разморозка за <strong class="tabular-nums">15</strong> минут при отказе.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>АО «АЛЬФА-БАНК» и PayKeeper</dt>
+                      <dd>Ввод реквизитов происходит строго на защищённой странице банка с 3-D Secure; данные карт не хранятся на сервере.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Правовая прозрачность</dt>
+                      <dd>Встроенные правила оплаты и возврата средств (ст. 32 ЗоЗПП) и экран подтверждения статуса после возврата с оплаты.</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 07: MANAGER CHAT SCREENSHOT ==================== -->
+          <section class="slide" data-title="Чат с персональным менеджером" data-subtitle="Скриншот переписки через Открытые линии Bitrix24">
+            <div class="slide-kicker">
+              <span class="tabular-nums">07</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Коммуникация с клиентом</span>
+            </div>
+            <h2 class="slide-title">Прямой чат с менеджером на базе Открытых линий Bitrix24</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="split-media-right">
+                <div>
+                  <dl class="clean-dl">
+                    <div class="clean-dl-row">
+                      <dt>Контекст конкретной путёвки</dt>
+                      <dd>Клиент выбирает бронирование прямо в окне чата — менеджер сразу видит нужную сделку и состав тура.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>История остаётся в компании</dt>
+                      <dd>Переписка идёт через Открытые линии Bitrix24 и фиксируется в CRM, а не в личных мессенджерах сотрудников.</dd>
+                    </div>
+                    <div class="clean-dl-row">
+                      <dt>Статусы доставки и прочтения</dt>
+                      <dd>Обновление в реальном времени (SSE), автоматическая отметка прочитанных сообщений и счётчик непрочитанных в меню.</dd>
+                    </div>
+                  </dl>
+                  <div class="note-strip">
+                    <strong>Управляемый сервис:</strong> руководитель видит всю историю общения с туристом в Bitrix24 и контролирует скорость ответа.
+                  </div>
+                </div>
+
+                <figure class="screen-figure">
+                  <button
+                    type="button"
+                    class="screen-frame"
+                    data-lightbox="/presentation-assets/ui-chat.webp"
+                    data-caption="Раздел «Чат» — переписка с персональным менеджером через Bitrix24 OpenLine"
+                  >
+                    <img
+                      src="/presentation-assets/ui-chat.webp"
+                      alt="Скриншот чата с персональным менеджером Megapolus Tours"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <figcaption class="screen-caption">
+                    <span>Реальный интерфейс · Чат с менеджером по выбранной путёвке</span>
+                    <span class="screen-caption-hint">Нажмите для увеличения</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 08: MOBILE PWA + DARK THEME ==================== -->
+          <section class="slide" data-title="Мобильность, PWA и тёмная тема" data-subtitle="Реальные скриншоты смартфона и тёмного режима">
+            <div class="slide-kicker">
+              <span class="tabular-nums">08</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Мобильный опыт и адаптивность</span>
+            </div>
+            <h2 class="slide-title">Работает как мобильное приложение — в светлой и тёмной теме</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="showcase-triple">
+                <!-- Column 1: Real Mobile PWA Screenshot -->
+                <div class="phone-column">
+                  <button
+                    type="button"
+                    class="phone-bezel"
+                    data-lightbox="/presentation-assets/ui-mobile-overview.webp"
+                    data-caption="Мобильная версия PWA — экран «Обзор» с нижней навигацией"
+                  >
+                    <img
+                      src="/presentation-assets/ui-mobile-overview.webp"
+                      alt="Скриншот мобильной версии PWA личного кабинета Megapolus Tours"
+                      referrerpolicy="no-referrer"
+                    />
+                  </button>
+                  <span style="font-size: 12.5px; color: var(--ink-muted); text-align: center;">Мобильный PWA-экран</span>
+                </div>
+
+                <!-- Column 2: Real Dark Theme Screenshot + PWA Facts -->
+                <div class="stack-col">
+                  <figure class="screen-figure">
+                    <button
+                      type="button"
+                      class="screen-frame"
+                      data-lightbox="/presentation-assets/ui-overview-dark.webp"
+                      data-caption="Тёмная тема главного экрана «Обзор» — единая палитра на всех экранах"
+                    >
+                      <img
+                        src="/presentation-assets/ui-overview-dark.webp"
+                        alt="Скриншот тёмной темы главного экрана Обзор"
+                        referrerpolicy="no-referrer"
+                      />
+                    </button>
+                    <figcaption class="screen-caption">
+                      <span>Реальный интерфейс · Тёмная тема (синхронно на всех экранах)</span>
+                      <span class="screen-caption-hint">Увеличить</span>
+                    </figcaption>
+                  </figure>
+
+                  <div class="pwa-facts">
+                    <div class="pwa-fact">
+                      <strong>Без App Store и Google Play</strong>
+                      <span>Установка на главный экран смартфона с фирменной иконкой и мгновенными обновлениями.</span>
+                    </div>
+                    <div class="pwa-fact">
+                      <strong>Готовность к роумингу</strong>
+                      <span>Фоновое кеширование (SWR), предзагрузка туров и корректный офлайн-экран при потере сети.</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Column 3: High-Res Airport Lounge Traveler Photo -->
+                <div class="photo-frame" style="min-height: 280px;">
+                  <img
+                    src="/assets/images/pres_mobile_traveler_1798051179942.jpg"
+                    alt="Путешественник в зале ожидания аэропорта со смартфоном"
+                    referrerpolicy="no-referrer"
+                    onerror="this.style.display='none'"
+                  />
+                  <div class="photo-scrim" aria-hidden="true"></div>
+                  <div class="photo-caption-overlay">
+                    <small>Всегда в дороге</small>
+                    <p>Билеты, ваучеры и связь с менеджером под рукой в аэропорту и на отдыхе.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 09: ARCHITECTURE & SECURITY ==================== -->
+          <section class="slide" data-title="Архитектура и безопасность" data-subtitle="Технологический стек и защита данных">
+            <div class="slide-kicker">
+              <span class="tabular-nums">09</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Технологическая платформа</span>
+            </div>
+            <h2 class="slide-title">Надёжная архитектура с изоляцией секретов и автотестами</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="arch-layers">
+                <div class="arch-box">
+                  <span class="arch-box-label">Клиентский уровень</span>
+                  <h3>Angular 21 + PWA</h3>
+                  <ul>
+                    <li>Адаптивный интерфейс Material Design 3</li>
+                    <li>Сервис-воркер и офлайн-страница</li>
+                    <li>Кеширование и предзагрузка туров</li>
+                    <li>Ни одного ключа API в браузере</li>
+                  </ul>
+                </div>
+
+                <div class="arch-arrow" aria-hidden="true">⇄</div>
+
+                <div class="arch-box arch-box--core">
+                  <span class="arch-box-label">Серверный контур (BFF)</span>
+                  <h3>Node.js / Express + SQLite</h3>
+                  <ul>
+                    <li>Проверка сессий, прав доступа и CSRF-origin</li>
+                    <li>Хранение сессий, OTP-кодов и тикетов договоров</li>
+                    <li>Генерация PDF-договоров на сервере</li>
+                    <li>Безопасный журнал диагностики ошибок</li>
+                  </ul>
+                </div>
+
+                <div class="arch-arrow" aria-hidden="true">⇄</div>
+
+                <div class="arch-box">
+                  <span class="arch-box-label">Внешние интеграции</span>
+                  <h3>Контур компании</h3>
+                  <ul>
+                    <li>Bitrix24 CRM (клиенты, туры, документы)</li>
+                    <li>Bitrix24 Открытые линии (чат)</li>
+                    <li>SMS-процессы и почтовый шлюз</li>
+                    <li>Альфа-Банк / PayKeeper и СБП</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="security-grid">
+                <div class="sec-item">
+                  <strong>Изоляция секретов</strong>
+                  <span>Ключи CRM, почты и платёжных шлюзов хранятся строго на сервере.</span>
+                </div>
+                <div class="sec-item">
+                  <strong>Защита входа</strong>
+                  <span>Лимиты попыток и anti-enumeration ответы не раскрывают базу клиентов.</span>
+                </div>
+                <div class="sec-item">
+                  <strong>Без утечки PII в логах</strong>
+                  <span>Диагностика фиксирует коды причин без телефонов, кодов и реквизитов.</span>
+                </div>
+                <div class="sec-item">
+                  <strong>Автотесты (Vitest)</strong>
+                  <span>Покрыты ключевые сценарии: вход, смена телефона, сессии, оплаты, договоры и чат.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== SLIDE 10: LAUNCH ROADMAP ==================== -->
+          <section class="slide" data-title="План запуска и развития" data-subtitle="Пилот, метрики эффекта и следующие шаги">
+            <div class="slide-kicker">
+              <span class="tabular-nums">10</span>
+              <span class="slide-kicker-sep" aria-hidden="true">/</span>
+              <span>Внедрение и развитие</span>
+            </div>
+            <h2 class="slide-title">Рекомендуемый план вывода в промышленную эксплуатацию</h2>
+            <hr class="slide-rule" />
+
+            <div class="slide-body">
+              <div class="photo-frame roadmap-banner">
+                <img
+                  src="/assets/images/pres_horizon_launch_1798051180155.jpg"
+                  alt="Панорама бирюзового средиземноморского побережья на рассвете"
+                  referrerpolicy="no-referrer"
+                  onerror="this.style.display='none'"
+                />
+                <div class="photo-scrim" aria-hidden="true"></div>
+                <div class="photo-caption-overlay">
+                  <small>Megapolus Tours · Цифровая трансформация сопровождения</small>
+                  <p>Платформа готова к демонстрации и поэтапному пилотному запуску без остановки текущих процессов в Bitrix24</p>
+                </div>
+              </div>
+
+              <div class="roadmap-grid">
+                <article class="phase-card phase-card--first">
+                  <span class="phase-meta">Этап 01 · 2–4 недели</span>
+                  <h3>Пилотный запуск</h3>
+                  <ul>
+                    <li>Подключение группы активных клиентов с ближайшими вылетами.</li>
+                    <li>Проверка боевых сценариев входа (SMS/Email), онлайн-доплат и чата в Bitrix24.</li>
+                    <li>Сбор обратной связи от менеджеров и туристов.</li>
+                  </ul>
+                </article>
+
+                <article class="phase-card">
+                  <span class="phase-meta">Этап 02 · По итогам пилота</span>
+                  <h3>Оценка бизнес-эффекта</h3>
+                  <ul>
+                    <li>Доля клиентов, скачавших документы и договор самостоятельно.</li>
+                    <li>Доля и скорость онлайн-доплат через кабинет (СБП и карты).</li>
+                    <li>Снижение потока типовых обращений по статусам бронирований.</li>
+                  </ul>
+                </article>
+
+                <article class="phase-card">
+                  <span class="phase-meta">Этап 03 · Развитие продукта</span>
+                  <h3>Масштабирование</h3>
+                  <ul>
+                    <li>Push-уведомления о готовности документов и ответах менеджера.</li>
+                    <li>Аналитика воронки оплат и вовлечённости клиентов.</li>
+                    <li>Заказ доп. услуг из карточки тура (трансфер, страховка, выбор мест).</li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="deck-footer">
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+
+        <div class="footer-meta">
+          <span class="footer-slide-name" id="footerSlideName">Титульный слайд</span>
+          <span aria-hidden="true">·</span>
+          <span>Клавиши ← → для переключения · клик по скриншоту для увеличения</span>
+        </div>
+
+        <div class="deck-pager">
+          <button type="button" class="btn-ghost" id="btnPrev" aria-label="Предыдущий слайд">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span class="btn-label-hide-sm">Назад</span>
+          </button>
+          <span class="slide-counter tabular-nums" id="slideCounter" aria-live="polite">01 / 10</span>
+          <button type="button" class="btn-ghost" id="btnNext" aria-label="Следующий слайд">
+            <span class="btn-label-hide-sm">Далее</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Slide Overview Dialog -->
+    <div class="modal-backdrop" id="overviewModal" role="dialog" aria-modal="true" aria-labelledby="overviewTitle">
+      <div class="overview-dialog">
+        <div class="overview-head">
+          <h2 id="overviewTitle">Оглавление презентации</h2>
+          <button type="button" class="btn-ghost" id="btnCloseOverview">Закрыть</button>
+        </div>
+        <div class="overview-grid" id="overviewGrid"></div>
+      </div>
+    </div>
+
+    <!-- Screenshot Lightbox Dialog -->
+    <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+      <div class="lightbox-inner">
+        <div class="lightbox-bar">
+          <span class="lightbox-title" id="lightboxTitle">Просмотр скриншота</span>
+          <button type="button" class="lightbox-close" id="btnCloseLightbox">Закрыть (Esc)</button>
+        </div>
+        <img src="" alt="" class="lightbox-img" id="lightboxImg" referrerpolicy="no-referrer" />
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const slides = Array.from(document.querySelectorAll('.slide'));
+        const total = slides.length;
+        const progressFill = document.getElementById('progressFill');
+        const slideCounter = document.getElementById('slideCounter');
+        const footerSlideName = document.getElementById('footerSlideName');
+        const btnPrev = document.getElementById('btnPrev');
+        const btnNext = document.getElementById('btnNext');
+        const btnPrint = document.getElementById('btnPrint');
+        const btnFullscreen = document.getElementById('btnFullscreen');
+        const btnTheme = document.getElementById('btnTheme');
+        const themeIcon = document.getElementById('themeIcon');
+        const btnOverview = document.getElementById('btnOverview');
+        const btnCloseOverview = document.getElementById('btnCloseOverview');
+        const overviewModal = document.getElementById('overviewModal');
+        const overviewGrid = document.getElementById('overviewGrid');
+        const lightboxModal = document.getElementById('lightboxModal');
+        const lightboxImg = document.getElementById('lightboxImg');
+        const lightboxTitle = document.getElementById('lightboxTitle');
+        const btnCloseLightbox = document.getElementById('btnCloseLightbox');
+        const navButtons = Array.from(document.querySelectorAll('.deck-nav-btn'));
+        const brandHome = document.getElementById('brandHome');
+        const viewport = document.getElementById('slideViewport');
+
+        let currentIndex = 0;
+        let lastLightboxTrigger = null;
+
+        function pad2(n) {
+          return String(n).padStart(2, '0');
+        }
+
+        function readHashIndex() {
+          const match = /^#slide-(\d+)$/.exec(window.location.hash);
+          if (!match) return 0;
+          const idx = Number(match[1]) - 1;
+          return idx >= 0 && idx < total ? idx : 0;
+        }
+
+        function updateThemeIcon() {
+          const isDark = document.documentElement.classList.contains('dark');
+          themeIcon.innerHTML = isDark
+            ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+            : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+          btnTheme.setAttribute('aria-label', isDark ? 'Включить светлую тему' : 'Включить тёмную тему');
+        }
+
+        function syncOverviewState() {
+          overviewGrid.querySelectorAll('.overview-item').forEach((item, idx) => {
+            if (idx === currentIndex) item.setAttribute('aria-current', 'true');
+            else item.removeAttribute('aria-current');
+          });
+        }
+
+        function render(index, updateHash = true) {
+          currentIndex = Math.max(0, Math.min(total - 1, index));
+          slides.forEach((slide, idx) => {
+            slide.classList.toggle('active', idx === currentIndex);
+          });
+
+          const activeSlide = slides[currentIndex];
+          const title = activeSlide.getAttribute('data-title') || '';
+          slideCounter.textContent = `${pad2(currentIndex + 1)} / ${pad2(total)}`;
+          footerSlideName.textContent = title;
+          progressFill.style.width = `${((currentIndex + 1) / total) * 100}%`;
+
+          btnPrev.disabled = currentIndex === 0;
+          btnPrev.style.opacity = currentIndex === 0 ? '0.45' : '1';
+          btnNext.disabled = currentIndex === total - 1;
+          btnNext.style.opacity = currentIndex === total - 1 ? '0.45' : '1';
+
+          navButtons.forEach((btn) => {
+            const target = Number(btn.getAttribute('data-jump'));
+            const isSection =
+              (target === 1 && currentIndex === 1) ||
+              (target === 2 && currentIndex >= 2 && currentIndex <= 4) ||
+              (target === 5 && currentIndex >= 5 && currentIndex <= 6) ||
+              (target === 7 && currentIndex >= 7 && currentIndex <= 8) ||
+              (target === 9 && currentIndex === 9);
+            if (isSection) btn.setAttribute('aria-current', 'true');
+            else btn.removeAttribute('aria-current');
+          });
+
+          syncOverviewState();
+
+          if (updateHash) {
+            const nextHash = `#slide-${currentIndex + 1}`;
+            if (window.location.hash !== nextHash) history.replaceState(null, '', nextHash);
+          }
+        }
+
+        function openOverview() {
+          syncOverviewState();
+          overviewModal.classList.add('open');
+          btnCloseOverview.focus();
+        }
+
+        function closeOverview() {
+          overviewModal.classList.remove('open');
+          btnOverview.focus();
+        }
+
+        function openLightbox(trigger) {
+          const src = trigger.getAttribute('data-lightbox');
+          const caption = trigger.getAttribute('data-caption') || 'Просмотр скриншота';
+          if (!src) return;
+          lastLightboxTrigger = trigger;
+          lightboxImg.src = src;
+          lightboxImg.alt = caption;
+          lightboxTitle.textContent = caption;
+          lightboxModal.classList.add('open');
+          btnCloseLightbox.focus();
+        }
+
+        function closeLightbox() {
+          lightboxModal.classList.remove('open');
+          if (lastLightboxTrigger) lastLightboxTrigger.focus();
+          lastLightboxTrigger = null;
+        }
+
+        // Wire screenshot lightbox triggers
+        document.querySelectorAll('[data-lightbox]').forEach((trigger) => {
+          trigger.addEventListener('click', () => openLightbox(trigger));
+        });
+
+        btnCloseLightbox.addEventListener('click', closeLightbox);
+        lightboxModal.addEventListener('click', (event) => {
+          if (event.target === lightboxModal) closeLightbox();
+        });
+
+        // Build overview items
+        slides.forEach((slide, idx) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'overview-item';
+          item.innerHTML = `
+            <span class="overview-item-num tabular-nums">${pad2(idx + 1)}</span>
+            <span>
+              <span class="overview-item-title">${slide.getAttribute('data-title') || ''}</span>
+              <span class="overview-item-sub">${slide.getAttribute('data-subtitle') || ''}</span>
+            </span>
+          `;
+          item.addEventListener('click', () => {
+            render(idx);
+            closeOverview();
+          });
+          overviewGrid.appendChild(item);
+        });
+
+        btnPrev.addEventListener('click', () => render(currentIndex - 1));
+        btnNext.addEventListener('click', () => render(currentIndex + 1));
+        btnPrint.addEventListener('click', () => window.print());
+
+        btnOverview.addEventListener('click', openOverview);
+        btnCloseOverview.addEventListener('click', closeOverview);
+        overviewModal.addEventListener('click', (event) => {
+          if (event.target === overviewModal) closeOverview();
+        });
+
+        brandHome.addEventListener('click', (event) => {
+          event.preventDefault();
+          render(0);
+        });
+
+        navButtons.forEach((btn) => {
+          btn.addEventListener('click', () => render(Number(btn.getAttribute('data-jump'))));
+        });
+
+        btnTheme.addEventListener('click', () => {
+          const root = document.documentElement;
+          const nextDark = !root.classList.contains('dark');
+          root.classList.toggle('dark', nextDark);
+          root.classList.toggle('light', !nextDark);
+          root.dataset.theme = nextDark ? 'dark' : 'light';
+          root.style.colorScheme = nextDark ? 'dark' : 'light';
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', nextDark ? '#0b1416' : '#f4f9f9');
+          updateThemeIcon();
+        });
+
+        btnFullscreen.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+          }
+        });
+
+        document.addEventListener('keydown', (event) => {
+          if (lightboxModal.classList.contains('open')) {
+            if (event.key === 'Escape') closeLightbox();
+            return;
+          }
+          if (overviewModal.classList.contains('open')) {
+            if (event.key === 'Escape') closeOverview();
+            return;
+          }
+          if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+            if (document.activeElement?.tagName === 'BUTTON' && event.key === ' ') return;
+            event.preventDefault();
+            render(currentIndex + 1);
+          } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+            event.preventDefault();
+            render(currentIndex - 1);
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            render(0);
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            render(total - 1);
+          } else if (event.key.toLowerCase() === 'g') {
+            openOverview();
+          } else if (event.key.toLowerCase() === 'f') {
+            btnFullscreen.click();
+          }
+        });
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        viewport.addEventListener('touchstart', (event) => {
+          const touch = event.changedTouches[0];
+          touchStartX = touch.clientX;
+          touchStartY = touch.clientY;
+        }, {passive: true});
+
+        viewport.addEventListener('touchend', (event) => {
+          const touch = event.changedTouches[0];
+          const dx = touch.clientX - touchStartX;
+          const dy = touch.clientY - touchStartY;
+          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            render(dx < 0 ? currentIndex + 1 : currentIndex - 1);
+          }
+        }, {passive: true});
+
+        window.addEventListener('hashchange', () => render(readHashIndex(), false));
+
+        updateThemeIcon();
+        render(readHashIndex(), false);
+      })();
+    </script>
+  </body>
+</html>
