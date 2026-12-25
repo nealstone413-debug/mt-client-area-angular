@@ -36,9 +36,10 @@ describe('open line chat service', () => {
       expect(service.deliveryAttachment(parts[4], parts[5], parts[6])?.bytes.toString()).toBe('%PDF-test');
       expect(service.deliveryAttachment(parts[4], parts[5], '0'.repeat(64))).toBeNull();
       expect(service.deliveryAttachment(parts[4], '1', parts[6])).toBeNull();
-      expect((await service.attachment(identity, '15', sent.id))?.name).toBe('ticket.pdf');
-      await expect(service.attachment(identity, '16', sent.id)).rejects.toThrow('NOT_FOUND');
-      expect((await service.list(identity, '15'))[0].attachment?.name).toBe('ticket.pdf');
+      const fileId = (await service.list(identity, '15'))[0].attachments![0].id;
+      expect((await service.attachment(identity, '15', fileId))?.name).toBe('ticket.pdf');
+      await expect(service.attachment(identity, '16', fileId)).rejects.toThrow('NOT_FOUND');
+      expect((await service.list(identity, '15'))[0].attachments![0].name).toBe('ticket.pdf');
       expect(fetcher.mock.calls.filter(c => String(c[0]).includes('imconnector.send.messages'))).toHaveLength(1);
       const other = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-other').toString('base64')});
       await expect(service.send(identity, '15', requestId, '', other)).rejects.toThrow('IDEMPOTENCY_CONFLICT');
@@ -57,10 +58,34 @@ describe('open line chat service', () => {
       const service = new OpenLineChatService({...config, publicBaseUrl: 'https://example.com'}, store, async () => 'token', fetcher);
       const file = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-test').toString('base64')});
       const sent = await service.send(identity, '15', requestId, '', file);
-      expect((await service.attachment(identity, '15', sent.id))?.name).toBe('ticket.pdf');
+      const fileId = (await service.list(identity, '15'))[0].attachments![0].id;
+      expect((await service.attachment(identity, '15', fileId))?.name).toBe('ticket.pdf');
       owned = false;
-      await expect(service.attachment(identity, '15', sent.id)).rejects.toThrow('NOT_FOUND');
+      await expect(service.attachment(identity, '15', fileId)).rejects.toThrow('NOT_FOUND');
     } finally { store.close(); }
+  });
+  it('sends multiple files in one message, preserves order and deduplicates retries', async () => {
+    const store = new OpenLineStore(':memory:'), fetcher = mockCrm();
+    try {
+      const service = new OpenLineChatService({...config, publicBaseUrl: 'https://example.com'}, store, async () => 'token', fetcher);
+      const files = ['a.pdf', 'b.pdf'].map(name => parseChatAttachment({name, data: Buffer.from('%PDF-test').toString('base64')}));
+      const result = await service.send(identity, '15', requestId, 'Файлы', files);
+      expect(await service.send(identity, '15', requestId, 'Файлы', files)).toEqual(result);
+      const call = fetcher.mock.calls.find(c => String(c[0]).includes('imconnector.send.messages'))!;
+      const uploaded = JSON.parse(String(call[1]?.body)).MESSAGES[0].message.files;
+      expect(uploaded.map((f: {name: string}) => f.name)).toEqual(['a.pdf', 'b.pdf']);
+      const messages = await service.list(identity, '15');
+      expect(messages[0].attachments?.map(f => f.name)).toEqual(['a.pdf', 'b.pdf']);
+      for (const file of messages[0].attachments!) expect((await service.attachment(identity, '15', file.id))?.bytes.toString()).toBe('%PDF-test');
+      await expect(service.send(identity, '15', requestId, 'Файлы', [...files].reverse())).rejects.toThrow('IDEMPOTENCY_CONFLICT');
+    } finally { store.close(); }
+  });
+  it('accepts Word and Excel signatures but rejects mismatched extensions', () => {
+    const zip = (marker: string) => Buffer.concat([Buffer.from([0x50,0x4b,0x03,0x04]), Buffer.from('[Content_Types].xml' + marker)]).toString('base64');
+    expect(parseChatAttachment({name: 'a.docx', data: zip('word/document.xml')}).type).toContain('wordprocessingml');
+    expect(parseChatAttachment({name: 'a.xlsx', data: zip('xl/workbook.xml')}).type).toContain('spreadsheetml');
+    expect(parseChatAttachment({name: 'a.xls', data: Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]).toString('base64')}).type).toBe('application/vnd.ms-excel');
+    expect(() => parseChatAttachment({name: 'a.xlsx', data: zip('word/document.xml')})).toThrow('INVALID_ATTACHMENT');
   });
   it('rejects invalid and oversized attachments', () => {
     expect(() => parseChatAttachment({name: 'x.pdf', data: Buffer.from('<script>').toString('base64')})).toThrow('INVALID_ATTACHMENT');
@@ -77,7 +102,7 @@ describe('open line chat service', () => {
       if (url.pathname === '/v1/deals') return page([{id: 15, contactId: 8229, categoryId: 11}]);
       if (url.pathname === '/v1/openlines/sessions/history') return new Response(JSON.stringify({success: true, data: {chatId: 4,
         users: [{id: 1, connector: false, type: 'user'}],
-        messages: [{id: 8, chatId: 4, senderId: 1, text: '', date: '2026-12-13T12:00:00Z', params: {FILE_ID: ['92', '93']}}],
+        messages: [{id: 8, chatId: 4, senderId: 1, text: '', date: '2026-12-13T12:00:00Z', params: {fileId: [92, 93]}}],
         files: [{id: 92, chatId: 4, authorId: 1, status: 'done', name: 'ticket.pdf'}, {id: 93, chatId: 5, authorId: 1, status: 'done', name: 'private.pdf'}]}}));
       if (url.pathname === '/v1/files/92/download') return new Response('%PDF-ticket');
       throw new Error('Unexpected request');

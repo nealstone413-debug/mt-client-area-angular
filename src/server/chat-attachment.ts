@@ -17,7 +17,11 @@ export function parseChatAttachment(value: unknown): ChatAttachment {
   else if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) type = 'image/jpeg';
   else if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) type = 'image/png';
   else if (bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP') type = 'image/webp';
-  const extensions: Record<string, RegExp> = {'application/pdf': /\.pdf$/i, 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i};
+  else if (bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) && bytes.includes(Buffer.from('[Content_Types].xml'))) {
+    if (bytes.includes(Buffer.from('word/document.xml')) && /\.docx$/i.test(cleanName)) type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (bytes.includes(Buffer.from('xl/workbook.xml')) && /\.xlsx$/i.test(cleanName)) type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  } else if (bytes.subarray(0, 8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])) && /\.xls$/i.test(cleanName)) type = 'application/vnd.ms-excel';
+  const extensions: Record<string, RegExp> = {'application/pdf': /\.pdf$/i, 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': /\.docx$/i, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': /\.xlsx$/i, 'application/vnd.ms-excel': /\.xls$/i};
   if (!type || !extensions[type].test(cleanName)) throw new Error('INVALID_ATTACHMENT');
   return {name: cleanName, type, bytes, hash: createHash('sha256').update(bytes).digest('hex')};
 }

@@ -181,7 +181,7 @@ export class OpenLineChatService {
         const message = value as Record<string, unknown>, id = String(message['id'] ?? ''), senderId = String(message['senderId'] ?? '');
         const text = message['text'], date = message['date'], params = message['params'];
         if (!/^[1-9]\d*$/.test(id) || String(message['chatId']) !== chatId || !employees.has(senderId) || typeof text !== 'string' || text.length > 10000 || typeof date !== 'string' || !Number.isFinite(Date.parse(date))) return [];
-        const ids = params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>)['FILE_ID'] : null;
+        const ids = params && typeof params === 'object' && !Array.isArray(params) ? ((params as Record<string, unknown>)['fileId'] ?? (params as Record<string, unknown>)['FILE_ID']) : null;
         const fileIds = Array.isArray(ids) && ids.length <= 20 ? ids.map(String).filter(value => /^[1-9]\d*$/.test(value)) : [];
         const files = fileIds.flatMap(fileId => {
           const candidate = historyFiles.find((f: unknown) => f && typeof f === 'object' && String((f as Record<string, unknown>)['id']) === fileId) as Record<string, unknown> | undefined;
@@ -204,13 +204,14 @@ export class OpenLineChatService {
     finally { this.historiesInFlight.delete(externalId); }
   }
 
-  async send(identity: OpenLineIdentity, bookingId: string, requestId: string, text: string, attachment?: ChatAttachment): Promise<{id: string; status: string}> {
-    if (attachment && !this.config.publicBaseUrl) throw new Error('CHAT_UNAVAILABLE');
-    const prepared = await prepareClientMessage(this.config.apiKey, this.config.identitySecret, {...identity, bookingId, requestId, text, hasAttachment: Boolean(attachment)}, this.request);
+  async send(identity: OpenLineIdentity, bookingId: string, requestId: string, text: string, attachment?: ChatAttachment | ChatAttachment[]): Promise<{id: string; status: string}> {
+    const files = Array.isArray(attachment) ? attachment : attachment ? [attachment] : [];
+    if (files.length && !this.config.publicBaseUrl) throw new Error('CHAT_UNAVAILABLE');
+    const prepared = await prepareClientMessage(this.config.apiKey, this.config.identitySecret, {...identity, bookingId, requestId, text, hasAttachment: files.length > 0}, this.request);
     // Check credentials before reserving a message so an unavailable provider cannot create a false pending item.
     const token = await this.getAccessToken();
     if (!token) throw new Error('CHAT_UNAVAILABLE');
-    const entry = this.store.reserve({externalId: prepared.externalChatId, ...identity, bookingId, requestId, text, attachment});
+    const entry = this.store.reserve({externalId: prepared.externalChatId, ...identity, bookingId, requestId, text, attachments: files});
     if (!entry.created) return {id: entry.id, status: entry.status};
     this.notify(prepared.externalChatId);
     try {
@@ -221,12 +222,14 @@ export class OpenLineChatService {
         const signature = createHmac('sha256', this.config.identitySecret).update(`chat-avatar:${prepared.externalChatId}:${expires}`).digest('hex');
         prepared.payload.user.picture = {url: `${base.origin}/api/openline/avatar/${prepared.externalChatId}/${expires}/${signature}`};
       }
-      if (attachment) {
+      if (files.length) {
         const base = new URL(this.config.publicBaseUrl!);
         if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw new Error('INVALID_PUBLIC_URL');
         const expires = Math.floor(Date.now() / 1000) + 300;
-        const signature = createHmac('sha256', this.config.identitySecret).update(`chat-file:${entry.id}:${expires}`).digest('hex');
-        prepared.payload.message.files = [{name: attachment.name, url: `${base.origin}/api/openline/file/${entry.id}/${expires}/${signature}`}];
+        prepared.payload.message.files = this.store.clientAttachments(entry.id).map(file => {
+          const signature = createHmac('sha256', this.config.identitySecret).update(`chat-file:${file.id}:${expires}`).digest('hex');
+          return {name: file.name, url: `${base.origin}/api/openline/file/${file.id}/${expires}/${signature}`};
+        });
       }
       const chatId = await sendPreparedClientMessage(token, prepared, this.request);
       if (chatId) {

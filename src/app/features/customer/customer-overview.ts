@@ -1580,7 +1580,8 @@ interface AggregatedPaymentItem {
                         } @else { <span class="inline-flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</span> }
                       }
                       @for (file of message.attachments ?? []; track file.id) {
-                        <a [href]="chatFileUrl(file.id)" class="flex items-center gap-2 underline break-all" [attr.aria-label]="'Скачать ' + file.name"><mat-icon>attach_file</mat-icon>{{ file.name }}</a>
+                        @if (file.id.startsWith('local:')) { <span class="flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ file.name }}</span> }
+                        @else { <a [href]="chatFileUrl(file.id)" class="flex items-center gap-2 underline break-all" [attr.aria-label]="'Скачать ' + file.name"><mat-icon>attach_file</mat-icon>{{ file.name }}</a> }
                       }
                       @if (message.attachmentsPending) { <p class="text-sm">Вложение загружается…</p> }
                       @if (message.sender === 'client' && message.status !== 'sent') { <p class="text-xs mt-1">{{ chatMessageStatus(message.status) }}</p> }
@@ -1607,9 +1608,9 @@ interface AggregatedPaymentItem {
                 }
                 @if (chatSendError(); as message) { <p role="alert" class="text-sm text-[var(--md-sys-color-error)]">{{ message }}</p> }
 
-                @if (chatAttachment(); as file) { <div class="flex items-center gap-2 text-sm"><mat-icon>attach_file</mat-icon><span class="truncate">{{ file.name }}</span><button type="button" (click)="chatAttachment.set(null)" aria-label="Убрать файл"><mat-icon>close</mat-icon></button></div> }
+                @for (file of chatAttachments(); track $index; let index = $index) { <div class="flex items-center gap-2 text-sm"><mat-icon>attach_file</mat-icon><span class="truncate">{{ file.name }}</span><button type="button" (click)="removeChatFile(index)" [disabled]="chatSending()" [attr.aria-label]="'Убрать ' + file.name"><mat-icon>close</mat-icon></button></div> }
                 <form [formGroup]="chatForm" (ngSubmit)="sendChatMessage()" class="flex items-end gap-3">
-                  <input #chatFile type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" class="hidden" (change)="selectChatFile($event)" />
+                  <input #chatFile type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xls,.xlsx" class="hidden" (change)="selectChatFile($event)" />
                   <button type="button" (click)="chatFile.click()" [disabled]="chatState() !== 'available' || chatSending()" aria-label="Прикрепить файл" title="Прикрепить файл" class="h-14 w-12 shrink-0 flex items-center justify-center rounded-full m3-state disabled:opacity-40"><mat-icon>attach_file</mat-icon></button>
                   <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
                     <mat-label>Сообщение менеджеру</mat-label>
@@ -1627,7 +1628,7 @@ interface AggregatedPaymentItem {
                   <button
                     type="submit"
                     matRipple
-                    [disabled]="chatState() !== 'available' || chatSending() || chatForm.invalid || (!chatForm.controls.text.value.trim() && !chatAttachment())"
+                    [disabled]="chatState() !== 'available' || chatSending() || chatForm.invalid || (!chatForm.controls.text.value.trim() && !chatAttachments().length)"
                     [attr.aria-busy]="chatSending()"
                     aria-label="Отправить сообщение"
                     class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
@@ -1723,7 +1724,7 @@ export class CustomerOverviewView {
     text: new FormControl('', {nonNullable: true, validators: [Validators.maxLength(2000)]}),
   });
   readonly chatMessages = signal<CustomerChatMessage[]>([]);
-  readonly chatAttachment = signal<File | null>(null);
+  readonly chatAttachments = signal<File[]>([]);
   readonly chatState = signal<'loading' | 'available' | 'unavailable'>('loading');
   readonly chatSending = signal(false);
   readonly chatSendError = signal<string | null>(null);
@@ -1740,13 +1741,13 @@ export class CustomerOverviewView {
     createdAt: string;
     resolvedId: string | null;
     knownIdsAtSend: Set<string>;
-    attachment?: {name: string};
+    attachments?: {id: string; name: string}[];
   }[] = [];
   private chatGeneration = 0;
   private chatHasLoaded = false;
   private chatConsecutiveErrors = 0;
   private chatAckTimer: number | null = null;
-  private pendingChatRequest: {bookingId: string; text: string; id: string; file: File | null} | null = null;
+  private pendingChatRequest: {bookingId: string; text: string; id: string; files: File[]} | null = null;
   private previousChatBookingId: string | null = null;
 
   readonly bookingCards = computed<BookingCardItem[]>(() => {
@@ -1844,7 +1845,7 @@ export class CustomerOverviewView {
         const matched = serverMessages.find(
           m =>
             m.sender === 'client' &&
-            m.text === item.text && m.attachment?.name === item.attachment?.name &&
+            m.text === item.text && JSON.stringify(m.attachments?.map(f => f.name) ?? []) === JSON.stringify(item.attachments?.map(f => f.name) ?? []) &&
             !item.knownIdsAtSend.has(m.id) &&
             !claimedServerIds.has(m.id),
         );
@@ -1863,7 +1864,7 @@ export class CustomerOverviewView {
       sender: 'client',
       status: item.status,
       createdAt: item.createdAt,
-      attachment: item.attachment,
+      attachments: item.attachments,
     }));
     return [...serverMessages, ...optimisticAsMessages];
   }
@@ -1900,16 +1901,18 @@ export class CustomerOverviewView {
   }
 
   selectChatFile(event: Event): void {
-    const input = event.target as HTMLInputElement, file = input.files?.[0];
+    const input = event.target as HTMLInputElement, selected = Array.from(input.files ?? []);
     input.value = '';
-    if (!file) return;
-    if (file.size === 0 || file.size > 5 * 1024 * 1024 || !/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) {
-      this.chatSendError.set('Выберите PDF, JPG, PNG или WebP размером до 5 МБ.');
+    if (!selected.length) return;
+    const files = [...this.chatAttachments(), ...selected];
+    if (files.length > 5 || files.some(file => file.size === 0 || file.size > 5 * 1024 * 1024 || !/\.(pdf|jpe?g|png|webp|docx|xls|xlsx)$/i.test(file.name)) || files.reduce((sum, file) => sum + file.size, 0) > 10 * 1024 * 1024) {
+      this.chatSendError.set('Можно прикрепить до 5 файлов: PDF, JPG, PNG, WebP, DOCX, XLS или XLSX, до 5 МБ каждый и до 10 МБ всего.');
       return;
     }
-    this.chatAttachment.set(file);
+    this.chatAttachments.set(files);
     this.chatSendError.set(null);
   }
+  removeChatFile(index: number): void { this.chatAttachments.update(files => files.filter((_, i) => i !== index)); }
   chatFileUrl(id: string): string { return `/api/customer/bookings/${encodeURIComponent(this.chatBookingId() ?? '')}/chat/files/${encodeURIComponent(id)}`; }
   private async encodeChatFile(file: File): Promise<{name: string; data: string}> {
     const data = await new Promise<string>((resolve, reject) => {
@@ -1923,10 +1926,10 @@ export class CustomerOverviewView {
   async sendChatMessage(): Promise<void> {
     const bookingId = this.chatBookingId();
     const text = this.chatForm.controls.text.value.trim();
-    const file = this.chatAttachment();
-    if (!bookingId || this.chatState() !== 'available' || this.chatSending() || this.chatForm.invalid || (!text && !file)) return;
+    const files = this.chatAttachments();
+    if (!bookingId || this.chatState() !== 'available' || this.chatSending() || this.chatForm.invalid || (!text && !files.length)) return;
     const previous = this.pendingChatRequest;
-    const request = previous?.bookingId === bookingId && previous.text === text && previous.file === file ? previous : {bookingId, text, file, id: crypto.randomUUID()};
+    const request = previous?.bookingId === bookingId && previous.text === text && previous.files === files ? previous : {bookingId, text, files, id: crypto.randomUUID()};
     this.pendingChatRequest = request;
     this.chatSending.set(true);
     this.chatSendError.set(null);
@@ -1940,7 +1943,7 @@ export class CustomerOverviewView {
       createdAt: new Date().toISOString(),
       resolvedId: null as string | null,
       knownIdsAtSend: new Set(this.chatServerMessages.map(m => m.id)),
-      attachment: file ? {name: file.name} : undefined,
+      attachments: files.map((file, index) => ({id: `local:${request.id}:${index}`, name: file.name})),
     };
     this.chatOptimisticMessages = [
       ...this.chatOptimisticMessages.filter(item => item.tempId !== tempId),
@@ -1952,9 +1955,8 @@ export class CustomerOverviewView {
 
     const sendGeneration = this.chatGeneration;
     try {
-      const encodedFile = file ? await this.encodeChatFile(file) : undefined;
-      const result = await firstValueFrom(this.api.sendCustomerChatMessage(bookingId, request.id, text, encodedFile));
-      if (file && this.chatAttachment() === file) this.chatAttachment.set(null);
+      const encodedFiles = await Promise.all(files.map(file => this.encodeChatFile(file)));
+      const result = await firstValueFrom(this.api.sendCustomerChatMessage(bookingId, request.id, text, encodedFiles));
       if (sendGeneration !== this.chatGeneration || this.chatBookingId() !== bookingId) return;
       const status = (['sending', 'sent', 'rejected', 'uncertain'].includes(result.status)
         ? result.status
@@ -1967,10 +1969,12 @@ export class CustomerOverviewView {
 
       const alreadySynced = this.chatServerMessages.some(m => m.id === result.id && m.status === status);
       if (status === 'sent' || status === 'uncertain' || status === 'sending') {
+        if (this.chatAttachments() === files) this.chatAttachments.set([]);
         this.pendingChatRequest = null;
         if (!alreadySynced) void this.refreshChat(bookingId, sendGeneration, true);
       } else {
         this.pendingChatRequest = null;
+        if (!this.chatForm.controls.text.value.trim()) this.chatForm.controls.text.setValue(text);
         this.chatSendError.set('Сообщение не отправлено. Попробуйте позже.');
         if (!alreadySynced) void this.refreshChat(bookingId, sendGeneration, true);
       }
@@ -2298,7 +2302,7 @@ export class CustomerOverviewView {
     });
     effect(() => {
       const id = this.chatBookingId();
-      if (this.previousChatBookingId && id !== this.previousChatBookingId) { this.chatForm.controls.text.reset(); this.chatAttachment.set(null); }
+      if (this.previousChatBookingId && id !== this.previousChatBookingId) { this.chatForm.controls.text.reset(); this.chatAttachments.set([]); }
       this.previousChatBookingId = id;
     });
     const changeDetector = inject(ChangeDetectorRef);

@@ -45,7 +45,7 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
-app.use(/^\/api\/customer\/bookings\/[^/]+\/chat\/messages$/, express.json({limit: '7mb'}));
+app.use(/^\/api\/customer\/bookings\/[^/]+\/chat\/messages$/, express.json({limit: '14mb'}));
 app.use('/api/customer/profile', express.json({limit: '512kb'}));
 app.use('/api/payments/callbacks', express.urlencoded({extended: false, limit: '32kb'}));
 app.use(express.json({limit: '64kb'}));
@@ -944,8 +944,10 @@ app.post('/api/customer/bookings/:id/chat/messages', requireClientSession, async
   if (!chat) { res.status(503).json({error: 'Чат пока не подключён.'}); return; }
   if (!req.body || typeof req.body.text !== 'string' || typeof req.body.requestId !== 'string') { res.status(400).end(); return; }
   try {
-    const attachment = req.body.attachment == null ? undefined : parseChatAttachment(req.body.attachment);
-    const result = await chat.chat.send({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), req.body.requestId, req.body.text, attachment);
+    const values = req.body.attachments ?? (req.body.attachment ? [req.body.attachment] : []);
+    if (!Array.isArray(values) || values.length > 5) throw new Error('INVALID_ATTACHMENT');
+    const attachments = values.map(parseChatAttachment);
+    const result = await chat.chat.send({accountId: identity[1], contactId: identity[2]}, String(req.params['id']), req.body.requestId, req.body.text, attachments);
     res.status(result.status === 'uncertain' || result.status === 'sending' ? 202 : 200).json(result);
   } catch (error) {
     if (error instanceof Error && error.message === 'NOT_FOUND') { res.status(404).end(); return; }
