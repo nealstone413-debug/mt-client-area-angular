@@ -90,13 +90,27 @@ const emailLogin = new EmailLogin(
   (email) => findAccountByEmail(process.env['VIBE_API_KEY'] ?? '', email),
   (email, code) => sendOtpEmail(getVibeMailConfig(), email, code),
 );
+function resolveSmsOtpPath(): string {
+  const configuredPath = process.env['SMS_OTP_DB_PATH'] || (sessionDbPath ? `${sessionDbPath}.sms-otp` : '');
+  return resolvePaymentDbPath({PAYMENT_DB_PATH: configuredPath});
+}
+function isSmsStorageConfigured(): boolean {
+  return process.env['NODE_ENV'] !== 'production' || resolveSmsOtpPath() !== ':memory:';
+}
+async function isPhoneLoginConfigured(): Promise<boolean> {
+  if (!process.env['VIBE_API_KEY'] || !isSmsStorageConfigured()) return false;
+  const runtime = await getOpenLineService();
+  return Boolean(runtime?.oauth);
+}
+function isEmailLoginConfigured(): boolean {
+  try { getVibeMailConfig(); return true; } catch { return false; }
+}
 let smsLogin: SmsLogin | null = null;
 function getSmsLogin(): SmsLogin {
   if (smsLogin) return smsLogin;
-  const configuredPath = process.env['SMS_OTP_DB_PATH'] || (sessionDbPath ? `${sessionDbPath}.sms-otp` : '');
-  const path = resolvePaymentDbPath({PAYMENT_DB_PATH: configuredPath});
+  const path = resolveSmsOtpPath();
   const secret = process.env['SMS_OTP_SECRET'] || process.env['VIBE_API_KEY'] || '';
-  if (process.env['NODE_ENV'] === 'production' && path === ':memory:') throw new Error('SMS_STORAGE_NOT_CONFIGURED');
+  if (!isSmsStorageConfigured()) throw new Error('SMS_STORAGE_NOT_CONFIGURED');
   smsLogin = new SmsLogin(new SmsChallenges(path, secret),
     phone => findAccountByPhone(process.env['VIBE_API_KEY'] ?? '', phone),
     async (identity, code, phone) => {
@@ -453,6 +467,12 @@ app.post('/api/auth/logout-all', requireClientSession, (req: AuthenticatedReques
   res.json({ok: true});
 });
 
+app.get('/api/auth/methods', async (_req: Request, res: Response) => {
+  const [phone, email] = [await isPhoneLoginConfigured(), isEmailLoginConfigured()];
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({phone, email});
+});
+
 app.post('/api/auth/phone/request', async (req: Request, res: Response) => {
   const phone: unknown = req.body?.phone;
   if (typeof phone !== 'string' || !normalizeLoginPhone(phone)) { res.status(400).json({error: 'Укажите корректный телефон.'}); return; }
@@ -474,7 +494,9 @@ app.post('/api/auth/phone/request', async (req: Request, res: Response) => {
       'PHONE_CHANGE_SMS_UNAVAILABLE',
     ].includes(error.message) ? error.message : 'UNAVAILABLE';
     res.locals['diagnosticReason'] = code;
-    console.warn('SMS login request failed:', code);
+    if (code !== 'SMS_NOT_CONFIGURED' || process.env['OPENLINE_ENABLED'] === 'true') {
+      console.warn('SMS login request failed:', code);
+    }
     res.setHeader('Cache-Control', 'no-store'); res.json({challengeId: crypto.randomBytes(32).toString('base64url')});
   }
 });

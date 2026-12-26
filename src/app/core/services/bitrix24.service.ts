@@ -87,6 +87,10 @@ export class Bitrix24Service {
     return token === this.cookieSession ? new HttpHeaders() : new HttpHeaders({Authorization: `Bearer ${token}`});
   }
 
+  getAuthMethods(): Observable<{phone: boolean; email: boolean}> {
+    return this.http.get<{phone: boolean; email: boolean}>('/api/auth/methods');
+  }
+
   requestEmailCode(email: string): Observable<{challengeId: string}> {
     return this.http.post<{challengeId: string}>('/api/auth/email/request', {email});
   }

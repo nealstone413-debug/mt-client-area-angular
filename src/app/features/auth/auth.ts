@@ -33,7 +33,10 @@ export class AuthView {
   private readonly api = inject(Bitrix24Service);
   private readonly platformId = inject(PLATFORM_ID);
   private savedChallenge: SavedChallenge | null = null;
+  private authMethodsRequest: Promise<{phone: boolean; email: boolean}> | null = null;
   readonly method = signal<'phone' | 'email'>('phone');
+  readonly phoneAvailable = signal<boolean | null>(null);
+  readonly phoneUnavailable = computed(() => this.method() === 'phone' && this.phoneAvailable() === false);
   readonly notice = signal(false);
   readonly pendingAction = signal<'request' | 'verify' | null>(null);
   readonly pending = computed(() => this.pendingAction() !== null);
@@ -52,12 +55,35 @@ export class AuthView {
     this.contact.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     this.code.events.pipe(takeUntilDestroyed()).subscribe(() => changeDetector.markForCheck());
     this.savedChallenge = this.readSavedChallenge();
+    if (isPlatformBrowser(this.platformId)) {
+      void this.loadAuthMethods();
+    }
+  }
+
+  private loadAuthMethods(): Promise<{phone: boolean; email: boolean}> {
+    if (this.authMethodsRequest) return this.authMethodsRequest;
+    this.authMethodsRequest = firstValueFrom(this.api.getAuthMethods())
+      .then((methods) => {
+        const phone = Boolean(methods?.phone);
+        const email = Boolean(methods?.email);
+        this.phoneAvailable.set(phone);
+        if (!phone) {
+          if (this.method() === 'phone' && !this.contact.dirty && !this.contact.value.trim() && !this.challengeId() && !this.busy() && email) {
+            this.setMethod('email');
+          } else if (this.method() === 'phone' && !this.challengeId()) {
+            this.notice.set(true);
+          }
+        }
+        return {phone, email};
+      })
+      .catch(() => ({phone: true, email: true}));
+    return this.authMethodsRequest;
   }
 
   setMethod(method: 'phone' | 'email'): void {
     if (this.busy() || method === this.method()) return;
     this.method.set(method);
-    this.notice.set(false);
+    this.notice.set(method === 'phone' && this.phoneAvailable() === false);
     this.challengeId.set(null);
     this.error.set(null);
     this.code.reset('');
@@ -70,6 +96,16 @@ export class AuthView {
 
   async requestCode(): Promise<void> {
     if (this.busy()) return;
+    const method = this.method();
+    if (method === 'phone') {
+      if (this.phoneAvailable() === null && this.authMethodsRequest) {
+        await this.authMethodsRequest;
+      }
+      if (this.phoneAvailable() === false) {
+        this.notice.set(true);
+        return;
+      }
+    }
     if (this.contact.invalid) {
       this.contact.markAsTouched();
       return;
@@ -78,7 +114,6 @@ export class AuthView {
     this.error.set(null);
     const expiresAt = Date.now() + CHALLENGE_LIFETIME_MS;
     try {
-      const method = this.method();
       const response = await firstValueFrom(method === 'phone' ? this.api.requestPhoneCode(this.contact.value.trim()) : this.api.requestEmailCode(this.contact.value.trim()));
       this.saveChallenge({id: response.challengeId, expiresAt, method});
       this.challengeId.set(response.challengeId);

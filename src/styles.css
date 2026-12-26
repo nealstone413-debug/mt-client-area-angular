@@ -389,10 +389,11 @@ app-chat-view {
   animation: m3-dialog-surface-out var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-emphasized-accelerate) both;
 }
 
-/* M3 MatDialog Surface & Backdrop (28dp Extra-large shape, elevation level 3) */
+/* M3 MatDialog Surface & Backdrop (28dp Extra-large shape, elevation level 3, M3 Emphasized Decelerate motion) */
 .cdk-overlay-backdrop.mp-dialog-backdrop {
   background-color: rgba(9, 17, 19, 0.52);
   backdrop-filter: blur(4px);
+  animation: m3-dialog-scrim-in var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard-decelerate) both;
 }
 
 .mp-safety-dialog .mat-mdc-dialog-surface {
@@ -402,6 +403,8 @@ app-chat-view {
   box-shadow: var(--md-sys-elevation-level3) !important;
   padding: 0 !important;
   overflow: hidden !important;
+  transform-origin: center center;
+  animation: m3-dialog-surface-in var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate) both;
 }
 
 .dark .mp-safety-dialog .mat-mdc-dialog-surface {
@@ -564,6 +567,26 @@ app-chat-view {
 
 .m3-media-reveal {
   animation: m3-fade-in var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+/* M3 Chat Attachment & Message Entrance (compositor-only, emphasized decelerate) */
+@keyframes m3-attachment-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.m3-attachment-enter {
+  animation: m3-attachment-enter var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-decelerate) both;
+}
+
+.m3-message-enter {
+  animation: m3-content-reveal var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate) both;
 }
 
 /* M3 Chat Typing / Sending Dots */

@@ -41,6 +41,7 @@ import {BookingCover} from './booking-cover';
 import {bookingSteps, type BookingStep} from './customer-booking-steps';
 import {isPastBookingDate} from './customer-booking-date';
 import {preloadBookings} from './booking-preload';
+import {chatFileIcon, chatFileKindLabel, chatImageMime, formatChatFileSize} from './chat-file-type';
 import {PaymentSafetyDialog} from './payment-safety-dialog';
 
 type TourFilter = 'upcoming' | 'completed';
@@ -1510,8 +1511,31 @@ interface AggregatedPaymentItem {
         @case ('chat') {
           <section
             aria-label="Чат с персональным менеджером"
-            class="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] m3-section-fade"
+            (dragenter)="onChatDragEnter($event)"
+            (dragover)="onChatDragOver($event)"
+            (dragleave)="onChatDragLeave($event)"
+            (drop)="onChatDrop($event)"
+            class="relative flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-background)] m3-section-fade"
           >
+            @if (chatDragActive()) {
+              <div
+                aria-hidden="true"
+                class="absolute inset-0 z-30 flex items-center justify-center p-6 bg-[color-mix(in_srgb,var(--md-sys-color-surface-container-lowest)_88%,transparent)] dark:bg-[color-mix(in_srgb,var(--md-sys-color-background)_88%,transparent)] backdrop-blur-[4px] pointer-events-none m3-fade-in"
+              >
+                <div class="max-w-sm w-full rounded-3xl border-2 border-dashed border-[var(--md-sys-color-primary)] bg-[color-mix(in_srgb,var(--md-sys-color-primary-container)_35%,var(--md-sys-color-surface-container-lowest))] dark:bg-[color-mix(in_srgb,var(--md-sys-color-primary-container)_45%,var(--md-sys-color-surface-container))] px-6 py-8 text-center flex flex-col items-center gap-3 m3-attachment-enter">
+                  <div class="w-14 h-14 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
+                    <mat-icon class="!text-[28px] !w-7 !h-7">upload_file</mat-icon>
+                  </div>
+                  <p class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+                    Перетащите файлы сюда
+                  </p>
+                  <p class="text-sm text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    PDF, JPG, PNG, WebP, DOCX, XLS, XLSX · до 5 файлов, до 10 МБ
+                  </p>
+                </div>
+              </div>
+            }
+
             <!-- Pinned Top Bar -->
             <header class="shrink-0 z-10 bg-[var(--md-sys-color-surface-container-low)] dark:bg-[var(--md-sys-color-surface-container)]">
               <div class="w-full px-2 py-2 flex items-center justify-between gap-2">
@@ -1524,8 +1548,8 @@ interface AggregatedPaymentItem {
                       <span class="sr-only">Загружаем данные менеджера</span>
                     </div>
                   } @else {
-                    @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-12 h-12 rounded-full object-cover shrink-0 m3-media-reveal" /> }
-                    @else { <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0 m3-fade-in"><mat-icon class="!text-[24px] !w-6 !h-6">support_agent</mat-icon></div> }
+                    @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-12 h-12 rounded-full object-cover shrink-0 m3-media-reveal" /> }
+                    @else { <div class="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0 m3-fade-in"><mat-icon class="!text-[24px] !w-6 !h-6" aria-hidden="true">support_agent</mat-icon></div> }
                     <div class="min-w-0 m3-content-reveal">
                       <h2 class="font-display text-lg font-bold text-[var(--md-sys-color-on-surface)] truncate">
                         {{ chatManager()?.fullName || 'Ожидаем менеджера' }}
@@ -1570,23 +1594,161 @@ interface AggregatedPaymentItem {
               } @else {
                 <div class="flex flex-col gap-3 m3-content-reveal">
                   @for (message of chatMessages(); track message.id) {
-                    <div class="flex items-end gap-2 max-w-[95%]" [class.self-end]="message.sender === 'client'" [class.self-start]="message.sender === 'manager'">
-                    @if (message.sender === 'manager') { @if (chatManager()?.photoUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
-                    <div class="rounded-3xl px-4 py-3 whitespace-pre-wrap break-words min-w-0" [attr.data-chat-message]="message.sender === 'manager' ? message.id : null" [class]="message.sender === 'client' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'">
-                      @if (message.text) { <p>{{ message.sender === 'manager' ? chatMessageText(message.text) : message.text }}</p> }
-                      @if (message.attachment; as attachment) {
-                        @if (!message.id.startsWith('local:')) {
-                          <button type="button" (click)="openChatFile(message.id, attachment.name)" class="inline-flex items-center gap-2 underline break-all text-left" [attr.aria-label]="'Открыть ' + attachment.name"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</button>
-                        } @else { <span class="inline-flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</span> }
+                    <div class="flex items-end gap-2 max-w-[95%] sm:max-w-[82%] m3-message-enter" [class.self-end]="message.sender === 'client'" [class.self-start]="message.sender === 'manager'">
+                      @if (message.sender === 'manager') {
+                        @if (chatManager()?.photoUrl; as photo) {
+                          <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" />
+                        } @else {
+                          <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0" aria-hidden="true">
+                            <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">person</mat-icon>
+                          </span>
+                        }
                       }
-                      @for (file of message.attachments ?? []; track file.id) {
-                        @if (file.id.startsWith('local:')) { <span class="flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ file.name }}</span> }
-                        @else { <button type="button" (click)="openChatFile(file.id, file.name)" class="flex items-center gap-2 underline break-all text-left" [attr.aria-label]="'Открыть ' + file.name"><mat-icon>attach_file</mat-icon>{{ file.name }}</button> }
+                      <div
+                        class="rounded-3xl px-4 py-3 min-w-0 max-w-full"
+                        [attr.data-chat-message]="message.sender === 'manager' ? message.id : null"
+                        [class]="message.sender === 'client' ? 'rounded-br-lg bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]' : 'rounded-bl-lg bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'"
+                      >
+                        @if (message.text) {
+                          <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ message.sender === 'manager' ? chatMessageText(message.text) : message.text }}</p>
+                        }
+                        @if (message.attachment; as attachment) {
+                          <div class="flex flex-col gap-2" [class.mt-2]="!!message.text">
+                            @if (!message.id.startsWith('local:')) {
+                              <button
+                                type="button"
+                                matRipple
+                                (click)="openChatFile(message.id, attachment.name)"
+                                [attr.aria-label]="'Открыть ' + attachment.name"
+                                class="min-h-12 w-full px-3 py-2 rounded-2xl flex items-center gap-3 text-left overflow-hidden m3-state transition-colors cursor-pointer"
+                                [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_14%,transparent)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'"
+                              >
+                                <span
+                                  class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                  [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_18%,transparent)]' : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'"
+                                  aria-hidden="true"
+                                >
+                                  <mat-icon class="!text-[20px] !w-5 !h-5">{{ chatFileIconName(attachment.name) }}</mat-icon>
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                  <span class="block text-sm font-semibold leading-snug break-words [overflow-wrap:anywhere]">{{ attachment.name }}</span>
+                                  <span
+                                    class="block text-xs mt-0.5"
+                                    [class]="message.sender === 'client' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'"
+                                  >
+                                    {{ chatFileKind(attachment.name) }} · Открыть
+                                  </span>
+                                </span>
+                                <mat-icon class="!text-[18px] !w-[18px] !h-[18px] opacity-80 shrink-0" aria-hidden="true">open_in_new</mat-icon>
+                              </button>
+                            } @else {
+                              <div
+                                class="min-h-12 w-full px-3 py-2 rounded-2xl flex items-center gap-3"
+                                [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_14%,transparent)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'"
+                              >
+                                <span
+                                  class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                  [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_18%,transparent)]' : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'"
+                                  aria-hidden="true"
+                                >
+                                  <app-inline-loader [size]="18" label="Отправка файла" [decorative]="true" />
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                  <span class="block text-sm font-semibold leading-snug break-words [overflow-wrap:anywhere]">{{ attachment.name }}</span>
+                                  <span
+                                    class="block text-xs mt-0.5"
+                                    [class]="message.sender === 'client' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'"
+                                  >
+                                    Отправляется…
+                                  </span>
+                                </span>
+                              </div>
+                            }
+                          </div>
+                        }
+                        @if (message.attachments?.length) {
+                          <div class="flex flex-col gap-2" [class.mt-2]="!!message.text || !!message.attachment">
+                            @for (file of message.attachments ?? []; track file.id) {
+                              @if (file.id.startsWith('local:')) {
+                                <div
+                                  class="min-h-12 w-full px-3 py-2 rounded-2xl flex items-center gap-3"
+                                  [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_14%,transparent)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'"
+                                >
+                                  <span
+                                    class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                    [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_18%,transparent)]' : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'"
+                                    aria-hidden="true"
+                                  >
+                                    <app-inline-loader [size]="18" label="Отправка файла" [decorative]="true" />
+                                  </span>
+                                  <span class="min-w-0 flex-1">
+                                    <span class="block text-sm font-semibold leading-snug break-words [overflow-wrap:anywhere]">{{ file.name }}</span>
+                                    <span
+                                      class="block text-xs mt-0.5"
+                                      [class]="message.sender === 'client' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'"
+                                    >
+                                      Отправляется…
+                                    </span>
+                                  </span>
+                                </div>
+                              } @else {
+                                <button
+                                  type="button"
+                                  matRipple
+                                  (click)="openChatFile(file.id, file.name)"
+                                  [attr.aria-label]="'Открыть ' + file.name"
+                                  class="min-h-12 w-full px-3 py-2 rounded-2xl flex items-center gap-3 text-left overflow-hidden m3-state transition-colors cursor-pointer"
+                                  [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_14%,transparent)] text-[var(--md-sys-color-on-primary)]' : 'bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'"
+                                >
+                                  <span
+                                    class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                    [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_18%,transparent)]' : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'"
+                                    aria-hidden="true"
+                                  >
+                                    <mat-icon class="!text-[20px] !w-5 !h-5">{{ chatFileIconName(file.name) }}</mat-icon>
+                                  </span>
+                                  <span class="min-w-0 flex-1">
+                                    <span class="block text-sm font-semibold leading-snug break-words [overflow-wrap:anywhere]">{{ file.name }}</span>
+                                    <span
+                                      class="block text-xs mt-0.5"
+                                      [class]="message.sender === 'client' ? 'opacity-85' : 'text-[var(--md-sys-color-on-surface-variant)]'"
+                                    >
+                                      {{ chatFileKind(file.name) }} · Открыть
+                                    </span>
+                                  </span>
+                                  <mat-icon class="!text-[18px] !w-[18px] !h-[18px] opacity-80 shrink-0" aria-hidden="true">open_in_new</mat-icon>
+                                </button>
+                              }
+                            }
+                          </div>
+                        }
+                        @if (message.attachmentsPending) {
+                          <div
+                            class="mt-2 px-3 py-2 rounded-2xl inline-flex items-center gap-2.5 text-sm m3-fade-in"
+                            [class]="message.sender === 'client' ? 'bg-[color-mix(in_srgb,var(--md-sys-color-on-primary)_14%,transparent)]' : 'bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'"
+                          >
+                            <app-inline-loader [size]="16" label="Загрузка вложения" [decorative]="true" />
+                            <span>Вложение загружается…</span>
+                          </div>
+                        }
+                        @if (message.sender === 'client' && message.status !== 'sent') {
+                          <p class="inline-flex items-center gap-1 text-xs mt-1.5 opacity-90">
+                            <mat-icon class="!text-[14px] !w-3.5 !h-3.5" aria-hidden="true">
+                              {{ message.status === 'rejected' ? 'error_outline' : 'schedule' }}
+                            </mat-icon>
+                            <span>{{ chatMessageStatus(message.status) }}</span>
+                          </p>
+                        }
+                      </div>
+                      @if (message.sender === 'client') {
+                        @if (store.client()?.avatarUrl; as photo) {
+                          <img [src]="photo" alt="" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" />
+                        } @else {
+                          <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0" aria-hidden="true">
+                            <mat-icon class="!text-[18px] !w-[18px] !h-[18px]">person</mat-icon>
+                          </span>
+                        }
                       }
-                      @if (message.attachmentsPending) { <p class="text-sm">Вложение загружается…</p> }
-                      @if (message.sender === 'client' && message.status !== 'sent') { <p class="text-xs mt-1">{{ chatMessageStatus(message.status) }}</p> }
-                    </div>
-                    @if (message.sender === 'client') { @if (store.client()?.avatarUrl; as photo) { <img [src]="photo" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 m3-media-reveal" /> } @else { <span class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center shrink-0"><mat-icon>person</mat-icon></span> } }
                     </div>
                   }
                 </div>
@@ -1606,12 +1768,99 @@ interface AggregatedPaymentItem {
                     </mat-select>
                   </mat-form-field>
                 }
-                @if (chatSendError(); as message) { <p role="alert" class="text-sm text-[var(--md-sys-color-error)]">{{ message }}</p> }
+                @if (chatSendError(); as message) {
+                  <div
+                    role="alert"
+                    class="rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] px-4 py-2.5 text-sm font-medium flex items-center justify-between gap-3 m3-content-reveal"
+                  >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                      <mat-icon class="!text-[20px] !w-5 !h-5 shrink-0 mt-0.5" aria-hidden="true">error_outline</mat-icon>
+                      <span class="break-words">{{ message }}</span>
+                    </div>
+                    <button
+                      type="button"
+                      matRipple
+                      (click)="chatSendError.set(null)"
+                      aria-label="Скрыть сообщение об ошибке"
+                      class="h-9 w-9 rounded-full inline-flex items-center justify-center shrink-0 overflow-hidden m3-state cursor-pointer"
+                    >
+                      <mat-icon class="!text-[18px] !w-[18px] !h-[18px]" aria-hidden="true">close</mat-icon>
+                    </button>
+                  </div>
+                }
 
-                @for (file of chatAttachments(); track $index; let index = $index) { <div class="flex items-center gap-2 text-sm"><mat-icon>attach_file</mat-icon><span class="truncate">{{ file.name }}</span><button type="button" (click)="removeChatFile(index)" [disabled]="chatSending()" [attr.aria-label]="'Убрать ' + file.name"><mat-icon>close</mat-icon></button></div> }
-                <form [formGroup]="chatForm" (ngSubmit)="sendChatMessage()" class="flex items-end gap-3">
+                @if (chatAttachments().length) {
+                  <div class="space-y-1.5 m3-content-reveal" aria-label="Прикреплённые файлы">
+                    <div class="flex items-center justify-between gap-2 px-1 text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
+                      <span>Прикреплено {{ chatAttachments().length }} из 5 · {{ chatAttachmentsTotalSize() }}</span>
+                      @if (chatAttachments().length > 1) {
+                        <button
+                          type="button"
+                          matRipple
+                          (click)="clearChatAttachments()"
+                          [disabled]="chatSending()"
+                          class="h-7 px-2.5 rounded-full text-xs font-semibold text-[var(--md-sys-color-primary)] overflow-hidden m3-state disabled:opacity-[0.38] whitespace-nowrap cursor-pointer"
+                        >
+                          Очистить
+                        </button>
+                      }
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      @for (file of chatAttachments(); track $index; let index = $index) {
+                        <div class="inline-flex items-center gap-2.5 max-w-full rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] dark:bg-[var(--md-sys-color-surface-container-high)] pl-2 pr-1.5 py-1.5 shadow-[var(--md-sys-elevation-level1)] m3-attachment-enter">
+                          @if (chatAttachmentPreview(file); as thumbUrl) {
+                            <img
+                              [src]="thumbUrl"
+                              alt=""
+                              referrerpolicy="no-referrer"
+                              class="w-10 h-10 rounded-xl object-cover shrink-0 m3-media-reveal"
+                            />
+                          } @else {
+                            <div
+                              class="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0"
+                              aria-hidden="true"
+                            >
+                              <mat-icon class="!text-[20px] !w-5 !h-5">{{ chatFileIconName(file.name) }}</mat-icon>
+                            </div>
+                          }
+                          <div class="min-w-0 max-w-[160px] sm:max-w-[220px]">
+                            <div class="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate leading-snug">
+                              {{ file.name }}
+                            </div>
+                            <div class="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)] truncate">
+                              {{ chatFileKind(file.name, !!chatAttachmentPreview(file)) }} · {{ chatFileSize(file.size) }}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            matRipple
+                            (click)="removeChatFile(index)"
+                            [disabled]="chatSending()"
+                            [attr.aria-label]="'Убрать ' + file.name"
+                            class="h-10 w-10 rounded-full text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center justify-center shrink-0 overflow-hidden m3-state disabled:opacity-[0.38] cursor-pointer"
+                          >
+                            <mat-icon class="!text-[20px] !w-5 !h-5" aria-hidden="true">close</mat-icon>
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+
+                <form [formGroup]="chatForm" (ngSubmit)="sendChatMessage()" class="flex items-end gap-2.5 sm:gap-3">
                   <input #chatFile type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xls,.xlsx" class="hidden" (change)="selectChatFile($event)" />
-                  <button type="button" (click)="chatFile.click()" [disabled]="chatState() !== 'available' || chatSending()" aria-label="Прикрепить файл" title="Прикрепить файл" class="h-14 w-12 shrink-0 flex items-center justify-center rounded-full m3-state disabled:opacity-40"><mat-icon>attach_file</mat-icon></button>
+                  <button
+                    type="button"
+                    matRipple
+                    (click)="chatFile.click()"
+                    [disabled]="chatState() !== 'available' || chatSending() || chatAttachments().length >= 5"
+                    [attr.aria-label]="chatAttachments().length ? 'Прикрепить файл (выбрано ' + chatAttachments().length + ' из 5)' : 'Прикрепить файл'"
+                    title="Прикрепить файл"
+                    class="h-14 w-14 shrink-0 inline-flex items-center justify-center rounded-full overflow-hidden m3-state disabled:opacity-[0.38] transition-colors cursor-pointer"
+                    [class]="chatAttachments().length ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]' : 'bg-[var(--md-sys-color-surface-container-high)] dark:bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'"
+                  >
+                    <mat-icon class="!text-[22px] !w-[22px] !h-[22px]" aria-hidden="true">attach_file</mat-icon>
+                  </button>
                   <mat-form-field appearance="outline" class="flex-1 min-w-0" subscriptSizing="dynamic">
                     <mat-label>Сообщение менеджеру</mat-label>
                     <textarea
@@ -1631,13 +1880,13 @@ interface AggregatedPaymentItem {
                     [disabled]="chatState() !== 'available' || chatSending() || chatForm.invalid || (!chatForm.controls.text.value.trim() && !chatAttachments().length)"
                     [attr.aria-busy]="chatSending()"
                     aria-label="Отправить сообщение"
-                    class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
+                    class="h-14 px-5 sm:px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-base inline-flex items-center justify-center gap-2 overflow-hidden m3-state disabled:opacity-[0.38] transition-colors shrink-0 cursor-pointer"
                   >
                     @if (chatSending()) {
                       <app-inline-loader [size]="20" label="Отправка сообщения" [decorative]="true" />
                       <span class="hidden sm:inline">Отправка...</span>
                     } @else {
-                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]">send</mat-icon>
+                      <mat-icon class="!text-[22px] !w-[22px] !h-[22px]" aria-hidden="true">send</mat-icon>
                       <span class="hidden sm:inline">Отправить</span>
                     }
                   </button>
@@ -1725,9 +1974,16 @@ export class CustomerOverviewView {
   });
   readonly chatMessages = signal<CustomerChatMessage[]>([]);
   readonly chatAttachments = signal<File[]>([]);
+  readonly chatAttachmentPreviews = signal<ReadonlyMap<File, string>>(new Map());
+  readonly chatDragActive = signal(false);
+  readonly chatAttachmentsTotalSize = computed(() =>
+    formatChatFileSize(this.chatAttachments().reduce((sum, file) => sum + file.size, 0)),
+  );
   readonly chatState = signal<'loading' | 'available' | 'unavailable'>('loading');
   readonly chatSending = signal(false);
   readonly chatSendError = signal<string | null>(null);
+  private chatDragDepth = 0;
+  private chatComponentDestroyed = false;
   private readonly refreshingChats = new Set<string>();
   private readonly queuedChatRefreshes = new Set<string>();
   private readonly acknowledgedChatIds = new Set<string>();
@@ -1900,9 +2156,23 @@ export class CustomerOverviewView {
     }
   }
 
-  selectChatFile(event: Event): void {
-    const input = event.target as HTMLInputElement, selected = Array.from(input.files ?? []);
-    input.value = '';
+  chatFileIconName(name: string, isImage = false): string {
+    return chatFileIcon(name, isImage);
+  }
+
+  chatFileKind(name: string, isImage = false): string {
+    return chatFileKindLabel(name, isImage);
+  }
+
+  chatFileSize(bytes: number): string {
+    return formatChatFileSize(bytes);
+  }
+
+  chatAttachmentPreview(file: File): string | null {
+    return this.chatAttachmentPreviews().get(file) ?? null;
+  }
+
+  private addChatFiles(selected: File[]): void {
     if (!selected.length) return;
     const files = [...this.chatAttachments(), ...selected];
     if (files.length > 5 || files.some(file => file.size === 0 || file.size > 5 * 1024 * 1024 || !/\.(pdf|jpe?g|png|webp|docx|xls|xlsx)$/i.test(file.name)) || files.reduce((sum, file) => sum + file.size, 0) > 10 * 1024 * 1024) {
@@ -1911,15 +2181,120 @@ export class CustomerOverviewView {
     }
     this.chatAttachments.set(files);
     this.chatSendError.set(null);
+    for (const file of selected) {
+      if (/\.(jpe?g|png|webp)$/i.test(file.name)) {
+        void this.loadChatAttachmentPreview(file);
+      }
+    }
   }
-  removeChatFile(index: number): void { this.chatAttachments.update(files => files.filter((_, i) => i !== index)); }
+
+  private async loadChatAttachmentPreview(file: File): Promise<void> {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+    try {
+      const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      if (this.chatComponentDestroyed || !this.chatAttachments().includes(file)) return;
+      const mime = chatImageMime(bytes);
+      if (!mime) return;
+      const url = URL.createObjectURL(new Blob([file], {type: mime}));
+      if (this.chatComponentDestroyed || !this.chatAttachments().includes(file)) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      this.chatAttachmentPreviews.update(current => {
+        const next = new Map(current);
+        const existing = next.get(file);
+        if (existing) URL.revokeObjectURL(existing);
+        next.set(file, url);
+        return next;
+      });
+    } catch { /* Non-fatal: fallback to file icon tile. */ }
+  }
+
+  private pruneChatAttachmentPreviews(activeFiles: readonly File[]): void {
+    const active = new Set(activeFiles);
+    const current = this.chatAttachmentPreviews();
+    let changed = false;
+    const next = new Map<File, string>();
+    for (const [file, url] of current.entries()) {
+      if (active.has(file)) {
+        next.set(file, url);
+      } else {
+        URL.revokeObjectURL(url);
+        changed = true;
+      }
+    }
+    if (changed) this.chatAttachmentPreviews.set(next);
+  }
+
+  selectChatFile(event: Event): void {
+    const input = event.target as HTMLInputElement, selected = Array.from(input.files ?? []);
+    input.value = '';
+    this.addChatFiles(selected);
+  }
+
+  onChatDragEnter(event: DragEvent): void {
+    if (this.chatState() !== 'available' || this.chatSending() || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    this.chatDragDepth++;
+    this.chatDragActive.set(true);
+  }
+
+  onChatDragOver(event: DragEvent): void {
+    if (this.chatState() !== 'available' || this.chatSending() || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  onChatDragLeave(event: DragEvent): void {
+    if (!this.chatDragActive()) return;
+    event.preventDefault();
+    this.chatDragDepth = Math.max(0, this.chatDragDepth - 1);
+    if (this.chatDragDepth === 0) this.chatDragActive.set(false);
+  }
+
+  onChatDrop(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    this.chatDragDepth = 0;
+    this.chatDragActive.set(false);
+    if (this.chatState() !== 'available' || this.chatSending()) return;
+    this.addChatFiles(Array.from(event.dataTransfer.files ?? []));
+  }
+
+  removeChatFile(index: number): void {
+    this.chatAttachments.update(files => {
+      const next = files.filter((_, i) => i !== index);
+      this.pruneChatAttachmentPreviews(next);
+      return next;
+    });
+  }
+
+  clearChatAttachments(): void {
+    if (this.chatSending()) return;
+    this.chatAttachments.set([]);
+    this.pruneChatAttachmentPreviews([]);
+  }
+
   async openChatFile(id: string, name: string): Promise<void> {
     const bookingId = this.chatBookingId();
     if (!bookingId || this.dialog.getDialogById('chat-file-dialog')) return;
     try {
       const {ChatFileDialog} = await import('./chat-file-dialog');
       if (this.chatBookingId() !== bookingId || this.dialog.getDialogById('chat-file-dialog')) return;
-      this.dialog.open(ChatFileDialog, {id: 'chat-file-dialog', data: {bookingId, id, name}, width: 'min(calc(100vw - 24px), 680px)', maxWidth: '680px', maxHeight: 'calc(100dvh - 32px)', panelClass: 'mp-safety-dialog', backdropClass: 'mp-dialog-backdrop', ariaLabelledBy: 'chat-file-title', autoFocus: 'first-heading', restoreFocus: true});
+      this.dialog.open(ChatFileDialog, {
+        id: 'chat-file-dialog',
+        data: {bookingId, id, name},
+        width: 'min(calc(100vw - 24px), 680px)',
+        maxWidth: '680px',
+        maxHeight: 'calc(100dvh - 32px)',
+        panelClass: 'mp-safety-dialog',
+        backdropClass: 'mp-dialog-backdrop',
+        ariaLabelledBy: 'chat-file-title',
+        autoFocus: 'first-heading',
+        restoreFocus: true,
+        enterAnimationDuration: '250ms',
+        exitAnimationDuration: '150ms',
+      });
     } catch { this.chatSendError.set('Не удалось открыть файл. Попробуйте ещё раз.'); }
   }
   private async encodeChatFile(file: File): Promise<{name: string; data: string}> {
@@ -1977,7 +2352,10 @@ export class CustomerOverviewView {
 
       const alreadySynced = this.chatServerMessages.some(m => m.id === result.id && m.status === status);
       if (status === 'sent' || status === 'uncertain' || status === 'sending') {
-        if (this.chatAttachments() === files) this.chatAttachments.set([]);
+        if (this.chatAttachments() === files) {
+          this.chatAttachments.set([]);
+          this.pruneChatAttachmentPreviews([]);
+        }
         this.pendingChatRequest = null;
         if (!alreadySynced) void this.refreshChat(bookingId, sendGeneration, true);
       } else {
@@ -2310,7 +2688,13 @@ export class CustomerOverviewView {
     });
     effect(() => {
       const id = this.chatBookingId();
-      if (this.previousChatBookingId && id !== this.previousChatBookingId) { this.chatForm.controls.text.reset(); this.chatAttachments.set([]); }
+      if (this.previousChatBookingId && id !== this.previousChatBookingId) {
+        this.chatForm.controls.text.reset();
+        this.chatAttachments.set([]);
+        this.pruneChatAttachmentPreviews([]);
+        this.chatDragDepth = 0;
+        this.chatDragActive.set(false);
+      }
       this.previousChatBookingId = id;
     });
     const changeDetector = inject(ChangeDetectorRef);
@@ -2407,6 +2791,8 @@ export class CustomerOverviewView {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.chatComponentDestroyed = true;
+      this.pruneChatAttachmentPreviews([]);
       this.loadGeneration++;
       bookingIdSub.unsubscribe();
       this.cancelIdlePaymentPrefetch();

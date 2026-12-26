@@ -35,14 +35,14 @@
         <form (submit)="requestCode(); $event.preventDefault()" class="auth-form m3-content-reveal" novalidate>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="auth-field">
             <mat-label>{{ method() === 'phone' ? 'Телефон' : 'Email' }}</mat-label>
-            <input matInput [formControl]="contact" [readonly]="busy()" [type]="method() === 'phone' ? 'tel' : 'email'" [attr.autocomplete]="method() === 'phone' ? 'tel' : 'email'" />
+            <input matInput [formControl]="contact" [readonly]="busy() || phoneUnavailable()" [type]="method() === 'phone' ? 'tel' : 'email'" [attr.autocomplete]="method() === 'phone' ? 'tel' : 'email'" />
             <mat-error>{{ method() === 'phone' ? 'Укажите корректный телефон' : 'Укажите корректный email' }}</mat-error>
           </mat-form-field>
           <button
             mat-flat-button
             type="submit"
             class="auth-submit"
-            [disabled]="busy()"
+            [disabled]="busy() || phoneUnavailable()"
             [attr.aria-busy]="pendingAction() === 'request' ? 'true' : null"
           >
             <span class="auth-button-content">

@@ -10,6 +10,7 @@ export function parseChatAttachment(value: unknown): ChatAttachment {
   if (typeof name !== 'string' || typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length > Math.ceil(CHAT_ATTACHMENT_LIMIT / 3) * 4) throw new Error('INVALID_ATTACHMENT');
   const bytes = Buffer.from(data, 'base64');
   if (!bytes.length || bytes.length > CHAT_ATTACHMENT_LIMIT || bytes.toString('base64') !== data) throw new Error('INVALID_ATTACHMENT');
+  // eslint-disable-next-line no-control-regex
   const cleanName = name.replace(/[\x00-\x1f\x7f/\\]/g, '_').trim().slice(0, 120);
   if (!cleanName || cleanName === '.' || cleanName === '..') throw new Error('INVALID_ATTACHMENT');
   let type = '';

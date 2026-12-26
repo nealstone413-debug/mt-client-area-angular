@@ -186,6 +186,7 @@ export class OpenLineChatService {
         const files = fileIds.flatMap(fileId => {
           const candidate = historyFiles.find((f: unknown) => f && typeof f === 'object' && String((f as Record<string, unknown>)['id']) === fileId) as Record<string, unknown> | undefined;
           if (!candidate || String(candidate['chatId']) !== chatId || String(candidate['authorId']) !== senderId || candidate['status'] !== 'done' || typeof candidate['name'] !== 'string') return [];
+          // eslint-disable-next-line no-control-regex
           const name = candidate['name'].replace(/[\x00-\x1f\x7f/\\]/g, '_').trim().slice(0, 120);
           return name ? [{id: fileId, name}] : [];
         });

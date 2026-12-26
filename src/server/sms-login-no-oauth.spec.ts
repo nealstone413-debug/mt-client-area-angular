@@ -34,3 +34,10 @@ it('does not send a login code through an unaddressed workflow when OAuth is una
   expect((await response.json() as {challengeId: string}).challengeId).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(request.mock.calls.some(([url]) => String(url).includes('/workflows/start'))).toBe(false);
 });
+
+it('reports phone login unavailable when OAuth is not configured', async () => {
+  const response = await nativeFetch(`${base}/api/auth/methods`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({phone: false, email: false});
+});

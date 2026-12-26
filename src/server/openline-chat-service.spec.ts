@@ -57,7 +57,7 @@ describe('open line chat service', () => {
     try {
       const service = new OpenLineChatService({...config, publicBaseUrl: 'https://example.com'}, store, async () => 'token', fetcher);
       const file = parseChatAttachment({name: 'ticket.pdf', data: Buffer.from('%PDF-test').toString('base64')});
-      const sent = await service.send(identity, '15', requestId, '', file);
+      await service.send(identity, '15', requestId, '', file);
       const fileId = (await service.list(identity, '15'))[0].attachments![0].id;
       expect((await service.attachment(identity, '15', fileId))?.name).toBe('ticket.pdf');
       owned = false;

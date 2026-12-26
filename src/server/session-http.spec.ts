@@ -146,6 +146,9 @@ describe('CRM-backed client sessions over HTTP', () => {
     expect((await call('/api/auth/current', {headers: {cookie: rotated!}})).status).toBe(200);
   });
   it('binds an SMS session to the verified contact phone', async () => {
+    const methods = await call('/api/auth/methods');
+    expect(methods.status).toBe(200);
+    expect(await methods.json()).toEqual({phone: true, email: true});
     contactPhone = '+79991234567';
     extraPhone = '+79990000001';
     const request = await call('/api/auth/phone/request', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({phone: '+79991234567'})});
