@@ -1576,12 +1576,12 @@ interface AggregatedPaymentItem {
                       @if (message.text) { <p>{{ message.sender === 'manager' ? chatMessageText(message.text) : message.text }}</p> }
                       @if (message.attachment; as attachment) {
                         @if (!message.id.startsWith('local:')) {
-                          <a [href]="chatFileUrl(message.id)" class="inline-flex items-center gap-2 underline break-all" [attr.aria-label]="'Скачать ' + attachment.name"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</a>
+                          <button type="button" (click)="openChatFile(message.id, attachment.name)" class="inline-flex items-center gap-2 underline break-all text-left" [attr.aria-label]="'Открыть ' + attachment.name"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</button>
                         } @else { <span class="inline-flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ attachment.name }}</span> }
                       }
                       @for (file of message.attachments ?? []; track file.id) {
                         @if (file.id.startsWith('local:')) { <span class="flex items-center gap-2 break-all"><mat-icon>attach_file</mat-icon>{{ file.name }}</span> }
-                        @else { <a [href]="chatFileUrl(file.id)" class="flex items-center gap-2 underline break-all" [attr.aria-label]="'Скачать ' + file.name"><mat-icon>attach_file</mat-icon>{{ file.name }}</a> }
+                        @else { <button type="button" (click)="openChatFile(file.id, file.name)" class="flex items-center gap-2 underline break-all text-left" [attr.aria-label]="'Открыть ' + file.name"><mat-icon>attach_file</mat-icon>{{ file.name }}</button> }
                       }
                       @if (message.attachmentsPending) { <p class="text-sm">Вложение загружается…</p> }
                       @if (message.sender === 'client' && message.status !== 'sent') { <p class="text-xs mt-1">{{ chatMessageStatus(message.status) }}</p> }
@@ -1913,7 +1913,15 @@ export class CustomerOverviewView {
     this.chatSendError.set(null);
   }
   removeChatFile(index: number): void { this.chatAttachments.update(files => files.filter((_, i) => i !== index)); }
-  chatFileUrl(id: string): string { return `/api/customer/bookings/${encodeURIComponent(this.chatBookingId() ?? '')}/chat/files/${encodeURIComponent(id)}`; }
+  async openChatFile(id: string, name: string): Promise<void> {
+    const bookingId = this.chatBookingId();
+    if (!bookingId || this.dialog.getDialogById('chat-file-dialog')) return;
+    try {
+      const {ChatFileDialog} = await import('./chat-file-dialog');
+      if (this.chatBookingId() !== bookingId || this.dialog.getDialogById('chat-file-dialog')) return;
+      this.dialog.open(ChatFileDialog, {id: 'chat-file-dialog', data: {bookingId, id, name}, width: 'min(calc(100vw - 24px), 680px)', maxWidth: '680px', maxHeight: 'calc(100dvh - 32px)', panelClass: 'mp-safety-dialog', backdropClass: 'mp-dialog-backdrop', ariaLabelledBy: 'chat-file-title', autoFocus: 'first-heading', restoreFocus: true});
+    } catch { this.chatSendError.set('Не удалось открыть файл. Попробуйте ещё раз.'); }
+  }
   private async encodeChatFile(file: File): Promise<{name: string; data: string}> {
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();

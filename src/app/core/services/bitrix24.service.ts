@@ -269,6 +269,13 @@ export class Bitrix24Service {
     return () => controller.abort();
   }
 
+  getCustomerChatFile(bookingId: string, fileId: string): Observable<Blob> {
+    return this.ensureAuthenticated().pipe(switchMap(token => this.http.get(
+      `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/files/${encodeURIComponent(fileId)}`,
+      {headers: this.buildAuthHeaders(token), responseType: 'blob'},
+    )));
+  }
+
   markCustomerChatRead(bookingId: string, ids: string[]): Observable<void> {
     return this.ensureAuthenticated().pipe(switchMap(token => this.http.post<void>(
       `/api/customer/bookings/${encodeURIComponent(bookingId)}/chat/read`, {ids}, {headers: this.buildAuthHeaders(token)},
